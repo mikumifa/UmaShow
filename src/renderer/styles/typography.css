@@ -324,15 +324,6 @@
   }
 }
 
-@container daily-task (min-width: 560px) {
-  .dailyTaskFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .dailyTaskFields > :first-child {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 639px) {
   .autoResearchEditorToolbar {
     gap: 6px 8px;

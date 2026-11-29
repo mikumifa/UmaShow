@@ -87,32 +87,58 @@ test('full event race uses the best eligible non-boss and settles the server rep
   ]);
 });
 
-test('roulette refreshes coin balance after a batch cap and stops immediately on eight lines', async () => {
-  const board = (coins: number) => ({
+function board(coins: number, sheet = 1, lines = 0) {
+  return {
     data: {
-      event_user_info: { roulette_sheet_num: 1, roulette_coin_num: coins },
+      event_user_info: { roulette_sheet_num: sheet, roulette_coin_num: coins },
+      bingo_info: [{ sheet_num: sheet, line_num: lines }],
     },
-  });
+  };
+}
+
+test.each([true, false])('roulette spends the final ten coins after eight lines (auto change: %s)', async (autoChange) => {
   const call = jest
     .fn()
-    .mockResolvedValueOnce(board(500))
+    .mockResolvedValueOnce(board(40))
     .mockResolvedValueOnce({
       data: { roulette_stop_type: 2, order_list: [1, 2] },
     })
-    .mockResolvedValueOnce(board(480))
+    .mockResolvedValueOnce(board(20))
     .mockResolvedValueOnce({
       data: { roulette_stop_type: 6, order_list: [3] },
     });
+  if (!autoChange) {
+    call.mockResolvedValueOnce(board(10, 1, 8))
+      .mockResolvedValueOnce({ data: { change_sheet_num: 2 } });
+  }
+  call.mockResolvedValueOnce(board(10, 2))
+    .mockResolvedValueOnce({ data: { roulette_stop_type: 1, order_list: [1] } })
+    .mockResolvedValueOnce(board(0, 2));
   expect(await runRoulette({ call }, 10)).toMatchObject({
     status: 'completed',
-    count: 3,
+    count: 4,
   });
   expect(
     call.mock.calls
       .filter(([name]) => name.endsWith('_exec'))
       .map(([, args]) => args),
   ).toEqual([
-    { roulette_coin_num: 500, continuous_setting: 2 },
-    { roulette_coin_num: 480, continuous_setting: 2 },
+    { roulette_coin_num: 40, continuous_setting: 2 },
+    { roulette_coin_num: 20, continuous_setting: 2 },
+    { roulette_coin_num: 10, continuous_setting: 2 },
   ]);
+  expect(call.mock.calls.filter(([name]) => name.endsWith('_change_sheet'))).toHaveLength(autoChange ? 0 : 1);
+});
+
+test('nine coins cannot buy a spin, even on a completed sheet', async () => {
+  const call = jest.fn().mockResolvedValueOnce(board(9, 1, 8));
+  expect(await runRoulette({ call }, 10)).toMatchObject({ status: 'skipped' });
+  expect(call.mock.calls).toEqual([['story_event/roulette']]);
+});
+
+test('a failed sheet change cannot trigger repeated requests', async () => {
+  const call = jest.fn().mockResolvedValueOnce(board(10, 1, 8))
+    .mockResolvedValueOnce({ data: {} }).mockResolvedValueOnce(board(10, 1, 8));
+  await expect(runRoulette({ call }, 10)).rejects.toThrow('轮盘奖单未更新');
+  expect(call).toHaveBeenCalledTimes(3);
 });

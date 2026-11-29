@@ -73,7 +73,7 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
     },
   };
 
-  const { getByRole, getByText } = render(
+  const { getByRole, getByText, getAllByRole } = render(
     <DailyTasksTab
       overview={overview}
       loading={false}
@@ -87,6 +87,10 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
     />,
   );
 
+  expect(getAllByRole('combobox')).toEqual([
+    getByRole('combobox', { name: '每日竞赛' }),
+    getByRole('combobox', { name: '每日传奇赛事' }),
+  ]);
   expect(getByText('自动完成比赛任务')).toBeTruthy();
   expect(
     getByText(/当前待完成 2 项：全国初级优俊、每日杯初级锦标赛/),

@@ -317,8 +317,8 @@ const editableDailyTasksConfig = (
 ): DailyTasksConfig => ({
   schema_version: 3,
   run_with_career: Boolean(config.run_with_career),
-  daily_race: { ...config.daily_race },
-  daily_legend_race: { ...config.daily_legend_race },
+  daily_race: { ...config.daily_race, trained_chara_id: 0, running_style: 0 },
+  daily_legend_race: { ...config.daily_legend_race, trained_chara_id: 0, running_style: 0 },
   ...(config.story_roulette && {
     story_roulette: { enabled: Boolean(config.story_roulette.enabled) },
   }),

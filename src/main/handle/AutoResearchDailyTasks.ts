@@ -528,12 +528,6 @@ async function runTasks(
     } finally {
       database.close();
     }
-    const horses = new Map<number, Record<string, any>>(
-      (loadedData.trained_chara || []).map((horse: Record<string, any>) => [
-        numberValue(horse.trained_chara_id),
-        horse,
-      ]),
-    );
 
     const runShop = async (source: string) => {
       if (!config.limited_shop?.enabled) return;
@@ -627,12 +621,13 @@ async function runTasks(
     const resolveHorse = (
       table: 'daily_race' | 'daily_legend_race',
       raceId: number,
-      trainedId: number,
     ) => {
-      if (trainedId) return horses.get(trainedId);
       const db = new Database(masterDatabasePath(), { readonly: true });
       try {
-        return selectRaceHorse(horses.values(), raceCourse(db, table, raceId));
+        return selectRaceHorse(
+          loadedData.trained_chara || [],
+          raceCourse(db, table, raceId),
+        );
       } finally {
         db.close();
       }
@@ -647,15 +642,13 @@ async function runTasks(
           };
         }
         const raceId = numberValue(config.daily_race.daily_race_id);
-        const trainedId = numberValue(config.daily_race.trained_chara_id);
-        const horse = resolveHorse('daily_race', raceId, trainedId);
-        if (raceId && !trainedId && !horse)
+        if (!raceId) throw new Error('请选择每日竞赛');
+        const horse = resolveHorse('daily_race', raceId);
+        if (!horse)
           return {
             status: 'skipped',
             detail: '没有适应性资料完整的可参赛马娘',
           };
-        if (!raceId || !horse)
-          throw new Error('请选择有效的每日竞赛和参赛马娘');
         const index = await client.call('daily_race/index');
         const record = (index.data?.daily_race_record_array || []).find(
           (row: Record<string, any>) =>
@@ -671,9 +664,7 @@ async function runTasks(
           trained_chara_id: horse.trained_chara_id,
           race_skip_count: count,
           client_own_num: count,
-          running_style:
-            numberValue(config.daily_race.running_style) ||
-            Math.max(1, numberValue(horse.running_style, 1)),
+          running_style: Math.max(1, numberValue(horse.running_style, 1)),
         });
         updateItems(items, response.data?.item_info_array);
         return {
@@ -696,17 +687,13 @@ async function runTasks(
         const raceId = numberValue(
           config.daily_legend_race.daily_legend_race_id,
         );
-        const trainedId = numberValue(
-          config.daily_legend_race.trained_chara_id,
-        );
-        const horse = resolveHorse('daily_legend_race', raceId, trainedId);
-        if (raceId && !trainedId && !horse)
+        if (!raceId) throw new Error('请选择每日传奇赛事');
+        const horse = resolveHorse('daily_legend_race', raceId);
+        if (!horse)
           return {
             status: 'skipped',
             detail: '没有适应性资料完整的可参赛马娘',
           };
-        if (!raceId || !horse)
-          throw new Error('请选择有效的每日传奇赛事和参赛马娘');
         const index = await client.call('daily_legend_race/index');
         updateItems(items, index.data?.update_item_array);
         const available = (
@@ -729,9 +716,7 @@ async function runTasks(
         );
         updateItems(items, reflected.data?.item_info_array);
         await client.call('daily_legend_race/race_start', {
-          running_style:
-            numberValue(config.daily_legend_race.running_style) ||
-            Math.max(1, numberValue(horse.running_style, 1)),
+          running_style: Math.max(1, numberValue(horse.running_style, 1)),
           is_short: 1,
         });
         const replay = await client.call('daily_legend_race/replay_check');

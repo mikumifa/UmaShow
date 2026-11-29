@@ -233,10 +233,16 @@ const dailyConfig: DailyTasksConfig = {
   schema_version: 3,
   run_with_career: true,
   daily_race: { enabled: true, daily_race_id: 11, trained_chara_id: 12, running_style: 1 },
-  daily_legend_race: { enabled: false, daily_legend_race_id: 0, trained_chara_id: 0, running_style: 0 },
+  daily_legend_race: { enabled: false, daily_legend_race_id: 0, trained_chara_id: 34, running_style: 4 },
   team_stadium: { enabled: false, opponent_strength: 3 },
   limited_shop: { enabled: false, buy_all: true },
   race_mission: { enabled: false },
+};
+
+const automaticConfig = {
+  ...dailyConfig,
+  daily_race: { ...dailyConfig.daily_race, trained_chara_id: 0, running_style: 0 },
+  daily_legend_race: { ...dailyConfig.daily_legend_race, trained_chara_id: 0, running_style: 0 },
 };
 
 async function openDaily(config: DailyTasksConfig | null, online = true) {
@@ -265,14 +271,14 @@ test('downloads daily settings on entry and preserves local edits until the serv
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).toHaveBeenCalledWith(savedServer + '/api/account/configuration/query',
     expect.objectContaining({ method: 'POST', body: JSON.stringify({ uid: account.uid, access_key: 'test-key' }) }));
-  expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, dailyConfig);
+  expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, automaticConfig);
   expect(toggle).toHaveAttribute('aria-checked', 'true');
   fireEvent.click(toggle);
   const refresh = screen.getAllByRole('button', { name: '刷新' }).at(-1)!;
   fireEvent.click(refresh);
   await waitFor(() => expect(api.dailyTasksOverview).toHaveBeenCalledTimes(2));
-  expect(api.dailyTasksOverview).toHaveBeenLastCalledWith(account.id, { ...dailyConfig, run_with_career: false });
-  const updated = { ...dailyConfig, race_mission: { enabled: true } };
+  expect(api.dailyTasksOverview).toHaveBeenLastCalledWith(account.id, { ...automaticConfig, run_with_career: false });
+  const updated = { ...automaticConfig, race_mission: { enabled: true } };
   changeRemote(updated);
   fireEvent.click(refresh);
   await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
@@ -282,7 +288,7 @@ test('downloads daily settings on entry and preserves local edits until the serv
 
 test.each([true, false])('keeps the saved local daily settings when no cloud config is available (online=%s)', async (online) => {
   const { api, toggle } = await openDaily(null, online);
-  expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, { ...dailyConfig, run_with_career: false });
+  expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, { ...automaticConfig, run_with_career: false });
   expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 

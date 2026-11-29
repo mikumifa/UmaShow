@@ -1,29 +1,22 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import {
   CalendarCheck,
-  ChevronsUpDown,
   CheckCircle2,
+  Crown,
   Play,
   RefreshCw,
   Save,
+  ShipWheel,
   ShoppingBag,
   Swords,
   Trophy,
   Upload,
 } from 'lucide-react';
-import AssetIcon from 'renderer/components/trainingHistory/AssetIcon';
-import DailyHorsePicker, {
-  aptitudeLabel,
-  distanceAptitude,
-  groundAptitude,
-} from './DailyHorsePicker';
-import { horseIconPath } from './SelectionCards';
 import Toggle from './Toggle';
 import { formatAccountError, panelClass } from './shared';
 import {
   DailyTaskResult,
   DailyTasksConfig,
-  DailyTasksOptions,
   DailyTasksResponse,
 } from './types';
 import AutoResearchNotice from './AutoResearchNotice';
@@ -86,66 +79,6 @@ const taskNames: Record<string, string> = {
   limited_shop: '限时商店',
   race_mission: '自动完成比赛任务',
 };
-
-type DailyHorse = DailyTasksOptions['trained_charas'][number];
-type DailyRace =
-  | DailyTasksOptions['daily_races'][number]
-  | DailyTasksOptions['daily_legend_races'][number];
-
-function HorseSelectButton({
-  horse,
-  selectedId,
-  race,
-  disabled,
-  onClick,
-}: {
-  horse?: DailyHorse;
-  selectedId: number;
-  race?: DailyRace;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  const iconPath = horse
-    ? horseIconPath(horse.card_id, horse.rarity, horse.race_cloth_id)
-    : undefined;
-  const compactHorseName = horse
-    ? horse.name.replace(/^\[[^\]]+\]\s*/, '').trim() || horse.name
-    : undefined;
-  let label = '请先选择赛事';
-  if (race) label = selectedId ? '所选马娘已不存在，请重新选择' : '自动选马（按适应性和评分）';
-  if (compactHorseName) label = compactHorseName;
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      title={horse?.name}
-      className={`${fieldClass} flex min-h-[42px] items-center gap-2 text-left disabled:cursor-not-allowed`}
-    >
-      {horse && iconPath ? (
-        <span className="h-8 w-8 shrink-0">
-          <AssetIcon
-            path={iconPath}
-            alt={horse.name}
-            className="h-full w-full object-contain"
-          />
-        </span>
-      ) : null}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{label}</span>
-        {horse && race ? (
-          <span className="block text-caption text-slate-500">
-            评分 {horse.rank_score} · 距离{' '}
-            {aptitudeLabel(distanceAptitude(horse, race))}
-            {' · '}
-            {race.ground_name} {aptitudeLabel(groundAptitude(horse, race))}
-          </span>
-        ) : null}
-      </span>
-      <ChevronsUpDown className="shrink-0 text-slate-400" size={16} />
-    </button>
-  );
-}
 
 const statusLabel: Record<string, string> = {
   disabled: '未启用',
@@ -229,9 +162,6 @@ function DailyTasksTab({
 }: Props) {
   const [draft, setDraft] = useState<DailyTasksConfig>(() => overview?.daily_tasks ?? emptyConfig());
   const syncedConfigKey = useRef('');
-  const [horsePicker, setHorsePicker] = useState<
-    'daily_race' | 'daily_legend_race' | null
-  >(null);
 
   useLayoutEffect(() => {
     if (!overview?.daily_tasks) {
@@ -312,7 +242,6 @@ function DailyTasksTab({
   const options = overview.options || {};
   const dailyRaces = options.daily_races || [];
   const legendRaces = options.daily_legend_races || [];
-  const trainedCharas = options.trained_charas || [];
   const raceMissions = options.race_missions || [];
   const { availability } = options;
   const dailyRaceAvailability = availability?.daily_race;
@@ -331,30 +260,6 @@ function DailyTasksTab({
   const disabled =
     locked || ['daily-save', 'daily-upload', 'daily-run'].includes(busy);
   const taskResults = overview.daily_tasks.task_results || {};
-  const selectedDailyRace = dailyRaces.find(
-    (race) => race.id === draft.daily_race.daily_race_id,
-  );
-  const selectedLegendRace = legendRaces.find(
-    (race) => race.id === draft.daily_legend_race.daily_legend_race_id,
-  );
-  const selectedDailyHorse = trainedCharas.find(
-    (horse) => horse.trained_chara_id === draft.daily_race.trained_chara_id,
-  );
-  const selectedLegendHorse = trainedCharas.find(
-    (horse) =>
-      horse.trained_chara_id === draft.daily_legend_race.trained_chara_id,
-  );
-  let pickerRace: DailyRace | undefined;
-  if (horsePicker === 'daily_race') pickerRace = selectedDailyRace;
-  if (horsePicker === 'daily_legend_race') pickerRace = selectedLegendRace;
-  const pickerSelectedId =
-    horsePicker === 'daily_race'
-      ? draft.daily_race.trained_chara_id
-      : draft.daily_legend_race.trained_chara_id;
-  const pickerRunningStyle =
-    horsePicker === 'daily_race'
-      ? draft.daily_race.running_style
-      : draft.daily_legend_race.running_style;
 
   const setRace = (
     key: 'daily_race' | 'daily_legend_race',
@@ -425,6 +330,7 @@ function DailyTasksTab({
           <div className="dailyTaskFields mt-4">
             <select
               className={fieldClass}
+              aria-label="每日竞赛"
               value={draft.daily_race.daily_race_id}
               disabled={
                 !draft.daily_race.enabled ||
@@ -444,36 +350,6 @@ function DailyTasksTab({
                   {race.distance}m
                 </option>
               ))}
-            </select>
-            <HorseSelectButton
-              horse={selectedDailyHorse}
-              selectedId={draft.daily_race.trained_chara_id}
-              race={selectedDailyRace}
-              disabled={
-                !draft.daily_race.enabled ||
-                !selectedDailyRace ||
-                dailyRaceAvailability?.available === false
-              }
-              onClick={() => setHorsePicker('daily_race')}
-            />
-            <select
-              className={fieldClass}
-              value={draft.daily_race.running_style}
-              disabled={
-                !draft.daily_race.enabled ||
-                dailyRaceAvailability?.available === false
-              }
-              onChange={(event) =>
-                setRace('daily_race', {
-                  running_style: Number(event.target.value),
-                })
-              }
-            >
-              <option value={0}>使用马娘默认跑法</option>
-              <option value={1}>逃</option>
-              <option value={2}>先行</option>
-              <option value={3}>差</option>
-              <option value={4}>追</option>
             </select>
           </div>
         </section>
@@ -505,6 +381,7 @@ function DailyTasksTab({
           <div className="dailyTaskFields mt-4">
             <select
               className={fieldClass}
+              aria-label="每日传奇赛事"
               value={draft.daily_legend_race.daily_legend_race_id}
               disabled={
                 !draft.daily_legend_race.enabled ||
@@ -524,36 +401,6 @@ function DailyTasksTab({
                   {race.difficulty} · {race.ground_name} {race.distance}m
                 </option>
               ))}
-            </select>
-            <HorseSelectButton
-              horse={selectedLegendHorse}
-              selectedId={draft.daily_legend_race.trained_chara_id}
-              race={selectedLegendRace}
-              disabled={
-                !draft.daily_legend_race.enabled ||
-                !selectedLegendRace ||
-                legendRaceAvailability?.available === false
-              }
-              onClick={() => setHorsePicker('daily_legend_race')}
-            />
-            <select
-              className={fieldClass}
-              value={draft.daily_legend_race.running_style}
-              disabled={
-                !draft.daily_legend_race.enabled ||
-                legendRaceAvailability?.available === false
-              }
-              onChange={(event) =>
-                setRace('daily_legend_race', {
-                  running_style: Number(event.target.value),
-                })
-              }
-            >
-              <option value={0}>使用马娘默认跑法</option>
-              <option value={1}>逃</option>
-              <option value={2}>先行</option>
-              <option value={3}>差</option>
-              <option value={4}>追</option>
             </select>
           </div>
         </section>
@@ -628,18 +475,20 @@ function DailyTasksTab({
       </div>
 
       <div className="dailyTasksColumns">
-        {(['story_roulette', 'event_legend_race'] as const).map((key) => (
+        {([
+          ['story_roulette', ShipWheel, '每日检查，8 行宾果后换单，剩余轮盘币不足 10 枚时停止'],
+          ['event_legend_race', Crown, '每日检查，自动选马并使用现有活动入场券'],
+        ] as const).map(([key, Icon, detail]) => (
           <section key={key} className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-section font-semibold text-slate-800">
-                  {taskNames[key]}
-                </h3>
-                <p className="text-label text-slate-500">
-                  {key === 'story_roulette'
-                    ? '每日检查，使用轮盘币连续转至 8 行宾果'
-                    : '每日检查，自动选马并使用现有活动入场券'}
-                </p>
+              <div className="flex min-w-0 items-start gap-2">
+                <Icon aria-hidden="true" className="mt-1 shrink-0 text-slate-400" size={19} />
+                <div>
+                  <h3 className="text-section font-semibold text-slate-800">
+                    {taskNames[key]}
+                  </h3>
+                  <p className="text-label text-slate-500">{detail}</p>
+                </div>
               </div>
               <Toggle
                 label={`启用${taskNames[key]}`}
@@ -746,26 +595,6 @@ function DailyTasksTab({
           </div>
         ) : null}
       </section>
-      {horsePicker && pickerRace ? (
-        <DailyHorsePicker
-          title={
-            horsePicker === 'daily_race'
-              ? '选择每日竞赛马娘'
-              : '选择每日传奇赛事马娘'
-          }
-          race={pickerRace}
-          horses={trainedCharas}
-          selectedId={pickerSelectedId}
-          runningStyle={pickerRunningStyle}
-          onClose={() => setHorsePicker(null)}
-          onSelect={(horse) => {
-            setRace(horsePicker, {
-              trained_chara_id: horse?.trained_chara_id ?? 0,
-            });
-            setHorsePicker(null);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

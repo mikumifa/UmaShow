@@ -69,25 +69,33 @@ export function selectRaceHorse(horses: Iterable<Row>, course?: Row) {
 export async function runRoulette(client: Client, cost: number) {
   if (!(cost > 0)) return skipped('当前没有开放的轮盘德比');
   let lastCoins = Infinity;
+  let finishedSheet: number | undefined;
+  let changeRequestedFor: number | undefined;
   let count = 0;
   for (;;) {
     const { data } = await client.call('story_event/roulette');
     const info = data?.event_user_info;
-    const coins = Number(info?.roulette_coin_num);
+    const coins = info?.roulette_coin_num;
     if (!Number.isInteger(coins) || coins < 0)
       throw new Error('轮盘币余额读取失败');
-    if (
-      data.bingo_info?.some(
-        (row: Row) =>
-          row.sheet_num === info.roulette_sheet_num && row.line_num >= 8,
-      )
-    )
-      return completed('当前奖单已达成 8 行宾果', count);
-    if (coins < cost)
-      return count
-        ? completed('已连续转动，剩余轮盘币不足', count)
-        : skipped('轮盘币不足');
+    if (coins < cost) {
+      const detail = `剩余 ${coins} 枚轮盘币，不足以再抽一次`;
+      return lastCoins === Infinity ? skipped(detail) : completed(detail, count);
+    }
     if (coins >= lastCoins) throw new Error('轮盘币余额未减少，已停止连续转动');
+    const sheet = info.roulette_sheet_num;
+    if (!Number.isInteger(sheet)) throw new Error('轮盘奖单读取失败');
+    if (
+      sheet === finishedSheet ||
+      data.bingo_info?.some((row: Row) => row.sheet_num === sheet && row.line_num >= 8)
+    ) {
+      if (sheet === changeRequestedFor) throw new Error('轮盘奖单未更新');
+      await client.call('story_event/roulette_change_sheet');
+      changeRequestedFor = sheet;
+      finishedSheet = undefined;
+      continue;
+    }
+    changeRequestedFor = undefined;
     lastCoins = coins;
     const spin = (
       await client.call('story_event/roulette_exec', {
@@ -96,13 +104,7 @@ export async function runRoulette(client: Client, cost: number) {
       })
     ).data;
     count += spin?.order_list?.length || 0;
-    if (
-      spin?.roulette_stop_type === 6 ||
-      spin?.change_sheet_num > info.roulette_sheet_num
-    )
-      return completed('已连续转至 8 行宾果', count);
-    if (spin?.roulette_stop_type === 1)
-      return completed('已连续转动，剩余轮盘币不足', count);
+    finishedSheet = spin?.roulette_stop_type === 6 ? sheet : undefined;
   }
 }
 
