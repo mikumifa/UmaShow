@@ -42,8 +42,9 @@ export default function useJewelDropQuota(
         if (delay > 0) setResult({ server, uid, remaining: quota.remaining });
         resetTimer = window.setTimeout(load, Math.max(1000, delay));
       } catch {
-        if (!controller.signal.aborted)
-          setResult({ server, uid, remaining: null });
+        if (controller.signal.aborted) return;
+        setResult({ server, uid, remaining: null });
+        resetTimer = window.setTimeout(load, 15_000);
       }
     };
     void load();
