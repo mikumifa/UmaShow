@@ -344,6 +344,8 @@ export type DailyTaskResult = {
 };
 
 export type DailyTasksConfig = {
+  story_roulette?: { enabled: boolean };
+  event_legend_race?: { enabled: boolean };
   schema_version?: number;
   run_with_career: boolean;
   daily_race: {
@@ -374,6 +376,8 @@ export type DailyTasksConfig = {
   schedule_day?: string;
   daily_race_done?: boolean;
   daily_legend_race_done?: boolean;
+  story_roulette_done?: boolean;
+  event_legend_race_done?: boolean;
   limited_shop_open_count?: number;
   pending_shop_sources?: string[];
   last_trigger?: string;

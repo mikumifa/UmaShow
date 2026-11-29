@@ -96,12 +96,16 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(getByRole('switch', { name: '启用轮盘德比' }));
+  fireEvent.click(getByRole('switch', { name: '启用活动传奇赛事' }));
 
   fireEvent.click(getByRole('button', { name: '上传配置到服务器' }));
   await waitFor(() =>
     expect(onUpload).toHaveBeenCalledWith(
       expect.objectContaining({
         race_mission: { enabled: true },
+        story_roulette: { enabled: true },
+        event_legend_race: { enabled: true },
       }),
     ),
   );

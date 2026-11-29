@@ -34,7 +34,7 @@ type Props = {
   horses: Horse[];
   selectedId: number;
   runningStyle: number;
-  onSelect: (horse: Horse) => void;
+  onSelect: (horse: Horse | null) => void;
   onClose: () => void;
 };
 
@@ -191,6 +191,14 @@ function DailyHorsePicker({
         </span>
       }
     >
+      <button
+        type="button"
+        className="uma-clay-button min-h-11 px-3 text-data"
+        aria-pressed={selectedId === 0}
+        onClick={() => onSelect(null)}
+      >
+        自动选马（优先场地、距离双 A，再按评分）
+      </button>
       <SuccessionPickerFilterSheet
         title="筛选参赛马娘"
         summary="适应性与排序"

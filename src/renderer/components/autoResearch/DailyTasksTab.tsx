@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import {
   CalendarCheck,
   ChevronsUpDown,
@@ -66,6 +66,8 @@ const editableConfigKey = (config: DailyTasksConfig) =>
     run_with_career: config.run_with_career,
     daily_race: config.daily_race,
     daily_legend_race: config.daily_legend_race,
+    story_roulette: Boolean(config.story_roulette?.enabled),
+    event_legend_race: Boolean(config.event_legend_race?.enabled),
     team_stadium: config.team_stadium,
     limited_shop: config.limited_shop,
     race_mission: { enabled: Boolean(config.race_mission?.enabled) },
@@ -76,6 +78,8 @@ const fieldClass =
   'dailyTaskField min-w-0 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-data text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-400';
 
 const taskNames: Record<string, string> = {
+  story_roulette: '轮盘德比',
+  event_legend_race: '活动传奇赛事',
   daily_race: '每日竞赛',
   daily_legend_race: '每日传奇赛事',
   team_stadium: '竞技场',
@@ -90,11 +94,13 @@ type DailyRace =
 
 function HorseSelectButton({
   horse,
+  selectedId,
   race,
   disabled,
   onClick,
 }: {
   horse?: DailyHorse;
+  selectedId: number;
   race?: DailyRace;
   disabled: boolean;
   onClick: () => void;
@@ -105,8 +111,9 @@ function HorseSelectButton({
   const compactHorseName = horse
     ? horse.name.replace(/^\[[^\]]+\]\s*/, '').trim() || horse.name
     : undefined;
-  const label =
-    compactHorseName || (race && '点击选择已育成马娘') || '请先选择赛事';
+  let label = '请先选择赛事';
+  if (race) label = selectedId ? '所选马娘已不存在，请重新选择' : '自动选马（按适应性和评分）';
+  if (compactHorseName) label = compactHorseName;
   return (
     <button
       type="button"
@@ -220,13 +227,13 @@ function DailyTasksTab({
   onUpload,
   onRun,
 }: Props) {
-  const [draft, setDraft] = useState<DailyTasksConfig>(emptyConfig);
+  const [draft, setDraft] = useState<DailyTasksConfig>(() => overview?.daily_tasks ?? emptyConfig());
   const syncedConfigKey = useRef('');
   const [horsePicker, setHorsePicker] = useState<
     'daily_race' | 'daily_legend_race' | null
   >(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!overview?.daily_tasks) {
       syncedConfigKey.current = '';
       return;
@@ -440,6 +447,7 @@ function DailyTasksTab({
             </select>
             <HorseSelectButton
               horse={selectedDailyHorse}
+              selectedId={draft.daily_race.trained_chara_id}
               race={selectedDailyRace}
               disabled={
                 !draft.daily_race.enabled ||
@@ -519,6 +527,7 @@ function DailyTasksTab({
             </select>
             <HorseSelectButton
               horse={selectedLegendHorse}
+              selectedId={draft.daily_legend_race.trained_chara_id}
               race={selectedLegendRace}
               disabled={
                 !draft.daily_legend_race.enabled ||
@@ -618,6 +627,32 @@ function DailyTasksTab({
         </section>
       </div>
 
+      <div className="dailyTasksColumns">
+        {(['story_roulette', 'event_legend_race'] as const).map((key) => (
+          <section key={key} className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-section font-semibold text-slate-800">
+                  {taskNames[key]}
+                </h3>
+                <p className="text-label text-slate-500">
+                  {key === 'story_roulette'
+                    ? '每日检查，使用轮盘币连续转至 8 行宾果'
+                    : '每日检查，自动选马并使用现有活动入场券'}
+                </p>
+              </div>
+              <Toggle
+                label={`启用${taskNames[key]}`}
+                checked={Boolean(draft[key]?.enabled)}
+                disabled={disabled}
+                onChange={(enabled) =>
+                  setDraft((current) => ({ ...current, [key]: { enabled } }))
+                }
+              />
+            </div>
+          </section>
+        ))}
+      </div>
       <section className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
@@ -627,7 +662,7 @@ function DailyTasksTab({
                 自动完成比赛任务
               </h3>
               <p className="text-label text-slate-500">
-                挂钻／刷粉丝育成时自动安排期间限定赛事任务（种马配置不触发）；若胜率低于
+                挂钻／刷粉丝育成时自动安排限定任务和追加碎片奖励的指定赛事（种马配置不触发）。若胜率低于
                 80% 或与生涯目标冲突，自动临时切换不冲突马娘与自有种马完成
               </p>
             </div>
@@ -653,7 +688,7 @@ function DailyTasksTab({
 
       <section className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          {busy === 'daily-run' ? (
+          {busy === 'daily-run' || overview.daily_tasks.last_finished_at ? (
           <div>
             <h3 className="text-section font-semibold text-slate-800">
               本地单次执行结果
@@ -703,7 +738,7 @@ function DailyTasksTab({
             </button>
           </div>
         </div>
-        {busy === 'daily-run' && Object.keys(taskResults).length ? (
+        {Object.keys(taskResults).length ? (
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {Object.entries(taskResults).map(([name, result]) => (
               <ResultCard key={name} name={name} result={result} />
@@ -725,7 +760,7 @@ function DailyTasksTab({
           onClose={() => setHorsePicker(null)}
           onSelect={(horse) => {
             setRace(horsePicker, {
-              trained_chara_id: horse.trained_chara_id,
+              trained_chara_id: horse?.trained_chara_id ?? 0,
             });
             setHorsePicker(null);
           }}

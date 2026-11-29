@@ -4,6 +4,15 @@ import path from 'path';
 import Database from 'better-sqlite3';
 import { app, IpcMain } from 'electron';
 import { withAutoResearchLocalGameClient } from 'main/handle/AutoResearchLocalGameClient';
+import {
+  distanceType,
+  raceCourse,
+  runEventLegend,
+  runRoulette,
+  selectRaceHorse,
+} from './AutoResearchEventDailies';
+import type { SuccessionGameClient } from './SuccessionGameClient';
+import { readValue, writeValue } from './AutoResearchUiSettings';
 
 type DailyConfig = Record<string, any>;
 type TaskResult = Record<string, any>;
@@ -24,13 +33,6 @@ function masterDatabasePath() {
   const found = candidates.find((candidate) => fs.existsSync(candidate));
   if (!found) throw new Error('UmaShow 本地 master.mdb 不存在');
   return found;
-}
-
-function distanceType(distance: number) {
-  if (distance <= 1400) return 'short';
-  if (distance <= 1800) return 'mile';
-  if (distance <= 2400) return 'middle';
-  return 'long';
 }
 
 function dailyRaceName(groupId: number) {
@@ -250,6 +252,7 @@ function pendingRaceMissions(
 function buildOptions(
   data: Record<string, any>,
   missionPacket?: Record<string, any> | null,
+  bonusMissions: ReturnType<typeof pendingRaceMissions> = [],
 ) {
   const database = new Database(masterDatabasePath(), {
     readonly: true,
@@ -325,7 +328,9 @@ function buildOptions(
       daily_races: dailyRaces,
       daily_legend_races: legendRaces,
       trained_charas: trainedCharas(data, database),
-      ...(raceMissions ? { race_missions: raceMissions } : {}),
+      ...(raceMissions || bonusMissions.length
+        ? { race_missions: [...(raceMissions || []), ...bonusMissions] }
+        : {}),
       availability: {
         daily_race: {
           available: unlocks.dailyRace,
@@ -349,14 +354,19 @@ function buildOptions(
           term_open: stadiumAvailable,
           reason: stadiumAvailable ? '' : '当前账号没有配置竞技场队伍',
         },
-        ...(raceMissions
+        ...(raceMissions || bonusMissions.length
           ? {
               race_mission: {
                 available: true,
-                can_run_now: raceMissions.length > 0,
-                pending_count: raceMissions.length,
+                can_run_now: Boolean(
+                  raceMissions?.length || bonusMissions.length,
+                ),
+                pending_count:
+                  (raceMissions?.length || 0) + bonusMissions.length,
                 reason:
-                  raceMissions.length > 0 ? '' : '当前无待完成的限定赛事任务',
+                  raceMissions?.length || bonusMissions.length
+                    ? ''
+                    : '当前无待完成的赛事任务',
               },
             }
           : {}),
@@ -367,6 +377,53 @@ function buildOptions(
   }
 }
 
+async function bonusRaceMissions(client: SuccessionGameClient, now: number) {
+  const db = new Database(masterDatabasePath(), { readonly: true });
+  try {
+    const rows = db
+      .prepare(
+        `SELECT c.campaign_id, c.end_time, a.race_program_id,
+      a.reward_limit, t.text AS race_name FROM campaign_data c
+      JOIN campaign_single_race_add_data a ON a.race_additional_id = c.effect_value_1
+      JOIN single_mode_program p ON p.id = a.race_program_id
+      LEFT JOIN text_data t ON t.category = 28 AND t."index" = p.race_instance_id
+      WHERE c.target_type = 1 AND c.effect_type_1 = 9 AND ? BETWEEN c.start_time AND c.end_time
+      AND EXISTS (SELECT 1 FROM campaign_single_race_add_reward r WHERE
+        r.race_additional_reward_id = a.race_additional_reward_id AND r.item_category = 102)
+      ORDER BY c.end_time, c.campaign_id`,
+      )
+      .all(now) as Record<string, any>[];
+    if (!rows.length) return [];
+    const pre = await client.call('pre_single_mode/index');
+    const day = beijingNowString(now - 5 * 3600)
+      .slice(0, 10)
+      .replace(/-/g, '');
+    return rows
+      .filter(
+        (r) =>
+          !(pre.data?.race_add_reward_info || []).some(
+            (p: Record<string, any>) =>
+              p.campaign_id === r.campaign_id &&
+              p.program_id === r.race_program_id &&
+              String(p.reward_date) === day &&
+              p.reward_count >= r.reward_limit,
+          ),
+      )
+      .map((r) => ({
+        mission_id: -r.campaign_id,
+        event_title: '指定赛事奖励追加碎片',
+        text: '赢得指定赛事领取追加碎片',
+        race_name: String(r.race_name || r.race_program_id),
+        end_date: beijingNowString(r.end_time),
+      }));
+  } finally {
+    db.close();
+  }
+}
+
+const serverEpoch = (packet: Record<string, any>) =>
+  numberValue(packet.data_headers?.servertime) || Math.floor(Date.now() / 1000);
+
 export async function overview(id: string, config: DailyConfig) {
   return withAutoResearchLocalGameClient(id, async (client) => {
     const loaded = await client.loadIndex();
@@ -374,12 +431,36 @@ export async function overview(id: string, config: DailyConfig) {
     return {
       success: true,
       daily_tasks: { ...config, status: 'paused', task_results: {} },
-      options: buildOptions(loaded.data || {}, missionPacket),
+      options: buildOptions(
+        loaded.data || {},
+        missionPacket,
+        await bonusRaceMissions(client, serverEpoch(loaded)),
+      ),
     };
   });
 }
 
-export async function run(id: string, config: DailyConfig) {
+const runningAccounts = new Set<string>();
+
+export async function run(
+  id: string,
+  config: DailyConfig,
+  storage = { readValue, writeValue },
+) {
+  if (runningAccounts.has(id)) throw new Error('当前账号正在执行日常任务');
+  runningAccounts.add(id);
+  try {
+    return await runTasks(id, config, storage);
+  } finally {
+    runningAccounts.delete(id);
+  }
+}
+
+async function runTasks(
+  id: string,
+  config: DailyConfig,
+  storage: { readValue: typeof readValue; writeValue: typeof writeValue },
+) {
   return withAutoResearchLocalGameClient(id, async (client) => {
     const results: Record<string, TaskResult> = {};
     const errors: string[] = [];
@@ -406,6 +487,8 @@ export async function run(id: string, config: DailyConfig) {
 
     const loaded = await client.loadIndex();
     loadedData = loaded.data || {};
+    const now = serverEpoch(loaded);
+    const day = beijingNowString(now - 5 * 3600).slice(0, 10);
     items = itemMap(loadedData);
     const database = new Database(masterDatabasePath(), {
       readonly: true,
@@ -414,6 +497,34 @@ export async function run(id: string, config: DailyConfig) {
     let unlocks: ReturnType<typeof dailyRaceUnlocks>;
     try {
       unlocks = dailyRaceUnlocks(loadedData, database);
+      for (const task of ['story_roulette', 'event_legend_race']) {
+        if (!config[task]?.enabled) continue;
+        const checkKey = `autoResearch.dailyCheck.${id}.${task}`;
+        if (storage.readValue(checkKey) === day) {
+          results[task] = { status: 'skipped', detail: '今日已检查' };
+          continue;
+        }
+        const result = await execute(task, async () => {
+          if (task === 'event_legend_race')
+            return runEventLegend(
+              client,
+              database,
+              loadedData,
+              now,
+              items.get(97) || 0,
+            );
+          const row = database
+            .prepare(
+              `SELECT use_item_num FROM story_event_roulette_bingo
+            WHERE story_event_id = ? AND ? BETWEEN start_date AND end_date ORDER BY sheet_num LIMIT 1`,
+            )
+            .get(numberValue(loadedData.story_event_id), now) as
+            | { use_item_num: number }
+            | undefined;
+          return runRoulette(client, row?.use_item_num || 0);
+        });
+        if (result.status !== 'error') storage.writeValue(checkKey, day);
+      }
     } finally {
       database.close();
     }
@@ -513,6 +624,20 @@ export async function run(id: string, config: DailyConfig) {
       });
     };
 
+    const resolveHorse = (
+      table: 'daily_race' | 'daily_legend_race',
+      raceId: number,
+      trainedId: number,
+    ) => {
+      if (trainedId) return horses.get(trainedId);
+      const db = new Database(masterDatabasePath(), { readonly: true });
+      try {
+        return selectRaceHorse(horses.values(), raceCourse(db, table, raceId));
+      } finally {
+        db.close();
+      }
+    };
+
     if (config.daily_race?.enabled) {
       const result = await execute('daily_race', async () => {
         if (!unlocks.dailyRace) {
@@ -523,7 +648,12 @@ export async function run(id: string, config: DailyConfig) {
         }
         const raceId = numberValue(config.daily_race.daily_race_id);
         const trainedId = numberValue(config.daily_race.trained_chara_id);
-        const horse = horses.get(trainedId);
+        const horse = resolveHorse('daily_race', raceId, trainedId);
+        if (raceId && !trainedId && !horse)
+          return {
+            status: 'skipped',
+            detail: '没有适应性资料完整的可参赛马娘',
+          };
         if (!raceId || !horse)
           throw new Error('请选择有效的每日竞赛和参赛马娘');
         const index = await client.call('daily_race/index');
@@ -538,7 +668,7 @@ export async function run(id: string, config: DailyConfig) {
         if (!count) return { status: 'skipped', detail: '每日竞赛入场券为 0' };
         const response = await client.call('daily_race_skip/race_skip', {
           daily_race_id: raceId,
-          trained_chara_id: trainedId,
+          trained_chara_id: horse.trained_chara_id,
           race_skip_count: count,
           client_own_num: count,
           running_style:
@@ -569,7 +699,12 @@ export async function run(id: string, config: DailyConfig) {
         const trainedId = numberValue(
           config.daily_legend_race.trained_chara_id,
         );
-        const horse = horses.get(trainedId);
+        const horse = resolveHorse('daily_legend_race', raceId, trainedId);
+        if (raceId && !trainedId && !horse)
+          return {
+            status: 'skipped',
+            detail: '没有适应性资料完整的可参赛马娘',
+          };
         if (!raceId || !horse)
           throw new Error('请选择有效的每日传奇赛事和参赛马娘');
         const index = await client.call('daily_legend_race/index');
@@ -586,7 +721,7 @@ export async function run(id: string, config: DailyConfig) {
         }
         await client.call('daily_legend_race/race_entry', {
           daily_legend_race_id: raceId,
-          trained_chara_id: trainedId,
+          trained_chara_id: horse.trained_chara_id,
         });
         const reflected = await client.call(
           'daily_legend_race/reflect_item_effect',
@@ -645,7 +780,11 @@ export async function run(id: string, config: DailyConfig) {
 
     const missionPacket = await client.call('mission/index').catch(() => null);
     const refreshed = await client.loadIndex();
-    const nextOptions = buildOptions(refreshed.data || {}, missionPacket);
+    const nextOptions = buildOptions(
+      refreshed.data || {},
+      missionPacket,
+      await bonusRaceMissions(client, serverEpoch(refreshed)),
+    );
     if (config.race_mission?.enabled) {
       const pendingCount = nextOptions.race_missions?.length || 0;
       results.race_mission = {

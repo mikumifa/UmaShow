@@ -319,6 +319,12 @@ const editableDailyTasksConfig = (
   run_with_career: Boolean(config.run_with_career),
   daily_race: { ...config.daily_race },
   daily_legend_race: { ...config.daily_legend_race },
+  ...(config.story_roulette && {
+    story_roulette: { enabled: Boolean(config.story_roulette.enabled) },
+  }),
+  ...(config.event_legend_race && {
+    event_legend_race: { enabled: Boolean(config.event_legend_race.enabled) },
+  }),
   team_stadium: { ...config.team_stadium },
   limited_shop: { ...config.limited_shop },
   race_mission: { enabled: Boolean(config.race_mission?.enabled) },
@@ -2615,6 +2621,8 @@ export default function AutoResearch() {
         config.run_with_career ||
           config.daily_race.enabled ||
           config.daily_legend_race.enabled ||
+          config.story_roulette?.enabled ||
+          config.event_legend_race?.enabled ||
           config.team_stadium.enabled ||
           config.limited_shop.enabled ||
           config.race_mission?.enabled,

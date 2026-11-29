@@ -24,14 +24,14 @@ function database() {
   return settingsDatabase;
 }
 
-function readValue(key: string) {
+export function readValue(key: string) {
   const row = database()
     .prepare('SELECT value FROM ui_settings WHERE key = ?')
     .get(key) as { value?: string } | undefined;
   return typeof row?.value === 'string' ? row.value : null;
 }
 
-function writeValue(key: string, value: string) {
+export function writeValue(key: string, value: string) {
   database()
     .prepare(
       `INSERT INTO ui_settings (key, value, updated_at)

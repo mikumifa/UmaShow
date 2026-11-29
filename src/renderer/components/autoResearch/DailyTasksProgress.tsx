@@ -5,7 +5,9 @@ import { DailyTasksConfig } from './types';
 const taskNames: Record<string, string> = {
   account: '刷新账号资源',
   daily_race: '每日赛事',
-  daily_legend_race: '传奇赛事',
+  daily_legend_race: '每日传奇赛事',
+  event_legend_race: '活动传奇赛事',
+  story_roulette: '轮盘德比',
   team_stadium: '团队竞技场',
   limited_shop: '限时商店',
 };
@@ -43,6 +45,8 @@ export default function DailyTasksProgress({
               daily?.[
                 key as
                   | 'daily_race'
+                  | 'event_legend_race'
+                  | 'story_roulette'
                   | 'daily_legend_race'
                   | 'team_stadium'
                   | 'limited_shop'
@@ -56,6 +60,8 @@ export default function DailyTasksProgress({
               Boolean(result) ||
               (key === 'account' && current !== 'account') ||
               (key === 'daily_race' && daily?.daily_race_done) ||
+              (key === 'story_roulette' && daily?.story_roulette_done) ||
+              (key === 'event_legend_race' && daily?.event_legend_race_done) ||
               (key === 'daily_legend_race' && daily?.daily_legend_race_done);
             return (
               <div

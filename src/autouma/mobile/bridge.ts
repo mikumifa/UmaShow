@@ -300,7 +300,10 @@ function installBridge() {
       runDailyTasks: async (id: string, config: UnknownRecord) => {
         requireNativeGameAccess();
         await ensureMasterDatabase();
-        return runDailyTasks(id, config as any);
+        return runDailyTasks(id, config, {
+          readValue: (key) => localStorage.getItem(key),
+          writeValue: (key, value) => localStorage.setItem(key, value),
+        });
       },
       prepareIdleSingleMode: async (id: string, request: UnknownRecord) => {
         requireNativeGameAccess();
