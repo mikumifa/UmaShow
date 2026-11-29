@@ -310,6 +310,7 @@ const defaultDailyTasksConfig = (): DailyTasksConfig => ({
   team_stadium: { enabled: false, opponent_strength: 3 },
   limited_shop: { enabled: false, buy_all: true },
   race_mission: { enabled: false },
+  trophy_collection: { enabled: false },
 });
 
 const editableDailyTasksConfig = (
@@ -328,6 +329,9 @@ const editableDailyTasksConfig = (
   team_stadium: { ...config.team_stadium },
   limited_shop: { ...config.limited_shop },
   race_mission: { enabled: Boolean(config.race_mission?.enabled) },
+  ...(config.trophy_collection && {
+    trophy_collection: { enabled: Boolean(config.trophy_collection.enabled) },
+  }),
 });
 
 const readLocalDailyTasks = (
@@ -382,7 +386,7 @@ const readCareerDailyTasks = (uid: string): DailyTasksConfig | undefined => {
       getSharedStorageItem(LOCAL_DAILY_TASKS_KEY) || '{}',
     ) as Record<string, DailyTasksConfig>;
     const config = stored[uid];
-    return config?.run_with_career || config?.race_mission?.enabled
+    return config?.run_with_career || config?.race_mission?.enabled || config?.trophy_collection?.enabled
       ? editableDailyTasksConfig(config)
       : undefined;
   } catch {
@@ -2625,7 +2629,8 @@ export default function AutoResearch() {
           config.event_legend_race?.enabled ||
           config.team_stadium.enabled ||
           config.limited_shop.enabled ||
-          config.race_mission?.enabled,
+          config.race_mission?.enabled ||
+          config.trophy_collection?.enabled,
       );
       await request('/api/account/configuration/daily/upsert', {
         method: 'POST',

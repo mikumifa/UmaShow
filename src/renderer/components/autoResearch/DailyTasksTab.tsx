@@ -51,6 +51,7 @@ const emptyConfig = (): DailyTasksConfig => ({
   team_stadium: { enabled: false, opponent_strength: 3 },
   limited_shop: { enabled: false, buy_all: true },
   race_mission: { enabled: false },
+  trophy_collection: { enabled: false },
 });
 
 const editableConfigKey = (config: DailyTasksConfig) =>
@@ -64,6 +65,7 @@ const editableConfigKey = (config: DailyTasksConfig) =>
     team_stadium: config.team_stadium,
     limited_shop: config.limited_shop,
     race_mission: { enabled: Boolean(config.race_mission?.enabled) },
+    trophy_collection: Boolean(config.trophy_collection?.enabled),
   });
 
 
@@ -78,6 +80,7 @@ const taskNames: Record<string, string> = {
   team_stadium: '竞技场',
   limited_shop: '限时商店',
   race_mission: '自动完成比赛任务',
+  trophy_collection: '自动收集奖杯',
 };
 
 const statusLabel: Record<string, string> = {
@@ -476,7 +479,7 @@ function DailyTasksTab({
 
       <div className="dailyTasksColumns">
         {([
-          ['story_roulette', ShipWheel, '每日检查，8 行宾果后换单，剩余轮盘币不足 10 枚时停止'],
+          ['story_roulette', ShipWheel, '每天抽到轮盘币不足 10 枚，满 8 行宾果自动换单继续抽'],
           ['event_legend_race', Crown, '每日检查，自动选马并使用现有活动入场券'],
         ] as const).map(([key, Icon, detail]) => (
           <section key={key} className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
@@ -533,6 +536,45 @@ function DailyTasksTab({
             {raceMissionNotice}
           </AutoResearchNotice>
         ) : null}
+      </section>
+
+      <section className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-2">
+            <Trophy
+              aria-hidden="true"
+              className="mt-1 shrink-0 text-slate-400"
+              size={19}
+            />
+            <div>
+              <h3 className="text-section font-semibold text-slate-800">
+                自动收集奖杯
+              </h3>
+              <p className="text-label text-slate-500">
+                挂钻或刷粉丝安排尚未拿到奖杯的 GⅠ、GⅡ、GⅢ赛事。
+              </p>
+            </div>
+          </div>
+          <Toggle
+            checked={Boolean(draft.trophy_collection?.enabled)}
+            label="启用自动收集奖杯"
+            disabled={disabled}
+            onChange={(enabled) =>
+              setDraft((current) => ({
+                ...current,
+                trophy_collection: { enabled },
+              }))
+            }
+          />
+        </div>
+        {draft.trophy_collection?.enabled &&
+          options.missing_trophies != null && (
+            <AutoResearchNotice compact className="mt-3">
+              {options.missing_trophies === 0
+                ? '分级赛事奖杯已集齐'
+                : `还缺 ${options.missing_trophies} 座分级赛事奖杯`}
+            </AutoResearchNotice>
+          )}
       </section>
 
       <section className={panelClass('dailyTaskPanel p-4 sm:p-5')}>

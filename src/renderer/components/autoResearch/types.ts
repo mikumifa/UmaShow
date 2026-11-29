@@ -371,6 +371,7 @@ export type DailyTasksConfig = {
   race_mission?: {
     enabled: boolean;
   };
+  trophy_collection?: { enabled: boolean };
   status?: string;
   current_task?: string;
   schedule_day?: string;
@@ -390,6 +391,7 @@ export type DailyTasksConfig = {
 };
 
 export type DailyTasksOptions = {
+  missing_trophies?: number;
   availability: {
     daily_race: {
       available: boolean;

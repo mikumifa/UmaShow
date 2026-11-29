@@ -130,6 +130,23 @@ test.each([true, false])('roulette spends the final ten coins after eight lines 
   expect(call.mock.calls.filter(([name]) => name.endsWith('_change_sheet'))).toHaveLength(autoChange ? 0 : 1);
 });
 
+test('roulette spends across consecutive full sheets until fewer than ten coins remain', async () => {
+  const fullSheet = { roulette_stop_type: 6, order_list: [1, 2, 3, 4, 5, 6, 7, 8] };
+  const call = jest.fn()
+    .mockResolvedValueOnce(board(179))
+    .mockResolvedValueOnce({ data: fullSheet })
+    .mockResolvedValueOnce(board(99, 1, 8))
+    .mockResolvedValueOnce({ data: { change_sheet_num: 2 } })
+    .mockResolvedValueOnce(board(99, 2))
+    .mockResolvedValueOnce({ data: { ...fullSheet, change_sheet_num: 3 } })
+    .mockResolvedValueOnce(board(19, 3))
+    .mockResolvedValueOnce({ data: { roulette_stop_type: 1, order_list: [1] } })
+    .mockResolvedValueOnce(board(9, 3));
+  expect(await runRoulette({ call }, 10)).toMatchObject({ status: 'completed', count: 17 });
+  const spins = call.mock.calls.filter(([name]) => name.endsWith('_exec'));
+  expect(spins.map(([, payload]) => payload.roulette_coin_num)).toEqual([179, 99, 19]);
+});
+
 test('nine coins cannot buy a spin, even on a completed sheet', async () => {
   const call = jest.fn().mockResolvedValueOnce(board(9, 1, 8));
   expect(await runRoulette({ call }, 10)).toMatchObject({ status: 'skipped' });

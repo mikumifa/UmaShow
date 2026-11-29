@@ -253,6 +253,7 @@ function buildOptions(
   data: Record<string, any>,
   missionPacket?: Record<string, any> | null,
   bonusMissions: ReturnType<typeof pendingRaceMissions> = [],
+  trophyCheckTime?: number,
 ) {
   const database = new Database(masterDatabasePath(), {
     readonly: true,
@@ -324,7 +325,22 @@ function buildOptions(
           beijingNowString(numberValue(missionPacket.data_headers?.servertime)),
         )
       : undefined;
+    let missingTrophies: number | undefined;
+    if (trophyCheckTime !== undefined && Array.isArray(data.login_trophy_info_array)) {
+      const held = new Set(data.login_trophy_info_array.map((row: { trophy_id: number }) => row.trophy_id));
+      const trophies = database.prepare(`
+        SELECT DISTINCT t.trophy_id FROM race_trophy t
+        JOIN single_mode_program p ON p.race_instance_id = t.race_instance_id
+        JOIN race_instance i ON i.id = t.race_instance_id
+        JOIN race r ON r.id = i.race_id
+        WHERE t.event_type = 0 AND r.grade IN (100, 200, 300)
+          AND datetime(?) BETWEEN datetime(replace(t.start_date, '/', '-'))
+                              AND datetime(replace(t.display_end_date, '/', '-'))
+      `).all(beijingNowString(trophyCheckTime)) as { trophy_id: number }[];
+      missingTrophies = trophies.filter((row) => !held.has(row.trophy_id)).length;
+    }
     return {
+      missing_trophies: missingTrophies,
       daily_races: dailyRaces,
       daily_legend_races: legendRaces,
       trained_charas: trainedCharas(data, database),
@@ -435,6 +451,7 @@ export async function overview(id: string, config: DailyConfig) {
         loaded.data || {},
         missionPacket,
         await bonusRaceMissions(client, serverEpoch(loaded)),
+        config.trophy_collection?.enabled ? serverEpoch(loaded) : undefined,
       ),
     };
   });
@@ -769,6 +786,7 @@ async function runTasks(
       refreshed.data || {},
       missionPacket,
       await bonusRaceMissions(client, serverEpoch(refreshed)),
+      config.trophy_collection?.enabled ? serverEpoch(refreshed) : undefined,
     );
     if (config.race_mission?.enabled) {
       const pendingCount = nextOptions.race_missions?.length || 0;
@@ -778,6 +796,14 @@ async function runTasks(
           pendingCount > 0
             ? `将在挂钻／刷粉丝自动育成开始时自动执行（当前待完成 ${pendingCount} 项）`
             : '当前无待完成的限定赛事任务',
+        finished_at: new Date().toISOString(),
+      };
+    }
+    if (config.trophy_collection?.enabled) {
+      const missing = nextOptions.missing_trophies;
+      results.trophy_collection = {
+        status: 'skipped',
+        detail: missing === 0 ? '分级赛事奖杯已集齐' : '挂钻或刷粉丝育成开始时安排缺少的奖杯赛事',
         finished_at: new Date().toISOString(),
       };
     }

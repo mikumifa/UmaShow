@@ -27,6 +27,7 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
       race_mission: { enabled: false },
     },
     options: {
+      missing_trophies: 12,
       race_missions: [
         {
           mission_id: 1001864,
@@ -97,6 +98,10 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
   ).toBeTruthy();
 
   const toggle = getByRole('switch', { name: '启用自动完成比赛任务' });
+  const trophies = getByRole('switch', { name: '启用自动收集奖杯' });
+  expect(trophies.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(trophies);
+  expect(getByText('还缺 12 座分级赛事奖杯')).toBeTruthy();
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-checked')).toBe('true');
@@ -108,6 +113,7 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
     expect(onUpload).toHaveBeenCalledWith(
       expect.objectContaining({
         race_mission: { enabled: true },
+        trophy_collection: { enabled: true },
         story_roulette: { enabled: true },
         event_legend_race: { enabled: true },
       }),
