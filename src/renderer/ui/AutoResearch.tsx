@@ -51,6 +51,7 @@ import PresetsTab from 'renderer/components/autoResearch/PresetsTab';
 import CareerTab from 'renderer/components/autoResearch/CareerTab';
 import ErrorToast from 'renderer/components/autoResearch/ErrorToast';
 import useFormDraft from 'renderer/components/autoResearch/useFormDraft';
+import useJewelDropQuota from 'renderer/components/autoResearch/useJewelDropQuota';
 import UnsavedChangesDialog from 'renderer/components/autoResearch/UnsavedChangesDialog';
 import DailyTasksTab from 'renderer/components/autoResearch/DailyTasksTab';
 import AutomationControlCard from 'renderer/components/autoResearch/AutomationControlCard';
@@ -879,11 +880,6 @@ export default function AutoResearch() {
       : 'none';
   const serverHostedMode = sessionOwner === 'server';
   const localSessionMode = sessionOwner === 'local';
-  const remainingJewelDrops = Math.max(
-    0,
-    (runner?.daily_jewel_drop_limit || 20) -
-      (observation?.daily_jewel_drops || 0),
-  );
   const currentIdleSingleMode = dashboard?.account?.idle_single_mode;
   const activeCareer = dashboard?.account?.career;
   const offlinePlanActive = Boolean(
@@ -1290,6 +1286,13 @@ export default function AutoResearch() {
       return body as T;
     },
     [server],
+  );
+
+  const jewelQuotaLabel = useJewelDropQuota(
+    runDialogOpen,
+    server,
+    selectedAccount?.uid,
+    request,
   );
 
   const loadAccounts = useCallback(async () => {
@@ -7635,7 +7638,7 @@ export default function AutoResearch() {
                       {
                         id: 'jewel_drops' as const,
                         title: '获得 X 次',
-                        detail: `累计指定次数掉钻（本周期剩余 ${remainingJewelDrops} 次）`,
+                        detail: `累计指定次数掉钻（${jewelQuotaLabel}）`,
                         icon: Gem,
                       },
                     ]
@@ -7809,7 +7812,7 @@ export default function AutoResearch() {
                   hint={
                     repeatDaily
                       ? '当日已获掉钻计入目标'
-                      : `本周期剩余 ${remainingJewelDrops} 次`
+                      : jewelQuotaLabel
                   }
                   onValueChange={setJewelDropTarget}
                 />
@@ -8866,7 +8869,6 @@ export default function AutoResearch() {
                     setRunCountTarget={setControlRunCountTarget}
                     jewelDropTarget={controlJewelDropTarget}
                     setJewelDropTarget={setControlJewelDropTarget}
-                    remainingJewelDrops={remainingJewelDrops}
                     repeatDaily={controlRepeatDaily}
                     scheduleStartTime={controlScheduleStartTime}
                     setScheduleStartTime={setControlScheduleStartTime}

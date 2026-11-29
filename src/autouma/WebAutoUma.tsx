@@ -410,11 +410,6 @@ export default function WebAutoUma() {
     : undefined;
   const currentRunnerStats: RunnerStats =
     runner?.current_stats || runner?.action_history?.at(-1)?.stats || {};
-  const remainingJewelDrops = Math.max(
-    0,
-    (runner?.daily_jewel_drop_limit || 20) -
-      (observation?.daily_jewel_drops || 0),
-  );
 
   useEffect(() => {
     if (!schedule) return;
@@ -1244,7 +1239,6 @@ export default function WebAutoUma() {
                   setRunCountTarget={setRunCountTarget}
                   jewelDropTarget={jewelDropTarget}
                   setJewelDropTarget={setJewelDropTarget}
-                  remainingJewelDrops={remainingJewelDrops}
                   repeatDaily={repeatDaily}
                   scheduleStartTime={scheduleStartTime}
                   setScheduleStartTime={setScheduleStartTime}

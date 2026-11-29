@@ -33,7 +33,6 @@ type AutomationControlCardProps = {
   setRunCountTarget: Dispatch<SetStateAction<number>>;
   jewelDropTarget: number;
   setJewelDropTarget: Dispatch<SetStateAction<number>>;
-  remainingJewelDrops: number;
   repeatDaily: boolean;
   scheduleStartTime: string;
   setScheduleStartTime: Dispatch<SetStateAction<string>>;
@@ -93,7 +92,6 @@ function AutomationControlCard({
   setRunCountTarget,
   jewelDropTarget,
   setJewelDropTarget,
-  remainingJewelDrops,
   repeatDaily,
   scheduleStartTime,
   setScheduleStartTime,
