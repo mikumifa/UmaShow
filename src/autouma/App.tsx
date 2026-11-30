@@ -1,5 +1,6 @@
 import { AliveScope } from 'react-activation';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import 'tailwindcss/tailwind.css';
@@ -17,7 +18,7 @@ function WebAutoUmaRoute() {
 export default function AutoUmaApp() {
   useAppMotion();
   useEffect(() => {
-    if (!__AUTOUMA_ANDROID__) return undefined;
+    if (Capacitor.getPlatform() !== 'android') return undefined;
     let active = true;
     let removeListener: (() => Promise<void>) | undefined;
     void CapacitorApp.addListener('backButton', () => {
@@ -205,13 +206,13 @@ export default function AutoUmaApp() {
               <Route
                 path="/"
                 element={
-                  __AUTOUMA_ANDROID__ ? <AutoResearch /> : <WebAutoUmaRoute />
+                  __AUTOUMA_NATIVE__ ? <AutoResearch /> : <WebAutoUmaRoute />
                 }
               />
               <Route
                 path="/auto-research"
                 element={
-                  __AUTOUMA_ANDROID__ ? <AutoResearch /> : <WebAutoUmaRoute />
+                  __AUTOUMA_NATIVE__ ? <AutoResearch /> : <WebAutoUmaRoute />
                 }
               />
               <Route path="*" element={<Navigate to="/" replace />} />

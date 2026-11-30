@@ -108,7 +108,7 @@ export async function initializeMobileMasterDatabase() {
       .then(async ([SQL, response]) => {
         if (!response.ok) {
           throw new Error(
-            `无法读取 Android 内置 master.mdb：HTTP ${response.status}`,
+            `无法读取内置 master.mdb：HTTP ${response.status}`,
           );
         }
         const bytes = new Uint8Array(await response.arrayBuffer());
@@ -125,7 +125,7 @@ export async function initializeMobileMasterDatabase() {
 
 export function getMobileMasterDatabase() {
   if (!masterDatabase) {
-    throw new Error('Android master.mdb 尚未完成初始化');
+    throw new Error('内置 master.mdb 尚未完成初始化');
   }
   return masterDatabase;
 }

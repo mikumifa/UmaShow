@@ -78,7 +78,7 @@ export async function loginMobileGameClient(
       {
         uid: refreshed.uid,
         accessKey: refreshed.accessKey,
-        source: 'Android 本地登录刷新',
+        source: 'AutoUma 本地登录刷新',
       },
     ]);
     rememberMobileViewer(refreshed.uid, client.viewerId);

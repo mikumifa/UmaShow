@@ -11,7 +11,8 @@ import webpackPaths from './webpack.paths';
 const root = webpackPaths.rootPath;
 const autoUmaPath = path.join(webpackPaths.distPath, 'autouma');
 const mobilePath = path.join(root, 'src', 'autouma', 'mobile');
-const includeAndroidAssets = process.env.AUTOUMA_TARGET === 'android';
+const target = process.env.AUTOUMA_TARGET;
+const nativeTarget = target === 'android' || target === 'ios';
 
 const configuration: webpack.Configuration = {
   mode: 'production',
@@ -125,7 +126,7 @@ const configuration: webpack.Configuration = {
       path.join(mobilePath, 'localGame.ts'),
     ),
     new webpack.DefinePlugin({
-      __AUTOUMA_ANDROID__: JSON.stringify(includeAndroidAssets),
+      __AUTOUMA_NATIVE__: JSON.stringify(nativeTarget),
     }),
     new webpack.ProvidePlugin({
       Buffer: ['buffer', 'Buffer'],
@@ -146,7 +147,7 @@ const configuration: webpack.Configuration = {
           from: path.join(root, 'src/renderer/assets/fonts/noto-sans-sc/OFL.txt'),
           to: 'licenses/NotoSansSC-OFL.txt',
         },
-        ...(includeAndroidAssets
+        ...(nativeTarget
           ? [{ from: path.join(root, 'master.mdb'), to: 'master.mdb' }]
           : []),
         {
