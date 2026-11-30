@@ -448,6 +448,10 @@
 }
 
 @media (max-width: 639px) {
+  html[data-autouma] .autoResearchHistoryDetail {
+    padding-bottom: calc(1.25rem + var(--autouma-safe-bottom, 0px));
+  }
+
   html[data-autouma] .historyToolbarRefresh {
     display: none;
   }

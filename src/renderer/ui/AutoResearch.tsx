@@ -8103,7 +8103,9 @@ export default function AutoResearch() {
 
         <div
           className={`autoResearchContentGrid grid min-h-0 flex-1 gap-4 bg-transparent ${
-            activeTab === 'presets' || activeTab === 'career'
+            activeTab === 'presets' ||
+            activeTab === 'career' ||
+            (activeTab === 'history' && selectedCareerRecords?.length)
               ? 'overflow-hidden'
               : 'overflow-y-auto overscroll-contain'
           } ${

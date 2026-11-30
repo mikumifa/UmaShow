@@ -590,38 +590,41 @@ function HistoryTab({
     const planSummary =
       historyView === 'task' ? taskPlanSummary(selectedCareerRecords[0]) : '';
 
-    return (
-      <div className="autoResearchHistory autoResearchHistoryDetail space-y-3 sm:space-y-4">
-        <header className="autoResearchEditorToolbar">
-          <div className="autoResearchEditorNav">
+    const toolbar = (
+      <header className="autoResearchEditorToolbar">
+        <div className="autoResearchEditorNav">
+          <button
+            type="button"
+            aria-label="返回"
+            className="autoResearchBackButton"
+            onClick={() => setSelectedCareerRecords(null)}
+          >
+            <ChevronLeft size={20} strokeWidth={2.25} />
+            <span className="autoResearchBackLabel">返回</span>
+          </button>
+          <span className="autoResearchEditorTitle">{settingName}</span>
+        </div>
+        <div className="autoResearchEditorActions">
+          {!readOnly && canDownloadSetting ? (
             <button
               type="button"
-              aria-label="返回"
-              className="autoResearchBackButton"
-              onClick={() => setSelectedCareerRecords(null)}
+              className="uma-clay-button inline-flex items-center gap-1.5 px-2.5 text-label font-semibold disabled:opacity-50"
+              disabled={
+                settingDownloaded ||
+                busy.startsWith('history-setting-download:')
+              }
+              onClick={() => downloadCareerSetting(selectedCareerRecords)}
             >
-              <ChevronLeft size={20} strokeWidth={2.25} />
-              <span className="autoResearchBackLabel">返回</span>
+              <Download size={14} />
+              <span>{settingDownloaded ? '详设已保存' : '下载详设'}</span>
             </button>
-            <span className="autoResearchEditorTitle">{settingName}</span>
-          </div>
-          <div className="autoResearchEditorActions">
-            {!readOnly && canDownloadSetting ? (
-              <button
-                type="button"
-                className="uma-clay-button inline-flex items-center gap-1.5 px-2.5 text-label font-semibold disabled:opacity-50"
-                disabled={
-                  settingDownloaded ||
-                  busy.startsWith('history-setting-download:')
-                }
-                onClick={() => downloadCareerSetting(selectedCareerRecords)}
-              >
-                <Download size={14} />
-                <span>{settingDownloaded ? '详设已保存' : '下载详设'}</span>
-              </button>
-            ) : null}
-          </div>
-        </header>
+          ) : null}
+        </div>
+      </header>
+    );
+
+    const detail = (
+      <div className="autoResearchHistory autoResearchHistoryDetail min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-none py-3 sm:space-y-4 sm:py-4">
         <section className={panelClass('uma-task-card p-3 sm:p-5')}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
@@ -941,6 +944,13 @@ function HistoryTab({
             )}
           </div>
         </section>
+      </div>
+    );
+
+    return (
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        {toolbar}
+        {detail}
       </div>
     );
   }

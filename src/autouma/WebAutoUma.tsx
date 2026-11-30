@@ -1041,7 +1041,7 @@ export default function WebAutoUma() {
           html:has(.autoResearchNestedView) .autoResearchDesktopTabs { display: none; }
           .autoResearchPage { --auto-research-gutter: max(1rem, calc((100% - 72rem) / 2 + 1rem)); }
           .autoResearchContentGrid { padding: 3.5rem var(--auto-research-gutter) 1.25rem; scrollbar-gutter: stable; }
-          .autoResearchNestedView .autoResearchContentGrid { padding: 0 0 1.5rem; }
+          .autoResearchNestedView .autoResearchContentGrid { padding: 0; }
           .autoResearchNestedView .autoResearchHistoryDetail > section { margin-right: var(--auto-research-gutter); margin-left: var(--auto-research-gutter); }
           @media (min-width: 1280px) {
             .autoResearchPage { --auto-research-gutter: max(1.5rem, calc((100% - 72rem) / 2 + 1.5rem)); }
@@ -1076,7 +1076,7 @@ export default function WebAutoUma() {
                 calc(.75rem + var(--autouma-safe-left));
             }
             html[data-autouma] .autoResearchNestedView .autoResearchContentGrid {
-              padding: 0 0 calc(1.25rem + var(--autouma-safe-bottom));
+              padding: 0;
             }
             .autoResearchNestedView .autoResearchHistoryDetail > section {
               margin-right: calc(.75rem + var(--autouma-safe-right, 0px));
@@ -1206,7 +1206,13 @@ export default function WebAutoUma() {
       ) : null}
 
       <div className="mx-auto flex h-full min-h-0 max-w-none flex-col">
-        <div className="autoResearchContentGrid min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div
+          className={`autoResearchContentGrid min-h-0 flex-1 ${
+            selectedCareerRecords?.length
+              ? 'overflow-hidden'
+              : 'overflow-y-auto overscroll-contain'
+          }`}
+        >
           {!server ? (
             <section className="flex min-h-full flex-col items-center justify-center p-8 text-center">
               <Users size={42} className="text-slate-300" />

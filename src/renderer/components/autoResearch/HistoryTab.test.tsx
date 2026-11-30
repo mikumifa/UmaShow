@@ -181,6 +181,7 @@ test('history uses unified toolbar refresh, empty loading state, and sticky deta
   );
   const toolbar = container.querySelector('header.autoResearchEditorToolbar');
   expect(toolbar).not.toBeNull();
+  expect(toolbar?.nextElementSibling).toHaveClass('autoResearchHistoryDetail');
   const backButton = screen.getByRole('button', { name: '返回' });
   expect(backButton).toHaveClass('autoResearchBackButton');
   fireEvent.click(backButton);
