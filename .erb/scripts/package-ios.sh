@@ -16,7 +16,7 @@ mkdir "$build/Payload"
 app="$build/Payload/App.app"
 ditto "$build/DerivedData/Build/Products/Release-iphoneos/App.app" "$app"
 test -s "$app/App"
-xcrun lipo -verify_arch arm64 "$app/App"
+xcrun lipo "$app/App" -verify_arch arm64
 test "$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist")" = iphoneos
 test ! -e "$app/_CodeSignature"
 test ! -e "$app/embedded.mobileprovision"
