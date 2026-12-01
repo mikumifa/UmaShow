@@ -6474,29 +6474,6 @@ export default function AutoResearch() {
               gap: 0.25rem;
               font-size: var(--uma-type-caption);
             }
-            html[data-autouma]
-              .successionPickerOverlay:not(.successionPickerCompactOverlay) {
-              display: flex;
-              flex-direction: column;
-              overflow: hidden;
-              padding: 0;
-              overscroll-behavior: contain;
-            }
-            html[data-autouma]
-              .successionPickerOverlay:not(.successionPickerCompactOverlay)
-              > .successionPickerDialog {
-              display: flex;
-              flex-direction: column;
-              width: 100%;
-              height: 100dvh !important;
-              min-height: 0;
-              max-height: 100dvh !important;
-              padding-top: var(--autouma-safe-top);
-              padding-right: var(--autouma-safe-right);
-              padding-left: var(--autouma-safe-left);
-              overflow: hidden !important;
-              border-radius: 0 !important;
-            }
             html[data-autouma] .successionPickerHeader {
               gap: 0.5rem;
               padding: 0.5rem 0.625rem;
@@ -6548,31 +6525,10 @@ export default function AutoResearch() {
               max-height: none;
               overflow: visible;
             }
-            html[data-autouma] .successionPickerGrid,
-            html[data-autouma] .successionCapturedPickerGrid,
-            html[data-autouma] .plannerDailyHorseBody,
-            html[data-autouma]
-              .successionPickerOverlay:not(.successionPickerCompactOverlay)
-              > .successionPickerDialog
-              > .plannerSkillGridBody,
-            html[data-autouma]
-              .successionPickerOverlay:not(.successionPickerCompactOverlay)
-              > .successionPickerDialog
-              > .overflow-y-auto {
-              min-height: 0;
-              flex: 1 1 0;
-              max-height: none;
-              overflow-y: auto !important;
-              overscroll-behavior: contain;
-              -webkit-overflow-scrolling: touch;
-            }
             html[data-autouma] .successionPickerFooter {
               flex: 0 0 auto;
               margin-top: 0;
               padding: 0.5rem 0.625rem;
-              padding-bottom: calc(
-                0.5rem + var(--autouma-safe-bottom)
-              );
               box-shadow: 0 -0.5rem 1.375rem rgba(15, 23, 42, 0.08);
             }
             html[data-autouma]

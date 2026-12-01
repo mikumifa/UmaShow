@@ -7793,44 +7793,34 @@
   }
 
   .successionPickerOverlay:not(.successionPickerCompactOverlay) {
-    display: block;
-    overflow-x: hidden;
-    overflow-y: auto;
     padding: 0;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
-    -webkit-overflow-scrolling: touch;
   }
 
+  /* The fixed overlay bounds the sheet. Forms without a list scroll here. */
   .successionPickerOverlay:not(.successionPickerCompactOverlay)
     > .successionPickerDialog {
     width: 100%;
-    min-height: 100%;
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
+    height: 100%;
+    max-height: 100%;
+    padding: var(--autouma-safe-top, env(safe-area-inset-top))
+      var(--autouma-safe-right, env(safe-area-inset-right))
+      var(--autouma-safe-bottom, env(safe-area-inset-bottom))
+      var(--autouma-safe-left, env(safe-area-inset-left));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: 0;
   }
 
   .successionPickerOverlay:not(.successionPickerCompactOverlay)
     > .successionPickerDialog
-    > .overflow-y-auto,
-  .successionPickerOverlay:not(.successionPickerCompactOverlay)
-    > .successionPickerDialog
-    > .successionPickerGrid,
-  .successionPickerOverlay:not(.successionPickerCompactOverlay)
-    > .successionPickerDialog
-    > .successionCapturedPickerGrid,
-  .successionPickerOverlay:not(.successionPickerCompactOverlay)
-    > .successionPickerDialog
-    > .plannerSkillGridBody,
-  .successionPickerOverlay:not(.successionPickerCompactOverlay)
-    > .successionPickerDialog
-    > .plannerDailyHorseBody {
-    min-height: auto;
-    flex: 0 0 auto;
-    max-height: none !important;
-    overflow: visible !important;
+    > :is(.overflow-y-auto, .successionPickerGrid, .successionCapturedPickerGrid,
+      .plannerSkillGridBody, .plannerDailyHorseBody) {
+    min-height: 0;
+    flex: 1 1 auto;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .successionPickerOverlay:not(.successionPickerCompactOverlay)
@@ -7842,9 +7832,6 @@
     left: 0;
     flex: 0 0 auto;
     margin-top: auto;
-    padding-bottom: calc(
-      8px + var(--autouma-safe-bottom, env(safe-area-inset-bottom))
-    );
     box-shadow: 0 -8px 22px rgba(15, 23, 42, 0.1);
   }
 
