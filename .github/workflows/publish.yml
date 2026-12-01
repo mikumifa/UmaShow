@@ -9,6 +9,11 @@ permissions:
   contents: write
 
 jobs:
+  ios:
+    uses: ./.github/workflows/ios.yml
+    permissions:
+      contents: read
+
   publish:
     runs-on: windows-2022
     env:
@@ -66,3 +71,28 @@ jobs:
           npm exec electron-builder -- --publish always --win
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node ./.erb/scripts/verify-packaged-deps.js
+
+  attach-ipa:
+    needs: [ios, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AutoUma-iOS-unsigned
+          path: release/build
+      - name: Attach unsigned IPA to the versioned release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./release/app/package.json').version")
+          tag="v$version"
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft)
+          if [[ "$draft" == false ]]; then
+            released_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+            if [[ "$released_sha" != "$GITHUB_SHA" ]]; then
+              echo "$tag is already published from $released_sha. Skipping IPA upload."
+              exit 0
+            fi
+          fi
+          gh release upload "$tag" "release/build/AutoUma-$tag-iOS-unsigned.ipa" --clobber

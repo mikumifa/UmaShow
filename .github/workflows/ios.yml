@@ -2,8 +2,9 @@ name: AutoUma iOS
 
 on:
   push:
-    branches: [master, codex/autouma-ios]
+    branches: [codex/autouma-ios]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
