@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import { motionScrollBehavior } from 'renderer/utils/motion';
 import {
   OfflineDesign,
@@ -247,6 +248,10 @@ const emptyAccountOptions = (): AccountOptionsResponse['options'] => ({
 });
 
 const LOCAL_DAILY_TASKS_KEY = 'autoResearch.dailyTasks.v1';
+// iOS Files can grey out SQLite databases with unregistered file types.
+const accountDatabaseAccept = Capacitor.getPlatform() === 'ios'
+  ? undefined
+  : '.db,.mdb,application/x-sqlite3';
 
 // A local game session belongs to an account, not a tab.  Daily work and the
 // career-detail editor deliberately share this state and the same main-process
@@ -6857,10 +6862,10 @@ export default function AutoResearch() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-slate-800">
-                      读入 users.db
+                      导入账号数据库
                     </p>
                     <p className="truncate text-caption text-slate-500 sm:text-xs">
-                      点击或拖放数据库文件
+                      选择或拖入 .db 或 .mdb 文件
                     </p>
                   </div>
                   <label className="uma-clay-button-primary inline-flex min-h-9 shrink-0 cursor-pointer items-center px-3 text-xs font-semibold">
@@ -6868,7 +6873,7 @@ export default function AutoResearch() {
                     {busy === 'users-db' ? '导入中…' : '导入'}
                     <input
                       type="file"
-                      accept=".db,application/x-sqlite3"
+                      accept={accountDatabaseAccept}
                       className="hidden"
                       disabled={Boolean(busy)}
                       onChange={(event) => {
@@ -8089,7 +8094,7 @@ export default function AutoResearch() {
 
               <div className="mt-4">
                 <p className="text-sm font-semibold text-slate-700">
-                  方法一：导入 users.db
+                  方法一：导入账号数据库
                 </p>
                 <div
                   onDragOver={(event) => {
@@ -8105,7 +8110,7 @@ export default function AutoResearch() {
                   }`}
                 >
                   <Database className="mx-auto mb-2 text-slate-400" size={24} />
-                  <p>拖入手机导出的 users.db</p>
+                  <p>选择或拖入手机导出的账号数据库（.db 或 .mdb）</p>
                   <p className="mt-1 text-xs text-slate-400">
                     /data/user/0/com.bilibili.umamusu/databases/
                   </p>
@@ -8114,7 +8119,7 @@ export default function AutoResearch() {
                     选择文件
                     <input
                       type="file"
-                      accept=".db,application/x-sqlite3"
+                      accept={accountDatabaseAccept}
                       className="hidden"
                       onChange={(event) => {
                         const file = event.target.files?.[0];

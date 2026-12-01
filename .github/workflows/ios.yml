@@ -1,0 +1,27 @@
+name: AutoUma iOS
+
+on:
+  push:
+    branches: [master, codex/autouma-ios]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run ios:ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoUma-iOS-unsigned
+          path: release/build/AutoUma-*-iOS-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0

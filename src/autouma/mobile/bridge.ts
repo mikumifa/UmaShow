@@ -116,7 +116,7 @@ function localRuntime(dashboard: ReturnType<typeof buildLocalDashboard>) {
 }
 
 async function ensureMasterDatabase() {
-  if (__AUTOUMA_ANDROID__) {
+  if (__AUTOUMA_NATIVE__) {
     await initializeMobileMasterDatabase();
   }
 }
@@ -129,7 +129,7 @@ async function localOverview(accountId: string) {
     const options = await client.loadSingleModeOptions();
     const dashboard = buildLocalDashboard(
       mergeDashboardResponses(index, options),
-      { source: 'AutoUma Android 本地 load/index + pre_single_mode/index' },
+      { source: 'AutoUma 本地 load/index + pre_single_mode/index' },
     );
     return { success: true, dashboard, runtime: localRuntime(dashboard) };
   });
@@ -145,7 +145,7 @@ async function localOptions(accountId: string) {
       success: true,
       options: buildLocalDashboardOptions(
         mergeDashboardResponses(index, options),
-        { source: 'AutoUma Android 本地 load/index + pre_single_mode/index' },
+        { source: 'AutoUma 本地 load/index + pre_single_mode/index' },
       ),
     };
   });
@@ -163,7 +163,7 @@ async function loginSession(accountId: string, loginId: string) {
   ]);
   const dashboard = buildLocalDashboard(
     mergeDashboardResponses(result.loginIndex, result.optionIndex),
-    { source: 'AutoUma Android 本地登录 load/index + pre_single_mode/index' },
+    { source: 'AutoUma 本地登录 load/index + pre_single_mode/index' },
   );
   return {
     success: true,
@@ -333,7 +333,7 @@ function installBridge() {
           const options = await client.loadSingleModeOptions();
           const dashboard = buildLocalDashboard(
             mergeDashboardResponses(result.index, options),
-            { source: 'AutoUma Android 本地放弃离线育成' },
+            { source: 'AutoUma 本地放弃离线育成' },
           );
           return {
             success: true,
@@ -356,7 +356,7 @@ function installBridge() {
 
 export async function initializeAutoUmaBridge() {
   installBridge();
-  if (__AUTOUMA_ANDROID__) {
+  if (__AUTOUMA_NATIVE__) {
     // Warm master.mdb in the background so React can paint immediately;
     // local game handlers await ensureMasterDatabase() before querying SQLite.
     const startWarmup = () => {

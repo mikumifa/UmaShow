@@ -61,7 +61,10 @@
     "android:add": "npx cap add android",
     "android:sync": "npm run build:autouma:android && npx cap sync android",
     "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
-    "android:apk:release": "npm run android:sync && cd android && gradlew.bat assembleRelease"
+    "android:apk:release": "npm run android:sync && cd android && gradlew.bat assembleRelease",
+    "build:autouma:ios": "cross-env AUTOUMA_TARGET=ios npm run build:autouma",
+    "ios:sync": "npm run build:autouma:ios && cap sync ios",
+    "ios:ipa": "npm run ios:sync && bash .erb/scripts/package-ios.sh"
   },
   "browserslist": [
     "extends browserslist-config-erb"
@@ -118,6 +121,7 @@
     "@capacitor/android": "6.2.2",
     "@capacitor/app": "^6.0.3",
     "@capacitor/core": "6.2.2",
+    "@capacitor/ios": "6.2.2",
     "@electron/notarize": "^3.0.0",
     "@msgpack/msgpack": "^3.1.2",
     "@tanstack/react-table": "^8.21.3",
