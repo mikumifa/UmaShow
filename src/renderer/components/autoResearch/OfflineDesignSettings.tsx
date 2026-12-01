@@ -1,13 +1,14 @@
 /* eslint-disable jsx-a11y/label-has-associated-control */
 import { Dispatch, ReactNode, SetStateAction, useEffect, useMemo, useState } from 'react';
 import { WandSparkles } from 'lucide-react';
+import { JEWELS_PER_RACE_DROP } from 'renderer/utils/raceJewelModel';
 import { designSaddleSchedule } from 'renderer/utils/saddleSchedule';
-import type { PlanningAptitudes } from 'renderer/utils/raceScheduleOptimizer';
+import type { PlanningAptitudes, ScheduleResult } from 'renderer/utils/raceScheduleOptimizer';
 import {
   PlannerButton,
   PlannerFactorBadge,
+  PlannerFactorList,
 } from 'renderer/components/succession/PlannerComponents';
-import AssetIcon from 'renderer/components/trainingHistory/AssetIcon';
 import {
   RACE_PLANNER_STORAGE_KEY,
   storedPlannerFanBonus,
@@ -189,6 +190,17 @@ export function OfflineCustomSchedule({
   );
 }
 
+function ScheduleYield({ schedule }: { schedule: ScheduleResult }) {
+  return (
+    <>
+      <span>期望粉丝 {Math.round(schedule.expectedFans).toLocaleString('zh-CN')}</span>
+      <span title={`期望掉落 ${schedule.expectedDrops.toFixed(2)} 次，每次 ${JEWELS_PER_RACE_DROP} 钻`}>
+        期望钻石 {(schedule.expectedDrops * JEWELS_PER_RACE_DROP).toFixed(2)}
+      </span>
+    </>
+  );
+}
+
 export default function OfflineDesignSettings({
   design,
   setDesign,
@@ -210,9 +222,8 @@ export default function OfflineDesignSettings({
       result &&
       (design.source !== 'custom' ||
         design.raceIds !== result.raceIds ||
-        (result.best &&
-          (result.best.parents[0].selection_id !== selectedParent1 ||
-            result.best.parents[1].selection_id !== selectedParent2)))
+        (result.best?.parents[0].selection_id ?? '') !== selectedParent1 ||
+        (result.best?.parents[1].selection_id ?? '') !== selectedParent2)
     )
       setResult(null);
   }, [result, selectedParent1, selectedParent2, design.source, design.raceIds]);
@@ -304,94 +315,73 @@ export default function OfflineDesignSettings({
         </p>
       )}
       {result && (
-        <div className="space-y-2 text-label">
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-indigo-700">
-            <strong>
-              {result.best ? '已填入种马与赛程' : '赛程已生成 · 待补齐种马'}
-            </strong>
+        <div role="status" className="space-y-1 text-label">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <strong>{result.best ? '已填入种马与赛程' : '赛程已生成 · 待补齐两位自有种马'}</strong>
             <span>{result.schedule.raceCount + result.schedule.automaticRaces.length} 场</span>
-            {design.goal === 'jewels' ? (
-              <span>
-                期望掉落 {result.schedule.expectedDrops.toFixed(2)} 次
-              </span>
-            ) : null}
-            <span>
-              期望粉丝{' '}
-              {Math.round(result.schedule.expectedFans).toLocaleString()}
-            </span>
+            {result.best && <ScheduleYield schedule={result.schedule} />}
           </div>
-          {!result.best && (
-            <div className="rounded-lg border border-rose-200 bg-white p-3">
-              <strong className="text-rose-700">
-                推荐种马因子 · 两侧及祖辈合计
-              </strong>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {result.demands.map((demand) => (
-                  <span
-                    key={demand.key}
-                    className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-1 font-semibold text-rose-700"
-                  >
-                    <AssetIcon
-                      path={`succession/aptitude/${demand.icon}.png`}
-                      alt={demand.label}
-                      className="h-5 w-5"
-                    />
-                    {demand.label} ≥ {demand.stars}★ ·{' '}
-                    {Math.ceil(demand.stars / 3)} 槽
-                  </span>
-                ))}
-                {['速度', '耐力', '力量', '毅力', '智力'].map((name) => (
-                  <PlannerFactorBadge
-                    key={name}
-                    factor={{ id: name, name, stars: 3, tone: 'stat' }}
-                  />
-                ))}
+          {result.theoretical && (
+            <>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <strong>理论最优</strong>
+                <ScheduleYield schedule={result.theoretical.schedule} />
               </div>
-              <p className="mt-2 text-gray-500">
-                {result.demands.length
-                  ? '按上述红因子组合寻找种马，蓝因子任选。'
-                  : '需要两位不同角色的自有继承马娘。'}
-              </p>
-              <details className="mt-2" open>
-                <summary className="cursor-pointer text-rose-700">
-                  可选组合 · 每侧含父辈与两位祖辈
-                </summary>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {recommendOfflineLineages(result.demands).map(
-                    (plan, index) => (
-                      <div
-                        key={JSON.stringify(plan)}
-                        className="rounded-lg border border-rose-100 p-2"
-                      >
-                        <span className="text-gray-500">方案 {index + 1}</span>
-                        {[plan.first, plan.second].map((slots, side) => (
-                          <div
-                            key={side}
-                            className="mt-1 flex flex-wrap items-center gap-1"
-                          >
-                            <span className="text-gray-500">
-                              种马 {side + 1}
-                            </span>
-                            {slots.map((slot) => (
-                              <PlannerFactorBadge
-                                key={slot.label}
-                                factor={{
-                                  id: slot.label,
-                                  name: slot.label,
-                                  stars: 3,
-                                  count: slot.count,
-                                  tone: 'aptitude',
-                                }}
-                              />
-                            ))}
-                          </div>
-                        ))}
-                      </div>
-                    ),
-                  )}
+              {result.theoretical.demands.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>所需红因子（两侧谱系合计）</span>
+                  <PlannerFactorList
+                    compact
+                    factors={result.theoretical.demands.map(({ key, label, stars }) => ({
+                      id: key, name: label, stars, tone: 'aptitude',
+                    }))}
+                  />
                 </div>
-              </details>
-            </div>
+              ) : (
+                <span>初始适应性已满足，无需额外红因子。</span>
+              )}
+              {!result.best && result.theoretical.demands.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer text-rose-700">
+                    查看两侧因子分配
+                  </summary>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {recommendOfflineLineages(result.theoretical.demands).map(
+                      (plan, index) => (
+                        <div
+                          key={JSON.stringify(plan)}
+                          className="rounded-lg border border-rose-100 p-2"
+                        >
+                          <span className="text-gray-500">方案 {index + 1}</span>
+                          {[plan.first, plan.second].map((slots, side) => (
+                            <div
+                              key={side}
+                              className="mt-1 flex flex-wrap items-center gap-1"
+                            >
+                              <span className="text-gray-500">
+                                种马 {side + 1}
+                              </span>
+                              {slots.map((slot) => (
+                                <PlannerFactorBadge
+                                  key={slot.label}
+                                  factor={{
+                                    id: slot.label,
+                                    name: slot.label,
+                                    stars: 3,
+                                    count: slot.count,
+                                    tone: 'aptitude',
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      ),
+                    )}
+                  </div>
+                </details>
+              )}
+            </>
           )}
         </div>
       )}

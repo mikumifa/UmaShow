@@ -415,19 +415,32 @@ export function designOfflineCareer(
   const input = offlinePlanningInput(character, design, fanBonusPercent);
   const calendar = buildPlanningCalendar(character.id, 5, design.routeId);
   const { best } = chooseOfflineParents(character, design, parents, input);
-  const recommendation = best ? undefined : recommendRaceInheritance(input);
-  const schedule = best?.schedule || recommendation!.schedule;
-  const demands =
-    best?.demands ||
-    recommendation!.demands.map((demand) => ({
-      ...FACTOR_TYPES.find((type) => type.key === demand.type)!,
-      base: demand.base,
-      target: demand.target,
-      stars: demand.stars,
-    }));
+  const recommendation = recommendRaceInheritance(input);
+  const schedule = best?.schedule ?? recommendation.schedule;
   if (schedule.error) throw new Error(schedule.error);
+  const targetDemands = recommendation.demands.map((demand) => ({
+    ...FACTOR_TYPES.find((type) => type.key === demand.type)!,
+    base: demand.base,
+    target: demand.target,
+    stars: demand.stars,
+  }));
+  const targetSchedule = recommendation.schedule;
+  const showTarget =
+    !best ||
+    targetSchedule.expectedFans - schedule.expectedFans > 1e-9 ||
+    (input.objective === 'jewels' &&
+      targetSchedule.expectedDrops - schedule.expectedDrops > 1e-9);
   const raceIds = schedule.steps.flatMap((step) =>
     step.race && !calendar.fixedRaces[step.turn] ? [step.race.id] : [],
   );
-  return { best, demands, schedule, raceIds, notes: calendar.notes };
+  return {
+    best,
+    schedule,
+    raceIds,
+    notes: calendar.notes,
+    demands: best?.demands ?? targetDemands,
+    theoretical: showTarget
+      ? { schedule: targetSchedule, demands: targetDemands }
+      : null,
+  };
 }

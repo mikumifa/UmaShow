@@ -25,6 +25,10 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
       team_stadium: { enabled: false, opponent_strength: 3 },
       limited_shop: { enabled: false, buy_all: true },
       race_mission: { enabled: false },
+      trophy_collection: { enabled: true },
+      task_results: {
+        trophy_collection: { status: 'completed', detail: '奖杯收集结果', finished_at: '' },
+      },
     },
     options: {
       missing_trophies: 12,
@@ -74,7 +78,7 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
     },
   };
 
-  const { getByRole, getByText, getAllByRole } = render(
+  const { getByRole, getByText, getAllByRole, queryByText } = render(
     <DailyTasksTab
       overview={overview}
       loading={false}
@@ -98,10 +102,7 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
   ).toBeTruthy();
 
   const toggle = getByRole('switch', { name: '启用自动完成比赛任务' });
-  const trophies = getByRole('switch', { name: '启用自动收集奖杯' });
-  expect(trophies.getAttribute('aria-checked')).toBe('false');
-  fireEvent.click(trophies);
-  expect(getByText('还缺 12 座分级赛事奖杯')).toBeTruthy();
+  expect(queryByText(/奖杯/)).toBeNull();
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-checked')).toBe('true');

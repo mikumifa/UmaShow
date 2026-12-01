@@ -1,4 +1,5 @@
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import * as designModel from 'renderer/utils/offlineCareerDesign';
 import { PLANNER_CATALOG } from 'renderer/utils/racePlannerCatalog';
 import OfflineDesignSettings from './OfflineDesignSettings';
@@ -27,29 +28,44 @@ test.each([true, false])(
     jest
       .spyOn(shared, 'getSharedStorageItem')
       .mockReturnValue('{"version":2,"fanBonus":80}');
+    const target = {
+      schedule: { raceCount: 1, automaticRaces: [], expectedDrops: 0.10, expectedFans: 200 },
+      demands: [{ key: 'mile', label: '英里', stars: 4, base: 5, target: 7 }],
+    };
     const runDesign = jest
       .spyOn(designModel, 'designOfflineCareer')
       .mockReturnValue({
         best: hasPair ? { parents: [own1, own2] } : undefined,
         demands: [],
-        schedule: { raceCount: 1, automaticRaces: [], expectedDrops: 0.05, expectedFans: 100 },
+        schedule: hasPair
+          ? { ...target.schedule, expectedDrops: 0.05, expectedFans: 100 }
+          : target.schedule,
+        theoretical: target,
         raceIds: [],
         notes: [],
       } as unknown as ReturnType<typeof designModel.designOfflineCareer>);
     const setParents = jest.fn();
-    const { getByRole } = render(
-      <OfflineDesignSettings
-        design={designModel.normalizeOfflineDesign({ goal: 'jewels' })}
-        setDesign={jest.fn()}
-        charaId={PLANNER_CATALOG.characters[0].id}
-        changeScenario={jest.fn()}
-        parents={[own1, own2, rental, mismatched]}
-        selectedParent1={rental.selection_id}
-        selectedParent2={own1.selection_id}
-        setParents={setParents}
-        busy=""
-      />,
-    );
+    function Settings() {
+      const [design, setDesign] = useState(() => designModel.normalizeOfflineDesign({ goal: 'jewels' }));
+      const [pair, setPair] = useState([rental.selection_id, own1.selection_id]);
+      return (
+        <OfflineDesignSettings
+          design={design}
+          setDesign={setDesign}
+          charaId={PLANNER_CATALOG.characters[0].id}
+          changeScenario={jest.fn()}
+          parents={[own1, own2, rental, mismatched]}
+          selectedParent1={pair[0]}
+          selectedParent2={pair[1]}
+          setParents={(first, second) => {
+            setParents(first, second);
+            setPair([first, second]);
+          }}
+          busy=""
+        />
+      );
+    }
+    const { getByRole } = render(<Settings />);
     fireEvent.click(getByRole('button', { name: '一键设计' }));
     await waitFor(() =>
       expect(setParents).toHaveBeenCalledWith(
@@ -59,5 +75,10 @@ test.each([true, false])(
     );
     expect(runDesign.mock.calls[0][2]).toEqual([own1, own2]);
     expect(runDesign.mock.calls[0][3]).toBe(80);
+    const summary = within(getByRole('status'));
+    expect(summary.getByText('期望粉丝 200')).toBeTruthy();
+    expect(summary.getByText('期望钻石 0.50')).toBeTruthy();
+    expect(summary.getByText('4★')).toBeTruthy();
+    expect(Boolean(summary.queryByText('期望钻石 0.25'))).toBe(hasPair);
   },
 );

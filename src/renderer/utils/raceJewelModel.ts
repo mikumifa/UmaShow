@@ -9,6 +9,8 @@ export const JEWEL_DROP_RATES = [0.05, 0.05, 0.05, 0.01, 0.01] as const;
 export const JEWEL_ELIGIBLE_GRADES = [100, 200, 300, 1000] as const;
 // Year-end scenario events occur outside the regular race streak.
 export const SCENARIO_RACE_DROP_RATE = 0.05;
+// master.mdb single_mode_reward_set awards 5 jewels (item 43) per drop.
+export const JEWELS_PER_RACE_DROP = 5;
 
 export function canRaceDropJewels(grade: number): boolean {
   return (JEWEL_ELIGIBLE_GRADES as readonly number[]).includes(grade);

@@ -164,18 +164,25 @@ test('one-click shares planning model, bonus and mandatory/script races, exporti
     expect(
       defaultBonus.schedule.expectedFans / result.schedule.expectedFans,
     ).toBeCloseTo(2.2 / 1.8);
-    const theoretical = designOfflineCareer(
-      {
-        ...aptitudeCharacter,
-        aptitudes: { ...aptitudeCharacter.aptitudes, mile: 5 },
-      },
-      normalizeOfflineDesign({ goal: 'fans' }),
-      [],
-    );
+    expect(result.theoretical).toBeNull();
+    const needsMile = {
+      ...aptitudeCharacter,
+      aptitudes: { ...aptitudeCharacter.aptitudes, mile: 5 },
+    };
+    const design = normalizeOfflineDesign({ goal: 'fans' });
+    const theoretical = designOfflineCareer(needsMile, design, []);
     expect(theoretical.best).toBeUndefined();
     expect(theoretical.demands).toContainEqual(
       expect.objectContaining({ key: 'mile', target: 6, stars: 1 }),
     );
+    const attainable = designOfflineCareer(needsMile, design, [own1, own2]);
+    expect(attainable.best?.parents).toEqual([own1, own2]);
+    expect(attainable.demands).toEqual([]);
+    expect(attainable.schedule.expectedFans).toBeLessThan(theoretical.schedule.expectedFans);
+    expect(attainable.theoretical).toEqual({
+      schedule: theoretical.schedule,
+      demands: theoretical.demands,
+    });
   } finally {
     spy.mockRestore();
   }
