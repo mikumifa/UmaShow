@@ -1,5 +1,31 @@
 import UIKit
+import WebKit
 import Capacitor
+
+class AutoUmaBridgeViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        configureWebView()
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        configureWebView()
+    }
+
+    private func configureWebView() {
+        guard let webView = self.webView else { return }
+        webView.allowsBackForwardNavigationGestures = false
+        let scrollView = webView.scrollView
+        scrollView.bounces = false
+        scrollView.bouncesZoom = false
+        scrollView.alwaysBounceVertical = false
+        scrollView.alwaysBounceHorizontal = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.pinchGestureRecognizer?.isEnabled = false
+    }
+}
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {

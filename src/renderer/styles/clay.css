@@ -454,10 +454,12 @@ html
   outline: 2px solid var(--uma-clay-accent);
   outline-offset: 3px;
 }
-html .historyRecordRow:hover,
-html .historyTable tbody tr:hover,
-html .historyRun:hover {
-  background: #f0f8eb;
+@media (hover: hover) and (pointer: fine) {
+  html .historyRecordRow:hover,
+  html .historyTable tbody tr:hover,
+  html .historyRun:hover {
+    background: #f0f8eb;
+  }
 }
 html .autoResearchMobileTabs {
   border-top: 1px solid #b8dccc;

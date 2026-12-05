@@ -116,6 +116,8 @@
 
   html[data-autouma] .automationControlCardTime {
     width: 100%;
+    height: auto;
+    min-height: 2.5rem;
     padding-right: 0;
     padding-left: 0;
     border-top: 1px solid #e2e8f0;
@@ -126,6 +128,8 @@
 
   html[data-autouma] .automationControlCardTime input {
     min-width: 0;
+    height: auto;
+    min-height: 2.25rem;
     flex: 1;
   }
 

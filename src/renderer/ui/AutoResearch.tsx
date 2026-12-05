@@ -6423,6 +6423,13 @@ export default function AutoResearch() {
               min-height: 2rem;
               padding: 0.25rem 0.5rem;
             }
+            html[data-autouma] .autoResearchAccountManualInput {
+              height: auto;
+              min-height: 2.5rem;
+              padding: 0.5rem 0.75rem;
+              font-size: var(--uma-type-body);
+              line-height: 1.4;
+            }
             html[data-autouma] .autoResearchLoginPromptTitle {
               font-size: 0.9375rem;
               line-height: 1.4;
@@ -6515,7 +6522,7 @@ export default function AutoResearch() {
               min-height: 2.5rem;
               padding: 0.5rem 0.75rem;
               border-radius: 0.625rem;
-              font-size: var(--uma-type-data);
+              font-size: var(--uma-type-body);
             }
             html[data-autouma] .successionPickerMeta {
               min-height: 1.5rem;
@@ -6559,7 +6566,10 @@ export default function AutoResearch() {
             }
             html[data-autouma] .autoResearchCreateDialogOverlay {
               align-items: center !important;
-              padding: 0.75rem !important;
+              padding: calc(0.75rem + var(--autouma-safe-top))
+                calc(0.75rem + var(--autouma-safe-right))
+                calc(0.75rem + var(--autouma-safe-bottom))
+                calc(0.75rem + var(--autouma-safe-left)) !important;
             }
             html[data-autouma]
               .autoResearchCreateDialogOverlay
@@ -6567,7 +6577,9 @@ export default function AutoResearch() {
               width: 100%;
               height: auto !important;
               min-height: 0;
-              max-height: calc(100dvh - 1.5rem) !important;
+              max-height: calc(
+                100dvh - 1.5rem - var(--autouma-safe-top) - var(--autouma-safe-bottom)
+              ) !important;
               overflow: hidden;
               border-radius: 1rem !important;
             }

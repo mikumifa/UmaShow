@@ -799,7 +799,9 @@
   }
 
   .successionPickerFilterSheet > header {
-    padding: 8px 10px;
+    padding: calc(8px + var(--autouma-safe-top, env(safe-area-inset-top)))
+      calc(10px + var(--autouma-safe-right, env(safe-area-inset-right))) 8px
+      calc(10px + var(--autouma-safe-left, env(safe-area-inset-left)));
   }
 
   .successionPickerFilterSheet > header h3 {
@@ -827,8 +829,10 @@
     bottom: 0;
     left: 0;
     margin-top: auto;
-    padding: 8px 10px
-      calc(8px + var(--autouma-safe-bottom, env(safe-area-inset-bottom)));
+    padding: 8px
+      calc(10px + var(--autouma-safe-right, env(safe-area-inset-right)))
+      calc(8px + var(--autouma-safe-bottom, env(safe-area-inset-bottom)))
+      calc(10px + var(--autouma-safe-left, env(safe-area-inset-left)));
     background: var(--uma-clay-surface, #f5efdf);
     box-shadow: 0 -8px 22px rgb(15 23 42 / 10%);
   }

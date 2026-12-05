@@ -9,6 +9,12 @@ const config: CapacitorConfig = {
   android: {
     loggingBehavior: 'none',
   },
+  ios: {
+    loggingBehavior: 'none',
+    zoomEnabled: false,
+    contentInset: 'never',
+    allowsLinkPreview: false,
+  },
   server: {
     androidScheme: 'http',
     cleartext: true,

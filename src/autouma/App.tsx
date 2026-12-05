@@ -47,10 +47,14 @@ export default function AutoUmaApp() {
             --autouma-safe-right: max(env(safe-area-inset-right, 0px), var(--autouma-native-safe-right, 0px));
             --autouma-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--autouma-native-safe-bottom, 0px));
             --autouma-safe-left: max(env(safe-area-inset-left, 0px), var(--autouma-native-safe-left, 0px));
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
           }
           html, body, #root { height: 100%; min-height: 0; overflow: hidden; }
           html[data-autouma], html[data-autouma] body, html[data-autouma] #root {
             background: var(--uma-clay-chrome);
+            overscroll-behavior: none;
+            touch-action: manipulation;
           }
           body { margin: 0; background: var(--uma-clay-chrome); }
           img { -webkit-user-drag: none; }
@@ -144,6 +148,20 @@ export default function AutoUmaApp() {
           }
 
           @media (max-width: 639px), (pointer: coarse) {
+            /* Keep all editable controls >= 16px so iOS WebKit never auto-zooms on focus. */
+            html[data-autouma]
+              :is(
+                input:not([type='checkbox']):not([type='radio']):not(
+                    [type='range']
+                  ):not([type='color']):not([type='file']):not(
+                    [type='button']
+                  ):not([type='submit']):not([type='reset']),
+                select,
+                textarea,
+                [contenteditable='true']
+              ) {
+              font-size: 16px;
+            }
             html[data-autouma] button,
             html[data-autouma] [role='button'],
             html[data-autouma] [role='tab'],

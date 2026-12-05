@@ -98,10 +98,12 @@
   transition: background-color 150ms ease-out;
 }
 
-.historyRecordRow:hover,
-.historyTable tbody tr:hover,
-.historyRun:hover {
-  background: #f8fafc;
+@media (hover: hover) and (pointer: fine) {
+  .historyRecordRow:hover,
+  .historyTable tbody tr:hover,
+  .historyRun:hover {
+    background: #f8fafc;
+  }
 }
 
 .historyRecordRow:focus-visible {
@@ -307,8 +309,10 @@
   background: #f8fafc;
 }
 
-.historyAssetTable tbody tr:hover {
-  background: #eef2ff;
+@media (hover: hover) and (pointer: fine) {
+  .historyAssetTable tbody tr:hover {
+    background: #eef2ff;
+  }
 }
 
 .historyAssetCaptureMobile {
