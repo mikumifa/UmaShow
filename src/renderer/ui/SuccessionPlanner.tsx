@@ -15,6 +15,7 @@ import {
   Copy,
   Globe,
   GripVertical,
+  Lock,
   LogIn,
   Plus,
   RefreshCw,
@@ -337,6 +338,23 @@ type CompleteDesignPosition = {
   minimumDemand?: FactorDemand;
   cumulativeDemand?: FactorDemand;
   minimumRequirement?: PositionMinimumRequirement;
+  trainedFill?: {
+    source?: 'own' | 'rental';
+    selectionId?: string;
+    selfFactor: { type: FactorKey; stars: 1 | 2 | 3 };
+    parents?: [
+      {
+        code: string;
+        name: string;
+        factor: { type: FactorKey; stars: 1 | 2 | 3 };
+      },
+      {
+        code: string;
+        name: string;
+        factor: { type: FactorKey; stars: 1 | 2 | 3 };
+      },
+    ];
+  };
   fixed: boolean;
   requiresUma: boolean;
   winSaddleIds?: number[];
@@ -6820,6 +6838,18 @@ function CompleteDesignFactorBadge({
 }: {
   position: CompleteDesignPosition;
 }) {
+  if (position.trainedFill) {
+    const { selfFactor } = position.trainedFill;
+    return (
+      <span
+        className="plannerUiTheme plannerFactorBadge aptitude"
+        title={`已填充已有马娘本体红因子：${APTITUDE_LABELS[selfFactor.type]} ${selfFactor.stars}★`}
+      >
+        <span>{APTITUDE_LABELS[selfFactor.type]}</span>
+        <b>{selfFactor.stars}★</b>
+      </span>
+    );
+  }
   const req = effectivePositionMinimumRequirement(position);
   if (!req.self) {
     return (
@@ -6853,6 +6883,27 @@ function CompleteDesignUpstreamRequirements({
 }: {
   position: CompleteDesignPosition;
 }) {
+  if (position.trainedFill) {
+    const { selfFactor, parents } = position.trainedFill;
+    return (
+      <div className="successionUpstreamRequirements">
+        <div>
+          <small>已填因子</small>
+          <span>
+            <b>
+              自身 {APTITUDE_LABELS[selfFactor.type]} {selfFactor.stars}★
+            </b>
+            {parents?.map((parent) => (
+              <b key={parent.code}>
+                {parent.code} {APTITUDE_LABELS[parent.factor.type]}{' '}
+                {parent.factor.stars}★
+              </b>
+            ))}
+          </span>
+        </div>
+      </div>
+    );
+  }
   const minReq = effectivePositionMinimumRequirement(position);
   const minParts = positionMinimumRequirementParts(minReq);
   const minimumDemandTypes = ALL_APTITUDES.filter(
@@ -7109,6 +7160,59 @@ function CapturedRecordHoverPreview({
   );
 }
 
+export type AlternativeAptitudeRequirement = {
+  type: AptitudeKey;
+  baseRank: number;
+  targetRank: number;
+  requiredStars: number;
+};
+
+export function summarizeAlternativeFactorDemand(
+  uma: SuccessionUma,
+  route: Route,
+  minimums: AptitudeMinimums,
+  producedType?: FactorKey,
+  factorProductionMinimumRank = 7,
+): {
+  demand: FactorDemand;
+  impossible: FactorKey[];
+  slots: number;
+  aptitudeRequirements: AlternativeAptitudeRequirement[];
+} {
+  const { demand, impossible } = factorDemandForUma(
+    uma,
+    route,
+    minimums,
+    producedType,
+    factorProductionMinimumRank,
+  );
+  const types = [
+    ...new Set([...route.aptitudes, ...(producedType ? [producedType] : [])]),
+  ];
+  const aptitudeRequirements: AlternativeAptitudeRequirement[] = types.map(
+    (type) => {
+      const baseRank = uma.aptitudes[type];
+      const targetRank = Math.max(
+        route.aptitudes.includes(type) ? minimums[type] : 0,
+        type === producedType ? factorProductionMinimumRank : 0,
+      );
+      const stars = minimumStarsForRank(baseRank, targetRank);
+      return {
+        type,
+        baseRank,
+        targetRank,
+        requiredStars: stars ?? 0,
+      };
+    },
+  );
+  return {
+    demand,
+    impossible,
+    slots: demandSlotCount(demand),
+    aptitudeRequirements,
+  };
+}
+
 type RankedUmaPositionAlternative = {
   kind: 'uma';
   slot: LineageSlot;
@@ -7118,6 +7222,10 @@ type RankedUmaPositionAlternative = {
   probability?: number;
   inRaceFactorJump?: CompleteDesignPosition['inRaceFactorJump'];
   matchingCapturedCount: number;
+  routeShortName: string;
+  trainingDemand: FactorDemand;
+  trainingSlots: number;
+  aptitudeRequirements: AlternativeAptitudeRequirement[];
   isCurrent: boolean;
   position: CompleteDesignPosition;
 };
@@ -7162,6 +7270,9 @@ function PositionAlternativesModal({
   onClose: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'compatibility' | 'easy'>(
+    'compatibility',
+  );
   const [visibleCount, setVisibleCount] = useState(
     POSITION_ALTERNATIVES_LAZY_BATCH,
   );
@@ -7171,47 +7282,71 @@ function PositionAlternativesModal({
     useState<CompleteDesignPosition>();
   const { isFavorite, toggleFavorite } = useFavoriteParents();
 
+  const hasUmaAlternatives = useMemo(
+    () => alternatives.some((alt) => alt.kind === 'uma'),
+    [alternatives],
+  );
+
   const keyword = search.trim().toLowerCase();
   const filtered = useMemo(() => {
-    if (!keyword) return alternatives;
-    return alternatives.filter((alt) => {
-      if (alt.kind === 'uma') {
-        return (
-          alt.uma.name.toLowerCase().includes(keyword) ||
-          String(alt.uma.id).includes(keyword)
-        );
-      }
-      const { candidate } = alt;
-      return [
-        candidate.name,
-        UMDB.cards[candidate.cardId]?.name,
-        candidate.ownerName,
-        candidate.viewerId,
-        APTITUDE_LABELS[candidate.factor.type],
-        candidate.blueFactor?.name,
-        ...candidate.parents.flatMap((parent) => [
-          parent.name,
-          APTITUDE_LABELS[parent.factor.type],
-          parent.blueFactor?.name,
-        ]),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(keyword);
+    const matched = !keyword
+      ? alternatives
+      : alternatives.filter((alt) => {
+          if (alt.kind === 'uma') {
+            return [
+              alt.uma.name,
+              String(alt.uma.id),
+              alt.trainingSlots === 0 ? '无需改适性' : `${alt.trainingSlots}槽`,
+              ...ALL_APTITUDES.filter(
+                (type) => (alt.trainingDemand[type] || 0) > 0,
+              ).map((type) => APTITUDE_LABELS[type]),
+            ]
+              .join(' ')
+              .toLowerCase()
+              .includes(keyword);
+          }
+          const { candidate } = alt;
+          return [
+            candidate.name,
+            UMDB.cards[candidate.cardId]?.name,
+            candidate.ownerName,
+            candidate.viewerId,
+            APTITUDE_LABELS[candidate.factor.type],
+            candidate.blueFactor?.name,
+            ...candidate.parents.flatMap((parent) => [
+              parent.name,
+              APTITUDE_LABELS[parent.factor.type],
+              parent.blueFactor?.name,
+            ]),
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(keyword);
+        });
+    if (sortBy !== 'easy' || !hasUmaAlternatives) return matched;
+    return [...matched].sort((left, right) => {
+      if (left.kind !== 'uma' || right.kind !== 'uma') return 0;
+      return (
+        left.trainingSlots - right.trainingSlots ||
+        (left.inRaceFactorJump ? 1 : 0) - (right.inRaceFactorJump ? 1 : 0) ||
+        right.compatibility - left.compatibility ||
+        right.g1Count - left.g1Count ||
+        left.uma.id - right.uma.id
+      );
     });
-  }, [alternatives, keyword]);
+  }, [alternatives, hasUmaAlternatives, keyword, sortBy]);
 
   const displayed = filtered.slice(0, visibleCount);
   const hasMore = visibleCount < filtered.length;
 
   useEffect(() => {
     setVisibleCount(POSITION_ALTERNATIVES_LAZY_BATCH);
-  }, [keyword, alternatives]);
+  }, [keyword, alternatives, sortBy]);
 
   const loadMoreRef = useScrollLoadMore({
     enabled: hasMore,
     itemCount: displayed.length,
-    resetKey: `${position.code}:${keyword}:${alternatives.length}`,
+    resetKey: `${position.code}:${keyword}:${sortBy}:${alternatives.length}`,
     onLoadMore: () => {
       setVisibleCount((current) =>
         Math.min(filtered.length, current + POSITION_ALTERNATIVES_LAZY_BATCH),
@@ -7286,6 +7421,35 @@ function PositionAlternativesModal({
         onSearchChange={setSearch}
         meta={<span className="tabular-nums">共 {filtered.length} 种可能</span>}
       >
+        {hasUmaAlternatives && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-caption">
+            <span className="text-slate-500">排序</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSortBy('compatibility')}
+                className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+                  sortBy === 'compatibility'
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200'
+                }`}
+              >
+                按相性
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortBy('easy')}
+                className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+                  sortBy === 'easy'
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200'
+                }`}
+              >
+                按好改优先
+              </button>
+            </div>
+          </div>
+        )}
         {displayed.length ? (
           <div className="successionCapturedPickerGrid">
             {displayed.map((alt, index) => {
@@ -7294,6 +7458,29 @@ function PositionAlternativesModal({
                   currentCompatibility !== undefined
                     ? alt.compatibility - currentCompatibility
                     : 0;
+                const trainingDemandEntries = ALL_APTITUDES.filter(
+                  (type) => (alt.trainingDemand[type] || 0) > 0,
+                ).map((type) => {
+                  const detail = alt.aptitudeRequirements.find(
+                    (item) => item.type === type,
+                  );
+                  return {
+                    type,
+                    stars: alt.trainingDemand[type] || 0,
+                    lift:
+                      detail && detail.targetRank > detail.baseRank
+                        ? `${rankLabel(detail.baseRank)}→${rankLabel(detail.targetRank)}`
+                        : '',
+                  };
+                });
+                const slotBadgeClass =
+                  alt.trainingSlots === 0
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : alt.trainingSlots <= 2
+                      ? 'border-sky-200 bg-sky-50 text-sky-700'
+                      : alt.trainingSlots <= 4
+                        ? 'border-amber-200 bg-amber-50 text-amber-800'
+                        : 'border-rose-200 bg-rose-50 text-rose-700';
                 return (
                   <article
                     key={`alt-uma:${alt.uma.id}`}
@@ -7319,6 +7506,13 @@ function PositionAlternativesModal({
                                 当前方案
                               </span>
                             ) : null}
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${slotBadgeClass}`}
+                            >
+                              {alt.trainingSlots === 0
+                                ? '无需改适性'
+                                : `自养需 ${alt.trainingSlots}/6 槽`}
+                            </span>
                             {alt.inRaceFactorJump ? (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                                 局内 {APTITUDE_LABELS[alt.inRaceFactorJump.type]}{' '}
@@ -7358,6 +7552,67 @@ function PositionAlternativesModal({
                         </div>
                       </div>
                     </div>
+
+                    <div className="flex flex-col gap-1.5 rounded-lg border border-slate-100 bg-slate-50/75 px-2.5 py-2 text-caption">
+                      {alt.aptitudeRequirements.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="mr-0.5 text-slate-500">
+                            {alt.routeShortName}适性
+                          </span>
+                          {alt.aptitudeRequirements.map((item) => {
+                            const needsRaise = item.requiredStars > 0;
+                            return (
+                              <span
+                                key={item.type}
+                                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                                  needsRaise
+                                    ? item.requiredStars >= 7
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-amber-100 text-amber-800'
+                                    : 'bg-white text-slate-600 ring-1 ring-slate-200/80'
+                                }`}
+                              >
+                                {APTITUDE_LABELS[item.type]}
+                                <b>
+                                  {needsRaise
+                                    ? `${rankLabel(item.baseRank)}→${rankLabel(item.targetRank)}`
+                                    : rankLabel(item.baseRank)}
+                                </b>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="mr-0.5 text-slate-500">
+                          自养改适性
+                        </span>
+                        {trainingDemandEntries.length > 0 ? (
+                          trainingDemandEntries.map((entry) => (
+                            <span
+                              key={entry.type}
+                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                entry.stars >= 7
+                                  ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                                  : 'bg-pink-50 text-pink-700 ring-1 ring-pink-200'
+                              }`}
+                            >
+                              {APTITUDE_LABELS[entry.type]} ≥{entry.stars}★
+                              {entry.lift ? (
+                                <em className="not-italic font-normal opacity-80">
+                                  ({entry.lift})
+                                </em>
+                              ) : null}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="font-medium text-emerald-700">
+                            无需额外红因子
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
                     <div className="flex flex-wrap items-center justify-end gap-1.5">
                       {showCapturedMatches ? (
                         <PlannerButton
@@ -7570,14 +7825,22 @@ function CompleteDesignCandidateIdentity({
       alternativesModalOpen ? rankPositionAlternatives(position, design) : [],
     [alternativesModalOpen, design, position, rankPositionAlternatives],
   );
-  const capturedCandidate = position.capturedSelectionId
+  const lookupSelectionId =
+    position.capturedSelectionId || position.trainedFill?.selectionId;
+  const capturedCandidate = lookupSelectionId
     ? capturedUmas.find(
-        (candidate) => candidate.selectionId === position.capturedSelectionId,
+        (candidate) => candidate.selectionId === lookupSelectionId,
       )
     : undefined;
   const portraitCandidate = capturedCandidate;
+  const isLockedTrained = Boolean(
+    position.trainedFill || position.capturedSelectionId,
+  );
+  const isLockedCharacter = Boolean(position.fixed || isLockedTrained);
+  const canShowCapturedMatches = showCapturedMatches && !isLockedTrained;
   const moreChoicesButton =
-    position.generation === 1 || position.generation === 2 ? (
+    (position.generation === 1 || position.generation === 2) &&
+    !isLockedCharacter ? (
       <button
         type="button"
         className="successionCandidateBlacklist"
@@ -7616,10 +7879,11 @@ function CompleteDesignCandidateIdentity({
           )}
           <span className="successionCandidateIdentity">
             <strong>{position.uma?.name || '没有可用马娘'}</strong>
-            {position.capturedSelectionId && (
+            {(position.capturedSelectionId || position.trainedFill) && (
               <small className="successionCandidateCapturedSource">
                 已育成 ·{' '}
-                {position.capturedSource === 'own'
+                {(position.capturedSource || position.trainedFill?.source) ===
+                'own'
                   ? '自己'
                   : position.capturedOwnerName || '其他玩家'}
               </small>
@@ -7632,7 +7896,7 @@ function CompleteDesignCandidateIdentity({
                 相性 <b>{position.compatibility}</b>
               </small>
             )}
-            {position.inRaceFactorJump && (
+            {position.inRaceFactorJump && !isLockedTrained && (
               <small
                 className="successionCandidateJumpRequirement"
                 title="该马娘需要在育成局内触发对应红因子，将适性提升到 A 后才能产出该红因子"
@@ -7645,9 +7909,9 @@ function CompleteDesignCandidateIdentity({
               </small>
             )}
           </span>
-          {position.uma && (
+          {position.uma && (canShowCapturedMatches || moreChoicesButton) && (
             <span className="successionCandidateActions">
-              {showCapturedMatches && (
+              {canShowCapturedMatches && (
                 <button
                   type="button"
                   className="successionCandidateViewCaptured"
@@ -7758,7 +8022,20 @@ function CompleteDesignPositionCard({
   return (
     <article className={position.uma ? '' : 'missing'}>
       <header>
-        <b>{position.code}</b>
+        <span className="inline-flex items-center gap-1.5">
+          <b>{position.code}</b>
+          {(position.fixed ||
+            position.trainedFill ||
+            position.capturedSelectionId) && (
+            <span
+              className="inline-flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700"
+              title="已在上方锁定该位置"
+            >
+              <Lock size={10} />
+              已锁定
+            </span>
+          )}
+        </span>
         <div className="successionCandidateHeaderMeta">
           {multiple && (
             <small>
@@ -9411,7 +9688,33 @@ function SuccessionPlanner({
             code: SLOT_CODES[slot],
             generation: index === 0 ? 1 : 2,
             uma: trainedUmas[index]!,
+            cardId: trainedMembers[index].cardId,
+            rarity: trainedMembers[index].rarity,
+            raceClothId: trainedMembers[index].raceClothId,
             factor: trainedMembers[index].factor,
+            trainedFill:
+              index === 0
+                ? {
+                    source: trainedParent.source,
+                    selectionId: trainedParent.selectionId,
+                    selfFactor: trainedParent.self.factor,
+                    parents: [
+                      {
+                        code: SLOT_CODES[grandparents[0]],
+                        name: trainedUmas[1]!.name,
+                        factor: trainedParent.parents[0].factor,
+                      },
+                      {
+                        code: SLOT_CODES[grandparents[1]],
+                        name: trainedUmas[2]!.name,
+                        factor: trainedParent.parents[1].factor,
+                      },
+                    ],
+                  }
+                : {
+                    source: trainedParent.source,
+                    selfFactor: trainedMembers[index].factor,
+                  },
             fixed: true,
             requiresUma: true,
           })),
@@ -10174,6 +10477,30 @@ function SuccessionPlanner({
       const secondGrandparentById = new Map(
         secondCandidates.map((uma) => [uma.id, uma]),
       );
+      const hasTrainedGrandparent =
+        capturedReuseMode === 'off' &&
+        (Boolean(trainedUmaSettings[grandparents[0]]) ||
+          Boolean(trainedUmaSettings[grandparents[1]]));
+      if (hasTrainedGrandparent) {
+        const leftLockedId =
+          trainedUmaSettings[grandparents[0]]?.self.umaId ||
+          lineage[grandparents[0]];
+        const rightLockedId =
+          trainedUmaSettings[grandparents[1]]?.self.umaId ||
+          lineage[grandparents[1]];
+        const leftPool = leftLockedId
+          ? firstCandidates.filter((uma) => uma.id === leftLockedId)
+          : firstCandidates;
+        const rightPool = rightLockedId
+          ? secondCandidates.filter((uma) => uma.id === rightLockedId)
+          : secondCandidates;
+        for (const firstUma of leftPool) {
+          for (const secondUma of rightPool) {
+            if (firstUma.id !== secondUma.id) yield [firstUma, secondUma];
+          }
+        }
+        return;
+      }
       if (fixedGrandparents.length === 1) {
         const fixedUma = fixedGrandparents[0];
         const fixedAsFirst = firstGrandparentById.get(fixedUma.id);
@@ -10429,6 +10756,14 @@ function SuccessionPlanner({
                 (lineage[slot] === directUma.id
                   ? fixedDressSlots[slot]
                   : undefined);
+              const trainedSlot =
+                capturedReuseMode === 'off' && index > 0
+                  ? trainedUmaSettings[slot]
+                  : undefined;
+              const matchedTrainedSlot =
+                trainedSlot && trainedSlot.self.umaId === directUma.id
+                  ? trainedSlot
+                  : undefined;
               return {
                 code: SLOT_CODES[slot],
                 generation: index === 0 ? 1 : 2,
@@ -10437,17 +10772,55 @@ function SuccessionPlanner({
                 rarity: trainedMember?.rarity,
                 raceClothId: trainedMember?.raceClothId,
                 factor,
+                ...(matchedTrainedSlot
+                  ? {
+                      trainedFill: {
+                        source: matchedTrainedSlot.source,
+                        selectionId: matchedTrainedSlot.selectionId,
+                        selfFactor: matchedTrainedSlot.self.factor,
+                        parents: [
+                          {
+                            code: `${SLOT_CODES[slot]}A`,
+                            name:
+                              umaById.get(matchedTrainedSlot.parents[0].umaId)
+                                ?.name || '',
+                            factor: matchedTrainedSlot.parents[0].factor,
+                          },
+                          {
+                            code: `${SLOT_CODES[slot]}B`,
+                            name:
+                              umaById.get(matchedTrainedSlot.parents[1].umaId)
+                                ?.name || '',
+                            factor: matchedTrainedSlot.parents[1].factor,
+                          },
+                        ] as [
+                          {
+                            code: string;
+                            name: string;
+                            factor: { type: FactorKey; stars: 1 | 2 | 3 };
+                          },
+                          {
+                            code: string;
+                            name: string;
+                            factor: { type: FactorKey; stars: 1 | 2 | 3 };
+                          },
+                        ],
+                      },
+                    }
+                  : {}),
                 fixed:
                   index === 0
                     ? Boolean(lineage[parent])
                     : fixedGrandparentIds.has(directUmas[index].id) ||
                       Boolean(trainedUmaSettings[slot]),
                 requiresUma: true,
-                inRaceFactorJump: inRaceFactorJumpForCandidate(
-                  slot,
-                  directUmas[index],
-                  factor,
-                ),
+                inRaceFactorJump: matchedTrainedSlot
+                  ? undefined
+                  : inRaceFactorJumpForCandidate(
+                      slot,
+                      directUmas[index],
+                      factor,
+                    ),
               };
             },
           );
@@ -10734,6 +11107,13 @@ function SuccessionPlanner({
           if (position.generation !== 2) return position;
           const requirements = groupedGreatRequirements[grandparentIndex];
           grandparentIndex += 1;
+          if (position.trainedFill) {
+            return {
+              ...position,
+              minimumDemand: {},
+              cumulativeDemand: {},
+            };
+          }
           return {
             ...position,
             minimumDemand: requirements?.minimumDemand || {},
@@ -13090,9 +13470,12 @@ function SuccessionPlanner({
       if (siblingId) disallowedIds.add(siblingId);
     }
 
-    const producedType = position.factor.unconstrained
-      ? undefined
-      : position.factor.type;
+    const reqSelfType = effectivePositionMinimumRequirement(position).self?.type;
+    const producedType =
+      reqSelfType ??
+      (position.factor.free || position.factor.unconstrained
+        ? undefined
+        : position.factor.type);
     const factorProductionMinRank = allowInRaceFactorJump
       ? inRaceFactorJumpMinimumRank
       : 7;
@@ -13454,6 +13837,13 @@ function SuccessionPlanner({
             redFactorInheritanceProbability(factorStars, compatibility),
           )
         : undefined;
+      const altFactorSummary = summarizeAlternativeFactorDemand(
+        candidate,
+        setting.route,
+        setting.minimums,
+        producedType,
+        factorProductionMinRank,
+      );
       const altPosition: CompleteDesignPosition = {
         ...position,
         uma: candidate,
@@ -13478,6 +13868,10 @@ function SuccessionPlanner({
         probability,
         inRaceFactorJump,
         matchingCapturedCount,
+        routeShortName: setting.route.shortName,
+        trainingDemand: altFactorSummary.demand,
+        trainingSlots: altFactorSummary.slots,
+        aptitudeRequirements: altFactorSummary.aptitudeRequirements,
         isCurrent,
         position: altPosition,
       });
@@ -13486,6 +13880,7 @@ function SuccessionPlanner({
     return results.sort(
       (left, right) =>
         right.compatibility - left.compatibility ||
+        left.trainingSlots - right.trainingSlots ||
         (left.inRaceFactorJump ? 1 : 0) - (right.inRaceFactorJump ? 1 : 0) ||
         right.g1Count - left.g1Count ||
         right.matchingCapturedCount - left.matchingCapturedCount ||

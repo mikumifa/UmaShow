@@ -30,6 +30,7 @@ import {
   positionMinimumRequirementParts,
   probabilityAtLeastOnce,
   selectGreedyPendingBranchCandidate,
+  summarizeAlternativeFactorDemand,
   winSaddleCompatibilityBonus,
 } from './SuccessionPlanner';
 
@@ -1240,5 +1241,85 @@ describe('computeDesignMinimumRequirements and extra factor filters', () => {
         [{ type: 'speed', minTotalStars: 7 }],
       ),
     ).toBe(false);
+  });
+
+  test('summarizeAlternativeFactorDemand highlights heavy vs zero aptitude raise slots for More Choices', () => {
+    const route = {
+      id: 'short-mile-middle-dirt',
+      name: '短英中泥',
+      shortName: '短英中泥',
+      g1Count: 20,
+      winSaddleIds: [],
+      aptitudes: ['turf', 'short', 'mile', 'middle', 'dirt'] as const,
+    } as any;
+    const minimums = {
+      turf: 5,
+      dirt: 5,
+      short: 5,
+      mile: 5,
+      middle: 5,
+      long: 5,
+      nige: 5,
+      senko: 5,
+      sashi: 5,
+      oikomi: 5,
+    };
+
+    const hardUma = {
+      id: 1039,
+      name: '川上公主',
+      aptitudes: {
+        turf: 7,
+        dirt: 1, // G -> C needs 10★ (4 slots)
+        short: 3, // E -> C needs 4★ (2 slots)
+        mile: 7,
+        middle: 7,
+        long: 1,
+        nige: 1,
+        senko: 6,
+        sashi: 7,
+        oikomi: 2,
+      },
+      relationTypes: [],
+    };
+    const hardSummary = summarizeAlternativeFactorDemand(
+      hardUma,
+      route,
+      minimums,
+      'middle',
+      7,
+    );
+    expect(hardSummary.demand).toEqual({ dirt: 10, short: 4 });
+    expect(hardSummary.slots).toBe(6);
+    expect(
+      hardSummary.aptitudeRequirements.find((item) => item.type === 'dirt'),
+    ).toEqual({ type: 'dirt', baseRank: 1, targetRank: 5, requiredStars: 10 });
+
+    const easyUma = {
+      id: 1006,
+      name: '小栗帽',
+      aptitudes: {
+        turf: 7,
+        dirt: 6,
+        short: 5,
+        mile: 7,
+        middle: 7,
+        long: 6,
+        nige: 1,
+        senko: 7,
+        sashi: 7,
+        oikomi: 3,
+      },
+      relationTypes: [],
+    };
+    const easySummary = summarizeAlternativeFactorDemand(
+      easyUma,
+      route,
+      minimums,
+      'middle',
+      7,
+    );
+    expect(easySummary.demand).toEqual({});
+    expect(easySummary.slots).toBe(0);
   });
 });
