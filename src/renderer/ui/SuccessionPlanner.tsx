@@ -3,6 +3,7 @@ import {
   type DragEvent as ReactDragEvent,
   Fragment,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -27,6 +28,7 @@ import { detailedCommonG1Count } from 'renderer/utils/saddleCompatibility';
 import successionSkillMetaData from 'renderer/data/succession_skill_meta.json';
 import BilibiliLoginModal from 'renderer/components/autoResearch/BilibiliLoginModal';
 import ScanQueueDialog from 'renderer/components/autoResearch/ScanQueueDialog';
+import useScrollLoadMore from 'renderer/components/autoResearch/useScrollLoadMore';
 import type { Dashboard } from 'renderer/components/autoResearch/types';
 import SkillSelector, {
   type AutoResearchSkill,
@@ -39,6 +41,10 @@ import {
   ensureBilibiliHeroCardIcons,
   getBilibiliUmaBridge,
 } from 'renderer/utils/bilibiliUmaLibrary';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 import { useFavoriteParents } from 'renderer/utils/favoriteParents';
 import { useSuccessionScanQueue } from 'renderer/utils/successionScanQueue';
 import {
@@ -782,16 +788,16 @@ const INITIAL_ROUTES: Record<BranchKey, string> = {
   maternal: 'mile-middle-dirt',
 };
 const DEFAULT_APTITUDE_MINIMUMS: AptitudeMinimums = {
-  turf: 6,
-  dirt: 6,
-  short: 6,
-  mile: 6,
-  middle: 6,
-  long: 6,
-  nige: 6,
-  senko: 6,
-  sashi: 6,
-  oikomi: 6,
+  turf: 5,
+  dirt: 5,
+  short: 5,
+  mile: 5,
+  middle: 5,
+  long: 5,
+  nige: 5,
+  senko: 5,
+  sashi: 5,
+  oikomi: 5,
 };
 const INITIAL_ROUTE_MINIMUMS: RouteMinimums = {
   paternal: { ...DEFAULT_APTITUDE_MINIMUMS },
@@ -816,6 +822,14 @@ const SLOT_CODES: Record<LineageSlot, string> = {
   maternalA: 'BA',
   maternalB: 'BB',
 };
+const CODE_TO_SLOT: Record<string, LineageSlot> = {
+  A: 'father',
+  B: 'mother',
+  AA: 'paternalA',
+  AB: 'paternalB',
+  BA: 'maternalA',
+  BB: 'maternalB',
+};
 const COMPLETE_GENERATION_LABELS: Record<1 | 2 | 3 | 4, string> = {
   1: '亲代',
   2: '祖代',
@@ -825,9 +839,9 @@ const COMPLETE_GENERATION_LABELS: Record<1 | 2 | 3 | 4, string> = {
 const MAX_EQUAL_CANDIDATES = 10;
 const MAX_CAPTURED_RESULT_CANDIDATES = 100;
 const MAX_EQUAL_MATCH_GROUPS = 100;
-const MAX_CAPTURED_PICKER_CANDIDATES = 100;
-const CAPTURED_PICKER_PAGE_SIZE = 1;
-const MATCHING_CAPTURED_PAGE_SIZE = 2;
+const CAPTURED_PICKER_LAZY_BATCH = 20;
+const MATCHING_CAPTURED_LAZY_BATCH = 20;
+const CALCULATION_RESULT_LAZY_BATCH = 8;
 const CALCULATION_PHASES = [
   '读取并校验计算条件',
   '构建红因子分配方案',
@@ -1544,16 +1558,26 @@ function loadStoredSuccessionSettings(): StoredSuccessionSettings {
       paternal: { ...INITIAL_ROUTE_MINIMUMS.paternal },
       maternal: { ...INITIAL_ROUTE_MINIMUMS.maternal },
     };
+    const routeMinimumDefaultsMigrated =
+      stored.routeMinimumDefaultsMigrated === true;
     (Object.keys(routeMinimums) as BranchKey[]).forEach((branch) => {
       const storedMinimums = stored.routeMinimums?.[branch];
       if (typeof storedMinimums === 'number') {
-        if ([4, 5, 6, 7].includes(storedMinimums)) {
+        if (
+          [4, 5, 6, 7].includes(storedMinimums) &&
+          (routeMinimumDefaultsMigrated || storedMinimums !== 6)
+        ) {
           ALL_APTITUDES.forEach((type) => {
             routeMinimums[branch][type] = storedMinimums;
           });
         }
         return;
       }
+      const isLegacyAllB =
+        !routeMinimumDefaultsMigrated &&
+        storedMinimums &&
+        ALL_APTITUDES.every((type) => Number(storedMinimums?.[type]) === 6);
+      if (isLegacyAllB) return;
       ALL_APTITUDES.forEach((type) => {
         const value = Number(storedMinimums?.[type]);
         if ([4, 5, 6, 7].includes(value)) {
@@ -2674,6 +2698,7 @@ function BranchRouteCard({
             item.stars !== null && item.stars > 0,
         )
     : [];
+  useAndroidBack(open, () => setOpen(false), ANDROID_BACK_PRIORITY.MODAL);
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2965,6 +2990,7 @@ function TrainedRedFactorInput({
     setOpen(true);
   };
 
+  useAndroidBack(open, () => setOpen(false), ANDROID_BACK_PRIORITY.MODAL);
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -3216,6 +3242,7 @@ function TrainedUmaSettingModal({
     );
   };
 
+  useAndroidBack(true, onClose, ANDROID_BACK_PRIORITY.MODAL);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -3327,6 +3354,7 @@ function FixedDressPickerModal({
   onSelect: (cardId?: number) => void;
   onClose: () => void;
 }) {
+  useAndroidBack(true, onClose, ANDROID_BACK_PRIORITY.MODAL);
   const uma = data.umas.find((candidate) => candidate.id === umaId);
   const dresses = Object.values(UMDB.cards)
     .flatMap((card: any) => {
@@ -3670,7 +3698,7 @@ function CapturedUmaPickerModal({
   const [sourceTab, setSourceTab] = useState<
     'all' | 'favorite' | 'own' | 'rental'
   >('all');
-  const [candidatePage, setCandidatePage] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(CAPTURED_PICKER_LAZY_BATCH);
   const [detailCandidate, setDetailCandidate] = useState<CapturedTrainedUma>();
   const { isFavorite, toggleFavorite } = useFavoriteParents();
   const keyword = search.trim().toLowerCase();
@@ -3715,23 +3743,23 @@ function CapturedUmaPickerModal({
       .toLowerCase()
       .includes(keyword);
   });
-  const limitedVisible = visible.slice(0, MAX_CAPTURED_PICKER_CANDIDATES);
-  const pageCount = Math.max(
-    1,
-    Math.ceil(limitedVisible.length / CAPTURED_PICKER_PAGE_SIZE),
-  );
-  const pagedVisible = limitedVisible.slice(
-    candidatePage * CAPTURED_PICKER_PAGE_SIZE,
-    (candidatePage + 1) * CAPTURED_PICKER_PAGE_SIZE,
-  );
+  const displayedVisible = visible.slice(0, visibleCount);
+  const hasMoreVisible = visibleCount < visible.length;
 
   useEffect(() => {
-    setCandidatePage(0);
+    setVisibleCount(CAPTURED_PICKER_LAZY_BATCH);
   }, [keyword, plannedUmaId, candidates, sourceTab]);
 
-  useEffect(() => {
-    setCandidatePage((current) => Math.min(current, pageCount - 1));
-  }, [pageCount]);
+  const loadMoreRef = useScrollLoadMore({
+    enabled: hasMoreVisible,
+    itemCount: displayedVisible.length,
+    resetKey: `${plannedUmaId}:${sourceTab}:${keyword}`,
+    onLoadMore: () => {
+      setVisibleCount((current) =>
+        Math.min(visible.length, current + CAPTURED_PICKER_LAZY_BATCH),
+      );
+    },
+  });
 
   return (
     <SuccessionPickerDialog
@@ -3748,14 +3776,7 @@ function CapturedUmaPickerModal({
       searchPlaceholder="搜索马娘、红因子、玩家或玩家 ID"
       searchAriaLabel="搜索已有马娘"
       onSearchChange={setSearch}
-      meta={
-        <span>
-          找到 {visible.length} 个已有实例
-          {visible.length > MAX_CAPTURED_PICKER_CANDIDATES
-            ? `，分页显示前 ${MAX_CAPTURED_PICKER_CANDIDATES} 个`
-            : ''}
-        </span>
-      }
+      meta={<span>找到 {visible.length} 个已有实例</span>}
     >
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         {(
@@ -3780,29 +3801,9 @@ function CapturedUmaPickerModal({
           </button>
         ))}
       </div>
-      {pagedVisible.length ? (
-        <>
-          <div className="successionCapturedPickerPagination">
-            <button
-              type="button"
-              disabled={candidatePage === 0}
-              onClick={() => setCandidatePage((current) => current - 1)}
-            >
-              上一匹
-            </button>
-            <strong>
-              {candidatePage + 1} / {pageCount}
-            </strong>
-            <button
-              type="button"
-              disabled={candidatePage >= pageCount - 1}
-              onClick={() => setCandidatePage((current) => current + 1)}
-            >
-              下一匹
-            </button>
-          </div>
-          <div className="successionCapturedPickerGrid">
-            {pagedVisible.map((candidate) => {
+      {displayedVisible.length ? (
+        <div className="successionCapturedPickerGrid">
+          {displayedVisible.map((candidate) => {
               const dressName = UMDB.cards[candidate.cardId]?.name;
               const previews = compatibilityPreviews(candidate);
               const fav = isFavorite(candidate);
@@ -3894,8 +3895,15 @@ function CapturedUmaPickerModal({
                 />
               );
             })}
-          </div>
-        </>
+          {hasMoreVisible ? (
+            <div
+              ref={loadMoreRef}
+              className="col-span-full py-3 text-center text-caption text-slate-400"
+            >
+              继续下拉加载更多…
+            </div>
+          ) : null}
+        </div>
       ) : (
         <div className="successionCapturedPickerEmpty">
           {sourceTab === 'favorite'
@@ -3929,36 +3937,42 @@ function bilibiliAdaptedFactorTone(
 
 function bilibiliSummaryFactors(item: AdaptedBilibiliParent): PlannerFactor[] {
   const result: PlannerFactor[] = [];
-  const blueSelf =
-    item.biliFactors.find((factor) => factor.type === 1 && factor.rarity > 0) ||
-    item.biliFactors.find((factor) => factor.type === 1);
-  if (blueSelf) {
-    result.push({
-      id: `bili-blue:${blueSelf.factor_id}:${blueSelf.num}`,
-      name:
-        blueSelf.total_rarity > blueSelf.rarity
-          ? `${blueSelf.name}(总${blueSelf.total_rarity}★)`
-          : blueSelf.name,
-      stars: blueSelf.rarity > 0 ? blueSelf.rarity : blueSelf.total_rarity,
-      tone: 'stat',
-      title: `${blueSelf.name} · 本体 ${blueSelf.rarity}★ / 合计 ${blueSelf.total_rarity}★`,
-    });
-  }
-  const redSelf =
-    item.biliFactors.find((factor) => factor.type === 2 && factor.rarity > 0) ||
-    item.biliFactors.find((factor) => factor.type === 2);
-  if (redSelf) {
-    result.push({
-      id: `bili-red:${redSelf.factor_id}:${redSelf.num}`,
-      name:
-        redSelf.total_rarity > redSelf.rarity
-          ? `${redSelf.name}(总${redSelf.total_rarity}★)`
-          : redSelf.name,
-      stars: redSelf.rarity > 0 ? redSelf.rarity : redSelf.total_rarity,
-      tone: 'aptitude',
-      title: `${redSelf.name} · 本体 ${redSelf.rarity}★ / 合计 ${redSelf.total_rarity}★`,
-    });
-  }
+  const sortBySelfAndTotal = (
+    left: AdaptedBilibiliParent['biliFactors'][number],
+    right: AdaptedBilibiliParent['biliFactors'][number],
+  ) =>
+    (right.rarity > 0 ? 1 : 0) - (left.rarity > 0 ? 1 : 0) ||
+    right.total_rarity - left.total_rarity ||
+    right.rarity - left.rarity;
+
+  const pushColorGroup = (
+    biliType: 1 | 2,
+    tone: 'stat' | 'aptitude',
+    prefix: string,
+  ) => {
+    item.biliFactors
+      .filter((factor) => factor.type === biliType)
+      .sort(sortBySelfAndTotal)
+      .forEach((factor, index) => {
+        const hasSelf = factor.rarity > 0;
+        const total = Math.max(factor.rarity, factor.total_rarity);
+        result.push({
+          id: `${prefix}:${factor.factor_id}:${factor.num}:${index}`,
+          name: hasSelf
+            ? total > factor.rarity
+              ? `${factor.name}(总${total}★)`
+              : factor.name
+            : `${factor.name}(总${total}★)`,
+          stars: hasSelf ? factor.rarity : undefined,
+          tone,
+          title: `${factor.name} · 本体 ${factor.rarity}★ / 合计 ${total}★`,
+        });
+      });
+  };
+
+  pushColorGroup(1, 'stat', 'bili-blue');
+  pushColorGroup(2, 'aptitude', 'bili-red');
+
   const uniqueSelf =
     item.biliFactors.find((factor) => factor.type === 3 && factor.rarity > 0) ||
     item.biliFactors.find((factor) => factor.type === 3);
@@ -4027,20 +4041,23 @@ function MatchingCapturedUmaModal({
   const [search, setSearch] = useState('');
   const [onlyFavorite, setOnlyFavorite] = useState(false);
   const [copiedId, setCopiedId] = useState('');
-  const [candidatePage, setCandidatePage] = useState(0);
+  const [localVisibleCount, setLocalVisibleCount] = useState(
+    MATCHING_CAPTURED_LAZY_BATCH,
+  );
   const [detailCandidate, setDetailCandidate] = useState<CapturedTrainedUma>();
   const [detailBiliItem, setDetailBiliItem] =
     useState<AdaptedBilibiliParent>();
   const { isFavorite, toggleFavorite } = useFavoriteParents();
   const scanQueue = useSuccessionScanQueue();
 
-  // Bilibili online search state
+  // Bilibili online search state (infinite scroll)
   const biliBridge = getBilibiliUmaBridge();
   const [biliAuth, setBiliAuth] = useState<BilibiliUmaAuthInfo | null>(null);
   const [biliLoginOpen, setBiliLoginOpen] = useState(false);
   const [biliLoading, setBiliLoading] = useState(false);
+  const [biliLoadingMore, setBiliLoadingMore] = useState(false);
   const [biliError, setBiliError] = useState('');
-  const [biliPage, setBiliPage] = useState(1);
+  const [biliLoadedPage, setBiliLoadedPage] = useState(1);
   const [biliHasMore, setBiliHasMore] = useState(false);
   const [biliTotal, setBiliTotal] = useState(0);
   const [biliFilterFull, setBiliFilterFull] = useState(true);
@@ -4057,6 +4074,9 @@ function MatchingCapturedUmaModal({
       localStorage.getItem('succession.playerScan.updateExisting') !== 'false',
   );
   const biliBatchCancelledRef = useRef(false);
+  const biliPageRef = useRef(1);
+  const biliQueryTokenRef = useRef(0);
+  const biliLoadingMoreRef = useRef(false);
 
   const selectedBiliRoleIdSet = useMemo(
     () => new Set(selectedBiliRoleIds),
@@ -4076,7 +4096,7 @@ function MatchingCapturedUmaModal({
 
   useEffect(() => {
     setSelectedBiliRoleIds([]);
-  }, [biliPage, biliFilterFull, position]);
+  }, [biliFilterFull, position, biliRefreshNonce]);
 
   const openScanAccountPicker = async () => {
     setBiliError('');
@@ -4119,15 +4139,8 @@ function MatchingCapturedUmaModal({
       .toLowerCase()
       .includes(keyword);
   });
-  const limitedVisible = visible.slice(0, MAX_CAPTURED_PICKER_CANDIDATES);
-  const pageCount = Math.max(
-    1,
-    Math.ceil(limitedVisible.length / MATCHING_CAPTURED_PAGE_SIZE),
-  );
-  const pagedVisible = limitedVisible.slice(
-    candidatePage * MATCHING_CAPTURED_PAGE_SIZE,
-    (candidatePage + 1) * MATCHING_CAPTURED_PAGE_SIZE,
-  );
+  const displayedLocal = visible.slice(0, localVisibleCount);
+  const hasMoreLocal = localVisibleCount < visible.length;
 
   const visibleBiliItems = useMemo(() => {
     if (!keyword) return biliItems;
@@ -4146,12 +4159,19 @@ function MatchingCapturedUmaModal({
   }, [biliItems, keyword]);
 
   useEffect(() => {
-    setCandidatePage(0);
+    setLocalVisibleCount(MATCHING_CAPTURED_LAZY_BATCH);
   }, [keyword, matches, onlyFavorite]);
 
-  useEffect(() => {
-    setCandidatePage((current) => Math.min(current, pageCount - 1));
-  }, [pageCount]);
+  const localLoadMoreRef = useScrollLoadMore({
+    enabled: sourceTab === 'local' && hasMoreLocal,
+    itemCount: displayedLocal.length,
+    resetKey: `${onlyFavorite ? 1 : 0}:${keyword}:${matches.length}`,
+    onLoadMore: () => {
+      setLocalVisibleCount((current) =>
+        Math.min(visible.length, current + MATCHING_CAPTURED_LAZY_BATCH),
+      );
+    },
+  });
 
   useEffect(() => {
     if (sourceTab !== 'bili' || !biliBridge) return;
@@ -4174,15 +4194,21 @@ function MatchingCapturedUmaModal({
     if (sourceTab !== 'bili' || !biliBridge || !biliAuth?.loggedIn) return;
     if (!position.uma) return;
     let active = true;
+    biliQueryTokenRef.current += 1;
+    biliPageRef.current = 1;
+    biliLoadingMoreRef.current = false;
+    setBiliLoadedPage(1);
     setBiliLoading(true);
+    setBiliLoadingMore(false);
     setBiliError('');
+    setBiliHasMore(false);
     const params = buildBilibiliSearchForPosition({
       umaId: position.uma.id,
       fixedCardId: position.cardId,
       factor: position.factor,
       minimumDemand: position.minimumDemand,
       filterFollowReachLimit: biliFilterFull ? 1 : 0,
-      pageNum: biliPage,
+      pageNum: 1,
       pageSize: 20,
     });
     Promise.all([
@@ -4215,9 +4241,81 @@ function MatchingCapturedUmaModal({
     biliAuth?.loggedIn,
     position,
     biliFilterFull,
-    biliPage,
     biliRefreshNonce,
   ]);
+
+  const loadMoreBili = useCallback(async () => {
+    if (
+      !biliBridge ||
+      !biliAuth?.loggedIn ||
+      !position.uma ||
+      !biliHasMore ||
+      biliLoading ||
+      biliLoadingMoreRef.current
+    ) {
+      return;
+    }
+    const token = biliQueryTokenRef.current;
+    const nextPage = biliPageRef.current + 1;
+    biliLoadingMoreRef.current = true;
+    setBiliLoadingMore(true);
+    try {
+      const params = buildBilibiliSearchForPosition({
+        umaId: position.uma.id,
+        fixedCardId: position.cardId,
+        factor: position.factor,
+        minimumDemand: position.minimumDemand,
+        filterFollowReachLimit: biliFilterFull ? 1 : 0,
+        pageNum: nextPage,
+        pageSize: 20,
+      });
+      const res = await biliBridge.search(params);
+      if (token !== biliQueryTokenRef.current) return;
+      const adapted: AdaptedBilibiliParent[] = (res.records || []).map(
+        adaptBilibiliRecordToDashboardParent,
+      );
+      biliPageRef.current = nextPage;
+      setBiliLoadedPage(nextPage);
+      setBiliItems((current) => {
+        const seen = new Set(current.map((item) => item.selection_id));
+        const fresh = adapted.filter(
+          (item: AdaptedBilibiliParent) => !seen.has(item.selection_id),
+        );
+        return fresh.length ? [...current, ...fresh] : current;
+      });
+      setBiliHasMore(Boolean(res.hasNextPage));
+      setBiliTotal((current) => Number(res.total || current));
+    } catch (error) {
+      if (token === biliQueryTokenRef.current) {
+        setBiliError((error as Error).message || '加载更多 B 站种马失败');
+      }
+    } finally {
+      if (token === biliQueryTokenRef.current) {
+        biliLoadingMoreRef.current = false;
+        setBiliLoadingMore(false);
+      }
+    }
+  }, [
+    biliAuth?.loggedIn,
+    biliBridge,
+    biliFilterFull,
+    biliHasMore,
+    biliLoading,
+    position,
+  ]);
+
+  const biliLoadMoreRef = useScrollLoadMore({
+    enabled:
+      sourceTab === 'bili' &&
+      Boolean(biliAuth?.loggedIn) &&
+      biliHasMore &&
+      !biliLoading &&
+      !biliLoadingMore,
+    loading: biliLoading || biliLoadingMore,
+    itemCount: biliItems.length,
+    resetKey: `${biliQueryTokenRef.current}:${biliLoadedPage}`,
+    onLoadMore: loadMoreBili,
+  });
 
   const handleCopyId = async (id: string) => {
     try {
@@ -4289,17 +4387,14 @@ function MatchingCapturedUmaModal({
       } else {
         enqueueIds(visibleBiliItems.map((item) => item.roleId));
         const maxPages = 25;
-        if (!keyword && (biliHasMore || biliPage > 1)) {
+        if (!keyword && biliHasMore) {
+          const startPage = biliPageRef.current + 1;
           const estimatedPages = Math.min(
             maxPages,
-            Math.max(biliPage, Math.ceil(biliTotal / 20) || maxPages),
+            Math.max(startPage, Math.ceil(biliTotal / 20) || maxPages),
           );
-          for (let page = 1; page <= maxPages; page += 1) {
+          for (let page = startPage; page <= maxPages; page += 1) {
             if (biliBatchCancelledRef.current) break;
-            if (page === biliPage) {
-              if (!biliHasMore) break;
-              continue;
-            }
             setBiliBatchNotice(
               `正在拉取第 ${page}/${estimatedPages} 页（已入队 ${totalAdded} 位）…`,
             );
@@ -4387,22 +4482,17 @@ function MatchingCapturedUmaModal({
         searchPlaceholder={
           sourceTab === 'local'
             ? '搜索马娘、因子、玩家或玩家 ID'
-            : '筛选本页：玩家 ID、衣装或因子'
+            : '筛选已加载结果：玩家 ID、衣装或因子'
         }
         searchAriaLabel="搜索已育成马娘"
         onSearchChange={setSearch}
         meta={
           sourceTab === 'local' ? (
-            <span>
-              找到 {visible.length} 匹
-              {visible.length > MAX_CAPTURED_PICKER_CANDIDATES
-                ? `，分页显示前 ${MAX_CAPTURED_PICKER_CANDIDATES} 匹`
-                : ''}
-            </span>
+            <span>找到 {visible.length} 匹</span>
           ) : biliAuth?.loggedIn ? (
             <span className="tabular-nums">
-              第 {biliPage} 页 · 本页 {visibleBiliItems.length} 匹
-              {biliTotal > 0 ? `（共 ${biliTotal} 匹）` : ''}
+              已加载 {visibleBiliItems.length} 匹
+              {biliTotal > visibleBiliItems.length ? ` / 共 ${biliTotal} 匹` : ''}
             </span>
           ) : (
             <span>未登录</span>
@@ -4471,7 +4561,6 @@ function MatchingCapturedUmaModal({
                   checked={biliFilterFull}
                   onChange={(event) => {
                     setBiliFilterFull(event.currentTarget.checked);
-                    setBiliPage(1);
                   }}
                 />
                 <span>过滤满关注</span>
@@ -4532,29 +4621,9 @@ function MatchingCapturedUmaModal({
         </div>
 
         {sourceTab === 'local' ? (
-          pagedVisible.length ? (
-            <>
-              <div className="successionCapturedPickerPagination">
-                <button
-                  type="button"
-                  disabled={candidatePage === 0}
-                  onClick={() => setCandidatePage((current) => current - 1)}
-                >
-                  上一页
-                </button>
-                <strong>
-                  {candidatePage + 1} / {pageCount}
-                </strong>
-                <button
-                  type="button"
-                  disabled={candidatePage >= pageCount - 1}
-                  onClick={() => setCandidatePage((current) => current + 1)}
-                >
-                  下一页
-                </button>
-              </div>
-              <div className="successionCapturedPickerGrid">
-                {pagedVisible.map(({ candidate, score }) => {
+          displayedLocal.length ? (
+            <div className="successionCapturedPickerGrid">
+              {displayedLocal.map(({ candidate, score }) => {
                   const dressName = UMDB.cards[candidate.cardId]?.name;
                   const fav = isFavorite(candidate);
                   const viewerKey = String(candidate.viewerId || '');
@@ -4647,8 +4716,15 @@ function MatchingCapturedUmaModal({
                     />
                   );
                 })}
-              </div>
-            </>
+              {hasMoreLocal ? (
+                <div
+                  ref={localLoadMoreRef}
+                  className="col-span-full py-3 text-center text-caption text-slate-400"
+                >
+                  继续下拉加载更多…
+                </div>
+              ) : null}
+            </div>
           ) : (
             <div className="successionCapturedPickerEmpty">
               {onlyFavorite ? '暂无收藏匹配' : '暂无本地匹配'}
@@ -4711,24 +4787,7 @@ function MatchingCapturedUmaModal({
                 </div>
               </div>
             ) : null}
-            <div className="successionCapturedPickerPagination">
-              <button
-                type="button"
-                disabled={biliLoading || biliPage <= 1}
-                onClick={() => setBiliPage((p) => Math.max(1, p - 1))}
-              >
-                上一页
-              </button>
-              <strong>第 {biliPage} 页</strong>
-              <button
-                type="button"
-                disabled={biliLoading || !biliHasMore}
-                onClick={() => setBiliPage((p) => p + 1)}
-              >
-                下一页
-              </button>
-            </div>
-            {biliLoading ? (
+            {biliLoading && !visibleBiliItems.length ? (
               <div className="successionCapturedPickerEmpty">正在查询…</div>
             ) : visibleBiliItems.length ? (
               <div className="successionCapturedPickerGrid">
@@ -4864,6 +4923,18 @@ function MatchingCapturedUmaModal({
                     />
                   );
                 })}
+                {biliHasMore ? (
+                  <div
+                    ref={biliLoadMoreRef}
+                    className="col-span-full py-3 text-center text-caption text-slate-400"
+                  >
+                    {biliLoadingMore ? '正在加载更多…' : '继续下拉加载更多'}
+                  </div>
+                ) : (
+                  <div className="col-span-full py-2 text-center text-caption text-slate-400 tabular-nums">
+                    已加载全部 {visibleBiliItems.length} 匹
+                  </div>
+                )}
               </div>
             ) : (
               <div className="successionCapturedPickerEmpty">暂无结果</div>
@@ -5007,7 +5078,6 @@ function MatchingCapturedUmaModal({
         onClose={() => setBiliLoginOpen(false)}
         onLoggedIn={(info) => {
           setBiliAuth(info);
-          setBiliPage(1);
           setBiliRefreshNonce((n) => n + 1);
         }}
       />
@@ -5317,6 +5387,11 @@ function InRaceFactorJumpOption({
   footer?: ReactNode;
 }) {
   const [showInfo, setShowInfo] = useState(false);
+  useAndroidBack(
+    showInfo,
+    () => setShowInfo(false),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
   const selectRank = (rank: number) => {
     onMinimumRankChange(rank);
     onEnabledChange(true);
@@ -5438,6 +5513,11 @@ export function InheritanceAptitudes({
   const allocations = inheritanceAllocation(target, selected, targets);
   const usedSlots = allocations.reduce((total, item) => total + item.slots, 0);
   const editingBase = editingType ? target.aptitudes[editingType] : 0;
+  useAndroidBack(
+    Boolean(editingType && editingBase < 7),
+    () => setEditingType(null),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
   const editingAllocation = editingType
     ? allocations.find((item) => item.type === editingType)
     : undefined;
@@ -5617,6 +5697,11 @@ function ProbabilityTargetInput({
   const editingProbabilityOption = probabilityOptions.find(
     (option) => option.type === editingProbabilityType,
   );
+  useAndroidBack(
+    Boolean(editingProbabilityOption),
+    () => setEditingProbabilityType(null),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
   return (
     <>
       <div
@@ -5762,6 +5847,7 @@ function UmaExclusionList({
       String(uma.id).includes(normalizedQuery),
   );
 
+  useAndroidBack(open, () => setOpen(false), ANDROID_BACK_PRIORITY.MODAL);
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -6218,15 +6304,420 @@ function CapturedRecordHoverPreview({
   );
 }
 
+type RankedUmaPositionAlternative = {
+  kind: 'uma';
+  slot: LineageSlot;
+  uma: SuccessionUma;
+  compatibility: number;
+  g1Count: number;
+  probability?: number;
+  inRaceFactorJump?: CompleteDesignPosition['inRaceFactorJump'];
+  matchingCapturedCount: number;
+  isCurrent: boolean;
+  position: CompleteDesignPosition;
+};
+
+type RankedCapturedPositionAlternative = {
+  kind: 'captured';
+  slot: LineageSlot;
+  candidate: CapturedTrainedUma;
+  score: CapturedMatchScore;
+  isCurrent: boolean;
+};
+
+type RankedPositionAlternative =
+  | RankedUmaPositionAlternative
+  | RankedCapturedPositionAlternative;
+
+const POSITION_ALTERNATIVES_LAZY_BATCH = 20;
+
+function PositionAlternativesModal({
+  position,
+  design,
+  alternatives,
+  capturedUmas,
+  showCapturedMatches,
+  capturedMatchScore,
+  defaultAccountId,
+  onSelectSlotUma,
+  onClose,
+}: {
+  position: CompleteDesignPosition;
+  design: CompleteFactorDesign;
+  alternatives: RankedPositionAlternative[];
+  capturedUmas: CapturedTrainedUma[];
+  showCapturedMatches: boolean;
+  capturedMatchScore: (
+    candidate: CapturedTrainedUma,
+    position: CompleteDesignPosition,
+    design: CompleteFactorDesign,
+  ) => CapturedMatchScore;
+  defaultAccountId?: string;
+  onSelectSlotUma?: (slot: LineageSlot, umaId: number) => void;
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(
+    POSITION_ALTERNATIVES_LAZY_BATCH,
+  );
+  const [copiedId, setCopiedId] = useState('');
+  const [detailCandidate, setDetailCandidate] = useState<CapturedTrainedUma>();
+  const [matchingAltPosition, setMatchingAltPosition] =
+    useState<CompleteDesignPosition>();
+  const { isFavorite, toggleFavorite } = useFavoriteParents();
+
+  const keyword = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!keyword) return alternatives;
+    return alternatives.filter((alt) => {
+      if (alt.kind === 'uma') {
+        return (
+          alt.uma.name.toLowerCase().includes(keyword) ||
+          String(alt.uma.id).includes(keyword)
+        );
+      }
+      const { candidate } = alt;
+      return [
+        candidate.name,
+        UMDB.cards[candidate.cardId]?.name,
+        candidate.ownerName,
+        candidate.viewerId,
+        APTITUDE_LABELS[candidate.factor.type],
+        candidate.blueFactor?.name,
+        ...candidate.parents.flatMap((parent) => [
+          parent.name,
+          APTITUDE_LABELS[parent.factor.type],
+          parent.blueFactor?.name,
+        ]),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(keyword);
+    });
+  }, [alternatives, keyword]);
+
+  const displayed = filtered.slice(0, visibleCount);
+  const hasMore = visibleCount < filtered.length;
+
+  useEffect(() => {
+    setVisibleCount(POSITION_ALTERNATIVES_LAZY_BATCH);
+  }, [keyword, alternatives]);
+
+  const loadMoreRef = useScrollLoadMore({
+    enabled: hasMore,
+    itemCount: displayed.length,
+    resetKey: `${position.code}:${keyword}:${alternatives.length}`,
+    onLoadMore: () => {
+      setVisibleCount((current) =>
+        Math.min(filtered.length, current + POSITION_ALTERNATIVES_LAZY_BATCH),
+      );
+    },
+  });
+
+  const matchingAltCaptured = useMemo(() => {
+    if (!matchingAltPosition) return [];
+    return capturedUmas
+      .filter((candidate) =>
+        capturedUmaMatchesGeneratedCandidate(candidate, matchingAltPosition),
+      )
+      .map((candidate) => ({
+        candidate,
+        score: capturedMatchScore(candidate, matchingAltPosition, design),
+      }))
+      .sort(
+        (left, right) =>
+          right.score.probability - left.score.probability ||
+          right.score.compatibility - left.score.compatibility ||
+          right.candidate.factor.stars - left.candidate.factor.stars ||
+          right.candidate.rankScore - left.candidate.rankScore ||
+          left.candidate.selectionId.localeCompare(right.candidate.selectionId),
+      );
+  }, [capturedMatchScore, capturedUmas, design, matchingAltPosition]);
+
+  const handleCopyId = async (id: string) => {
+    try {
+      await copyText(id);
+      setCopiedId(id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === id ? '' : current));
+      }, 1400);
+    } catch {
+      setCopiedId('');
+    }
+  };
+
+  const currentCompatibility =
+    alternatives.find(
+      (alt): alt is RankedUmaPositionAlternative =>
+        alt.isCurrent && alt.kind === 'uma',
+    )?.compatibility ?? position.compatibility;
+  const factorTag =
+    position.factor && !position.factor.free && !position.factor.unconstrained
+      ? `本体 ${APTITUDE_LABELS[position.factor.type]}`
+      : undefined;
+
+  return (
+    <>
+      <SuccessionPickerDialog
+        ariaLabel={`${position.code} 位更多选择`}
+        title={`${position.code} 位 · 更多选择`}
+        description={
+          [position.uma?.name ? `当前 ${position.uma.name}` : '', factorTag]
+            .filter(Boolean)
+            .join(' · ') || undefined
+        }
+        onClose={onClose}
+        onEscape={() => {
+          if (matchingAltPosition) setMatchingAltPosition(undefined);
+          else if (detailCandidate) setDetailCandidate(undefined);
+          else onClose();
+        }}
+        dialogClassName="successionCapturedPickerDialog successionMatchingCapturedDialog"
+        searchValue={search}
+        searchPlaceholder="搜索马娘、因子、玩家或玩家 ID"
+        searchAriaLabel="搜索该位置的其他可能"
+        onSearchChange={setSearch}
+        meta={<span className="tabular-nums">共 {filtered.length} 种可能</span>}
+      >
+        {displayed.length ? (
+          <div className="successionCapturedPickerGrid">
+            {displayed.map((alt, index) => {
+              if (alt.kind === 'uma') {
+                const diff =
+                  currentCompatibility !== undefined
+                    ? alt.compatibility - currentCompatibility
+                    : 0;
+                return (
+                  <article
+                    key={`alt-uma:${alt.uma.id}`}
+                    className={`flex flex-col gap-2 rounded-xl border p-3 transition-colors ${
+                      alt.isCurrent
+                        ? 'border-indigo-400 bg-indigo-50/40'
+                        : 'border-slate-200 bg-white hover:border-indigo-200'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="shrink-0 font-mono text-caption font-bold text-slate-400 tabular-nums">
+                          #{index + 1}
+                        </span>
+                        <UmaPortrait uma={alt.uma} />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <strong className="truncate text-data font-bold text-slate-900">
+                              {alt.uma.name}
+                            </strong>
+                            {alt.isCurrent ? (
+                              <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                当前方案
+                              </span>
+                            ) : null}
+                            {alt.inRaceFactorJump ? (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                局内 {APTITUDE_LABELS[alt.inRaceFactorJump.type]}{' '}
+                                {rankLabel(alt.inRaceFactorJump.fromRank)}→
+                                {rankLabel(alt.inRaceFactorJump.toRank)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-caption text-slate-600 tabular-nums">
+                            <span>
+                              相性{' '}
+                              <b className="text-indigo-700">
+                                {alt.compatibility}
+                              </b>
+                              {!alt.isCurrent && diff !== 0 ? (
+                                <em
+                                  className={`ml-1 not-italic font-semibold ${
+                                    diff > 0
+                                      ? 'text-emerald-600'
+                                      : 'text-slate-400'
+                                  }`}
+                                >
+                                  ({diff > 0 ? `+${diff}` : diff})
+                                </em>
+                              ) : null}
+                            </span>
+                            <span>共同 G1 {alt.g1Count}</span>
+                            {alt.probability !== undefined ? (
+                              <span>
+                                继承{' '}
+                                <b className="text-slate-800">
+                                  {(alt.probability * 100).toFixed(2)}%
+                                </b>
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {showCapturedMatches ? (
+                        <PlannerButton
+                          size="small"
+                          variant="secondary"
+                          onClick={() => setMatchingAltPosition(alt.position)}
+                        >
+                          查看已有 {alt.matchingCapturedCount}
+                        </PlannerButton>
+                      ) : null}
+                      {onSelectSlotUma && !alt.isCurrent ? (
+                        <PlannerButton
+                          size="small"
+                          variant="primary"
+                          onClick={() => {
+                            onSelectSlotUma(alt.slot, alt.uma.id);
+                            onClose();
+                          }}
+                        >
+                          选用此位
+                        </PlannerButton>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              }
+
+              const { candidate, score } = alt;
+              const dressName = UMDB.cards[candidate.cardId]?.name;
+              const fav = isFavorite(candidate);
+              const viewerKey = String(candidate.viewerId || '');
+              return (
+                <PlannerLineageCard
+                  key={`alt-captured:${candidate.selectionId}`}
+                  viewOnly
+                  selected={alt.isCurrent}
+                  heading={
+                    <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums text-caption text-slate-600">
+                      <span className="font-mono font-bold text-slate-400">
+                        #{index + 1}
+                      </span>
+                      <span>
+                        继承{' '}
+                        <b className="text-indigo-700">
+                          {(score.probability * 100).toFixed(2)}%
+                        </b>{' '}
+                        · 相性 {score.compatibility} · 共同 G1 {score.g1Count}
+                      </span>
+                      {alt.isCurrent ? (
+                        <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                          当前方案
+                        </span>
+                      ) : null}
+                    </span>
+                  }
+                  headingActions={
+                    <div className="flex items-center gap-1.5">
+                      {candidate.source === 'rental' && candidate.viewerId ? (
+                        <PlannerButton
+                          size="small"
+                          variant="secondary"
+                          title={`${candidate.ownerName} · 玩家 ID ${candidate.viewerId}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleCopyId(viewerKey);
+                          }}
+                        >
+                          {copiedId === viewerKey ? (
+                            <>
+                              <Check size={12} />
+                              已复制
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={12} />
+                              复制 ID
+                            </>
+                          )}
+                        </PlannerButton>
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-label={fav ? '取消收藏' : '收藏种马'}
+                        title={fav ? '取消收藏' : '收藏种马'}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleFavorite(candidate);
+                        }}
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors ${
+                          fav
+                            ? 'border-amber-300 bg-amber-50 text-amber-500'
+                            : 'border-slate-200 bg-white text-slate-400 hover:border-amber-300 hover:text-amber-500'
+                        }`}
+                      >
+                        <Star
+                          size={13}
+                          className={fav ? 'fill-current' : ''}
+                        />
+                      </button>
+                    </div>
+                  }
+                  member={{
+                    key: candidate.selectionId,
+                    name: dressName || candidate.name,
+                    subtitle: `${
+                      dressName && dressName !== candidate.name
+                        ? `${candidate.name} · `
+                        : ''
+                    }${
+                      candidate.source === 'own'
+                        ? '自己的马娘'
+                        : `借用 · ${candidate.ownerName}`
+                    }${candidate.rankScore ? ` · 评分 ${candidate.rankScore}` : ''}`,
+                    portrait: <CapturedMemberPortrait member={candidate} />,
+                    factors: capturedMemberSummaryFactors(candidate),
+                  }}
+                  parents={candidate.parents.map((parent, idx) => ({
+                    key: `${candidate.selectionId}:${parent.trainedCharaId}:${parent.umaId}:${idx}`,
+                    label: `父辈 ${idx + 1}`,
+                    name: UMDB.cards[parent.cardId]?.name || parent.name,
+                    portrait: <CapturedMemberPortrait member={parent} />,
+                    factors: capturedMemberSummaryFactors(parent),
+                  }))}
+                  onDetails={() => setDetailCandidate(candidate)}
+                />
+              );
+            })}
+            {hasMore ? (
+              <div
+                ref={loadMoreRef}
+                className="col-span-full py-3 text-center text-caption text-slate-400"
+              >
+                继续下拉加载更多…
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="successionCapturedPickerEmpty">暂无其他可行方案</div>
+        )}
+      </SuccessionPickerDialog>
+      {matchingAltPosition ? (
+        <MatchingCapturedUmaModal
+          matches={matchingAltCaptured}
+          position={matchingAltPosition}
+          defaultAccountId={defaultAccountId}
+          onClose={() => setMatchingAltPosition(undefined)}
+        />
+      ) : null}
+      {detailCandidate ? (
+        <CapturedUmaDetailModal
+          candidate={detailCandidate}
+          onClose={() => setDetailCandidate(undefined)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function CompleteDesignCandidateIdentity({
   position,
   design,
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  rankPositionAlternatives,
+  onSelectSlotUma,
   defaultAccountId,
-  onExcludeUma,
-  onExcludeCapturedUma,
 }: {
   position: CompleteDesignPosition;
   design: CompleteFactorDesign;
@@ -6237,11 +6728,15 @@ function CompleteDesignCandidateIdentity({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  rankPositionAlternatives: (
+    position: CompleteDesignPosition,
+    design: CompleteFactorDesign,
+  ) => RankedPositionAlternative[];
+  onSelectSlotUma?: (slot: LineageSlot, umaId: number) => void;
   defaultAccountId?: string;
-  onExcludeUma: (umaId: number) => void;
-  onExcludeCapturedUma: (selectionId: string) => void;
 }) {
   const [matchingModalOpen, setMatchingModalOpen] = useState(false);
+  const [alternativesModalOpen, setAlternativesModalOpen] = useState(false);
   const [capturedDetailOpen, setCapturedDetailOpen] = useState(false);
   const matchingCapturedUmas: RankedCapturedMatch[] = showCapturedMatches
     ? capturedUmas
@@ -6263,45 +6758,31 @@ function CompleteDesignCandidateIdentity({
             ),
         )
     : [];
+  const positionAlternatives = useMemo(
+    () =>
+      alternativesModalOpen ? rankPositionAlternatives(position, design) : [],
+    [alternativesModalOpen, design, position, rankPositionAlternatives],
+  );
   const capturedCandidate = position.capturedSelectionId
     ? capturedUmas.find(
         (candidate) => candidate.selectionId === position.capturedSelectionId,
       )
     : undefined;
   const portraitCandidate = capturedCandidate;
-  const blacklistButton = (
-    <button
-      type="button"
-      className="successionCandidateBlacklist"
-      disabled={position.fixed && !position.capturedSelectionId}
-      title={
-        position.fixed && !position.capturedSelectionId
-          ? '固定马娘不能加入角色黑名单'
-          : undefined
-      }
-      aria-label={
-        position.fixed && !position.capturedSelectionId
-          ? `${position.uma?.name}是固定马娘`
-          : position.capturedSelectionId
-            ? `将这匹已育成的${position.uma?.name}加入黑名单`
-            : `将${position.uma?.name}加入黑名单`
-      }
-      onClick={(event) => {
-        event.stopPropagation();
-        if (position.capturedSelectionId) {
-          onExcludeCapturedUma(position.capturedSelectionId);
-        } else if (position.uma) {
-          onExcludeUma(position.uma.id);
-        }
-      }}
-    >
-      {position.fixed && !position.capturedSelectionId
-        ? '已固定'
-        : position.capturedSelectionId
-          ? '屏蔽此马娘'
-          : '加入黑名单'}
-    </button>
-  );
+  const moreChoicesButton =
+    position.generation === 1 || position.generation === 2 ? (
+      <button
+        type="button"
+        className="successionCandidateBlacklist"
+        aria-label={`查看${position.code}位更多选择`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setAlternativesModalOpen(true);
+        }}
+      >
+        更多选择
+      </button>
+    ) : null;
   return (
     <>
       <div
@@ -6376,7 +6857,7 @@ function CompleteDesignCandidateIdentity({
                   查看已有 {matchingCapturedUmas.length}
                 </button>
               )}
-              {blacklistButton}
+              {moreChoicesButton}
             </span>
           )}
         </div>
@@ -6396,6 +6877,19 @@ function CompleteDesignCandidateIdentity({
           onClose={() => setMatchingModalOpen(false)}
         />
       )}
+      {alternativesModalOpen && (
+        <PositionAlternativesModal
+          position={position}
+          design={design}
+          alternatives={positionAlternatives}
+          capturedUmas={capturedUmas}
+          showCapturedMatches={showCapturedMatches}
+          capturedMatchScore={capturedMatchScore}
+          defaultAccountId={defaultAccountId}
+          onSelectSlotUma={onSelectSlotUma}
+          onClose={() => setAlternativesModalOpen(false)}
+        />
+      )}
       {capturedDetailOpen && capturedCandidate ? (
         <CapturedUmaDetailModal
           candidate={capturedCandidate}
@@ -6412,9 +6906,9 @@ function CompleteDesignPositionCard({
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  rankPositionAlternatives,
+  onSelectSlotUma,
   defaultAccountId,
-  onExcludeUma,
-  onExcludeCapturedUma,
 }: {
   position: CompleteDesignPosition;
   design: CompleteFactorDesign;
@@ -6425,9 +6919,12 @@ function CompleteDesignPositionCard({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  rankPositionAlternatives: (
+    position: CompleteDesignPosition,
+    design: CompleteFactorDesign,
+  ) => RankedPositionAlternative[];
+  onSelectSlotUma?: (slot: LineageSlot, umaId: number) => void;
   defaultAccountId?: string;
-  onExcludeUma: (umaId: number) => void;
-  onExcludeCapturedUma: (selectionId: string) => void;
 }) {
   const [copiedViewerId, setCopiedViewerId] = useState(0);
   const alternatives = position.alternatives?.length
@@ -6502,9 +6999,9 @@ function CompleteDesignPositionCard({
                 capturedUmas={capturedUmas}
                 showCapturedMatches={showCapturedMatches}
                 capturedMatchScore={capturedMatchScore}
+                rankPositionAlternatives={rankPositionAlternatives}
+                onSelectSlotUma={onSelectSlotUma}
                 defaultAccountId={defaultAccountId}
-                onExcludeUma={onExcludeUma}
-                onExcludeCapturedUma={onExcludeCapturedUma}
               />
             </div>
           ))}
@@ -6516,9 +7013,9 @@ function CompleteDesignPositionCard({
           capturedUmas={capturedUmas}
           showCapturedMatches={showCapturedMatches}
           capturedMatchScore={capturedMatchScore}
+          rankPositionAlternatives={rankPositionAlternatives}
+          onSelectSlotUma={onSelectSlotUma}
           defaultAccountId={defaultAccountId}
-          onExcludeUma={onExcludeUma}
-          onExcludeCapturedUma={onExcludeCapturedUma}
         />
       )}
     </article>
@@ -6531,9 +7028,9 @@ function CompleteDesignBranchTree({
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  rankPositionAlternatives,
+  onSelectSlotUma,
   defaultAccountId,
-  onExcludeUma,
-  onExcludeCapturedUma,
 }: {
   branch: BranchKey;
   design: CompleteFactorDesign;
@@ -6544,9 +7041,12 @@ function CompleteDesignBranchTree({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  rankPositionAlternatives: (
+    position: CompleteDesignPosition,
+    design: CompleteFactorDesign,
+  ) => RankedPositionAlternative[];
+  onSelectSlotUma?: (slot: LineageSlot, umaId: number) => void;
   defaultAccountId?: string;
-  onExcludeUma: (umaId: number) => void;
-  onExcludeCapturedUma: (selectionId: string) => void;
 }) {
   const codes = branch === 'paternal' ? ['A', 'AA', 'AB'] : ['B', 'BA', 'BB'];
   const positions = codes.map((code) =>
@@ -6576,9 +7076,9 @@ function CompleteDesignBranchTree({
             capturedUmas={capturedUmas}
             showCapturedMatches={showCapturedMatches}
             capturedMatchScore={capturedMatchScore}
+            rankPositionAlternatives={rankPositionAlternatives}
+            onSelectSlotUma={onSelectSlotUma}
             defaultAccountId={defaultAccountId}
-            onExcludeUma={onExcludeUma}
-            onExcludeCapturedUma={onExcludeCapturedUma}
           />
         </div>
         <div className="successionRequirementTreeChildren">
@@ -6593,9 +7093,9 @@ function CompleteDesignBranchTree({
                 capturedUmas={capturedUmas}
                 showCapturedMatches={showCapturedMatches}
                 capturedMatchScore={capturedMatchScore}
+                rankPositionAlternatives={rankPositionAlternatives}
+                onSelectSlotUma={onSelectSlotUma}
                 defaultAccountId={defaultAccountId}
-                onExcludeUma={onExcludeUma}
-                onExcludeCapturedUma={onExcludeCapturedUma}
               />
             </div>
           ))}
@@ -6638,9 +7138,9 @@ function CompleteDesignResult({
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  rankPositionAlternatives,
+  onSelectSlotUma,
   defaultAccountId,
-  onExcludeUma,
-  onExcludeCapturedUma,
 }: {
   rank: number;
   design: CompleteFactorDesign;
@@ -6654,9 +7154,12 @@ function CompleteDesignResult({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  rankPositionAlternatives: (
+    position: CompleteDesignPosition,
+    design: CompleteFactorDesign,
+  ) => RankedPositionAlternative[];
+  onSelectSlotUma?: (slot: LineageSlot, umaId: number) => void;
   defaultAccountId?: string;
-  onExcludeUma: (umaId: number) => void;
-  onExcludeCapturedUma: (selectionId: string) => void;
 }) {
   const visibleBranches = visibleCompleteDesignBranches(design);
   const visibleCodes = new Set(
@@ -6705,9 +7208,9 @@ function CompleteDesignResult({
               capturedUmas={capturedUmas}
               showCapturedMatches={showCapturedMatches}
               capturedMatchScore={capturedMatchScore}
+              rankPositionAlternatives={rankPositionAlternatives}
+              onSelectSlotUma={onSelectSlotUma}
               defaultAccountId={defaultAccountId}
-              onExcludeUma={onExcludeUma}
-              onExcludeCapturedUma={onExcludeCapturedUma}
               key={branch}
             />
           ))
@@ -6979,6 +7482,11 @@ function SuccessionPlanner({
     CapturedFactorTarget[]
   >(initialSettings.capturedFactorTargets);
   const [calculationSettingsOpen, setCalculationSettingsOpen] = useState(false);
+  useAndroidBack(
+    calculationSettingsOpen,
+    () => setCalculationSettingsOpen(false),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
   const [capturedSkillPickerOpen, setCapturedSkillPickerOpen] = useState(false);
   const [probabilityTargetRanks, setProbabilityTargetRanks] =
     useState<InheritanceTargets>({});
@@ -6996,7 +7504,8 @@ function SuccessionPlanner({
     total: number;
     label?: string;
   }>({ current: 0, total: 0 });
-  const [calculationResultPage, setCalculationResultPage] = useState(0);
+  const [calculationResultVisibleCount, setCalculationResultVisibleCount] =
+    useState(CALCULATION_RESULT_LAZY_BATCH);
   const [completedCalculation, setCompletedCalculation] =
     useState<CompletedCalculation>();
   const [draggedLineageSlot, setDraggedLineageSlot] =
@@ -7057,6 +7566,7 @@ function SuccessionPlanner({
           inheritanceAptitudes,
           inheritanceTargets,
           inheritanceAptitudeDefaultsMigrated: true,
+          routeMinimumDefaultsMigrated: true,
           allowInRaceFactorJump,
           inRaceFactorJumpMinimumRank,
           excludedUmaIds,
@@ -10186,14 +10696,12 @@ function SuccessionPlanner({
   const calculationComplete =
     displayedCalculation !== undefined && !isCalculating;
   const completeFactorDesigns = displayedCalculation?.result?.results || [];
-  const displayedCompleteFactorDesign =
-    completeFactorDesigns[calculationResultPage];
-  const renderedCompleteFactorDesigns =
-    capturedReuseMode === 'off'
-      ? completeFactorDesigns
-      : displayedCompleteFactorDesign
-        ? [displayedCompleteFactorDesign]
-        : [];
+  const renderedCompleteFactorDesigns = completeFactorDesigns.slice(
+    0,
+    calculationResultVisibleCount,
+  );
+  const hasMoreCalculationResults =
+    calculationResultVisibleCount < completeFactorDesigns.length;
   const singleBranchCompleteDesigns =
     completeFactorDesigns.length > 0 &&
     completeFactorDesigns.every(
@@ -10201,10 +10709,22 @@ function SuccessionPlanner({
     );
 
   useEffect(() => {
-    setCalculationResultPage((current) =>
-      Math.min(current, Math.max(0, completeFactorDesigns.length - 1)),
-    );
+    setCalculationResultVisibleCount(CALCULATION_RESULT_LAZY_BATCH);
   }, [completeFactorDesigns.length, currentCalculationInputKey]);
+
+  const calculationResultLoadMoreRef = useScrollLoadMore({
+    enabled: calculationComplete && hasMoreCalculationResults,
+    itemCount: renderedCompleteFactorDesigns.length,
+    resetKey: `${currentCalculationInputKey}:${completeFactorDesigns.length}`,
+    onLoadMore: () => {
+      setCalculationResultVisibleCount((current) =>
+        Math.min(
+          completeFactorDesigns.length,
+          current + CALCULATION_RESULT_LAZY_BATCH,
+        ),
+      );
+    },
+  });
 
   const calculateOptimalDesign = () => {
     if (!target || isCalculating) return;
@@ -10212,7 +10732,7 @@ function SuccessionPlanner({
     const requestedInputKey = currentCalculationInputKey;
     calculationRunToken.current = runToken;
     setCompletedCalculation(undefined);
-    setCalculationResultPage(0);
+    setCalculationResultVisibleCount(CALCULATION_RESULT_LAZY_BATCH);
     setCalculationInputKey('');
     setCalculationPairProgress({ current: 0, total: 0 });
     setIsCalculating(true);
@@ -10796,7 +11316,7 @@ function SuccessionPlanner({
     setCalculationInputKey('');
     setCalculationRequestId(0);
     setCompletedCalculation(undefined);
-    setCalculationResultPage(0);
+    setCalculationResultVisibleCount(CALCULATION_RESULT_LAZY_BATCH);
     setCalculationPairProgress({ current: 0, total: 0 });
     setIsCalculating(false);
     setCalculationProgress(0);
@@ -11275,7 +11795,7 @@ function SuccessionPlanner({
     setCalculationInputKey('');
     setCalculationRequestId(0);
     setCompletedCalculation(undefined);
-    setCalculationResultPage(0);
+    setCalculationResultVisibleCount(CALCULATION_RESULT_LAZY_BATCH);
     setCalculationPairProgress({ current: 0, total: 0 });
     setCalculationProgress(0);
     setCalculationStage(0);
@@ -11566,6 +12086,262 @@ function SuccessionPlanner({
         redFactorInheritanceProbability(candidate.factor.stars, compatibility),
       ),
     };
+  };
+
+  const showCapturedMatchesForMode = capturedReuseMode === 'off';
+
+  const rankPositionAlternatives = (
+    position: CompleteDesignPosition,
+    design: CompleteFactorDesign,
+  ): RankedPositionAlternative[] => {
+    const slot = CODE_TO_SLOT[position.code];
+    if (!slot || !targetId) return [];
+    const branch: BranchKey = position.code.startsWith('A')
+      ? 'paternal'
+      : 'maternal';
+    const { parent: parentSlot, grandparents } = branchConfigs[branch];
+    const parentCode = SLOT_CODES[parentSlot];
+    const grandparentCodes = grandparents.map((gSlot) => SLOT_CODES[gSlot]);
+    const coParentCode = branch === 'paternal' ? 'B' : 'A';
+    const coParentSlot: LineageSlot =
+      branch === 'paternal' ? 'mother' : 'father';
+    const coParentPosition = design.positions.find(
+      (item) => item.code === coParentCode,
+    );
+    const coParentId = coParentPosition?.uma?.id || 0;
+    const parentPosition = design.positions.find(
+      (item) => item.code === parentCode,
+    );
+    const parentId = parentPosition?.uma?.id || 0;
+    const grandparentPositions = grandparentCodes.map((code) =>
+      design.positions.find((item) => item.code === code),
+    );
+
+    if (position.capturedSelectionId) {
+      const siblingCode =
+        position.code === grandparentCodes[0]
+          ? grandparentCodes[1]
+          : grandparentCodes[0];
+      const siblingId =
+        design.positions.find((item) => item.code === siblingCode)?.uma?.id ||
+        0;
+      const pool = calculationCapturedUmas.length
+        ? calculationCapturedUmas
+        : capturedUmas;
+      return pool
+        .filter((candidate) => {
+          const isCurrent =
+            candidate.selectionId === position.capturedSelectionId;
+          if (isCurrent) return true;
+          if (
+            excludedUmaIdSet.has(candidate.umaId) ||
+            excludedCapturedSelectionIdSet.has(candidate.selectionId)
+          ) {
+            return false;
+          }
+          if (position.generation === 1) {
+            if (candidate.umaId === targetId || candidate.umaId === coParentId) {
+              return false;
+            }
+            const memberIds = [
+              candidate.umaId,
+              candidate.parents[0].umaId,
+              candidate.parents[1].umaId,
+            ];
+            return new Set(memberIds).size === 3;
+          }
+          return (
+            candidate.umaId !== parentId && candidate.umaId !== siblingId
+          );
+        })
+        .map(
+          (candidate): RankedCapturedPositionAlternative => ({
+            kind: 'captured',
+            slot,
+            candidate,
+            score: capturedMatchScore(candidate, position, design),
+            isCurrent: candidate.selectionId === position.capturedSelectionId,
+          }),
+        )
+        .sort(
+          (left, right) =>
+            right.score.probability - left.score.probability ||
+            right.score.compatibility - left.score.compatibility ||
+            right.candidate.factor.stars - left.candidate.factor.stars ||
+            right.candidate.rankScore - left.candidate.rankScore ||
+            left.candidate.selectionId.localeCompare(
+              right.candidate.selectionId,
+            ),
+        );
+    }
+
+    const disallowedIds = new Set<number>();
+    if (position.generation === 1) {
+      disallowedIds.add(targetId);
+      if (coParentId) disallowedIds.add(coParentId);
+      grandparentPositions.forEach((gp) => {
+        if (gp?.uma?.id) disallowedIds.add(gp.uma.id);
+      });
+    } else {
+      if (parentId) disallowedIds.add(parentId);
+      const siblingCode =
+        position.code === grandparentCodes[0]
+          ? grandparentCodes[1]
+          : grandparentCodes[0];
+      const siblingId =
+        design.positions.find((item) => item.code === siblingCode)?.uma?.id ||
+        0;
+      if (siblingId) disallowedIds.add(siblingId);
+    }
+
+    const producedType = position.factor.unconstrained
+      ? undefined
+      : position.factor.type;
+    const factorProductionMinRank = allowInRaceFactorJump
+      ? inRaceFactorJumpMinimumRank
+      : 7;
+    const factorStars = position.factor.stars || 3;
+
+    const results: RankedUmaPositionAlternative[] = [];
+    data.umas.forEach((candidate) => {
+      const isCurrent = candidate.id === position.uma?.id;
+      if (!isCurrent && disallowedIds.has(candidate.id)) return;
+      if (!isCurrent && excludedUmaIdSet.has(candidate.id)) return;
+      const setting = routeSettingForSlot(slot, candidate.id);
+      const requirement = factorDemandForUma(
+        candidate,
+        setting.route,
+        setting.minimums,
+        producedType,
+        factorProductionMinRank,
+      );
+      if (
+        !isCurrent &&
+        (requirement.impossible.length > 0 ||
+          demandSlotCount(requirement.demand) > MAX_INHERITANCE_SLOTS)
+      ) {
+        return;
+      }
+
+      let inRaceFactorJump: CompleteDesignPosition['inRaceFactorJump'];
+      if (
+        allowInRaceFactorJump &&
+        producedType &&
+        candidate.aptitudes[producedType] < 7
+      ) {
+        const fromRank = Math.max(
+          setting.route.aptitudes.includes(producedType)
+            ? setting.minimums[producedType]
+            : 0,
+          factorProductionMinRank,
+        );
+        if (
+          fromRank < 7 &&
+          minimumStarsForRank(candidate.aptitudes[producedType], fromRank)
+        ) {
+          inRaceFactorJump = { type: producedType, fromRank, toRank: 7 };
+        }
+      }
+
+      let compatibility = 0;
+      let g1Count = 0;
+      if (position.generation === 1) {
+        const parentMember = trainedMemberForSlot(parentSlot, candidate.id);
+        const parentPair = coParentId
+          ? parentPairScore(
+              candidate.id,
+              parentSlot,
+              coParentId,
+              coParentSlot,
+              parentMember,
+              coParentPosition,
+            )
+          : { total: 0, g1Count: 0 };
+        compatibility = relationScore(targetId, candidate.id) + parentPair.total;
+        g1Count = parentPair.g1Count;
+        grandparentPositions.forEach((gp, idx) => {
+          const gpId = gp?.uma?.id || 0;
+          if (!gpId) return;
+          const gpSlot = grandparents[idx];
+          const gpRoute = routeSettingForSlot(gpSlot, gpId).route;
+          const gpMember = gp?.winSaddleIds?.length
+            ? gp
+            : trainedMemberForSlot(gpSlot, gpId);
+          const g1 = resolvedCommonG1(
+            parentMember,
+            setting.route,
+            gpMember,
+            gpRoute,
+          );
+          g1Count += g1.count;
+          compatibility +=
+            relationScore(targetId, candidate.id, gpId) +
+            g1.count * G1_COMPATIBILITY_POINTS;
+        });
+      } else {
+        const parentRoute = routeSettingForSlot(parentSlot, parentId).route;
+        const parentMember = parentPosition?.winSaddleIds?.length
+          ? parentPosition
+          : trainedMemberForSlot(parentSlot, parentId);
+        const g1 = resolvedCommonG1(
+          parentMember,
+          parentRoute,
+          trainedMemberForSlot(slot, candidate.id),
+          setting.route,
+        );
+        g1Count = g1.count;
+        compatibility =
+          relationScore(targetId, parentId, candidate.id) +
+          g1.count * G1_COMPATIBILITY_POINTS;
+      }
+
+      const probability = producedType
+        ? probabilityAtLeastOnce(
+            redFactorInheritanceProbability(factorStars, compatibility),
+          )
+        : undefined;
+      const altPosition: CompleteDesignPosition = {
+        ...position,
+        uma: candidate,
+        cardId: undefined,
+        rarity: undefined,
+        raceClothId: undefined,
+        compatibility,
+        inRaceFactorJump,
+        fixed: lineage[slot] === candidate.id,
+      };
+      const matchingCapturedCount = showCapturedMatchesForMode
+        ? capturedUmas.filter((c) =>
+            capturedUmaMatchesGeneratedCandidate(c, altPosition),
+          ).length
+        : 0;
+      results.push({
+        kind: 'uma',
+        slot,
+        uma: candidate,
+        compatibility,
+        g1Count,
+        probability,
+        inRaceFactorJump,
+        matchingCapturedCount,
+        isCurrent,
+        position: altPosition,
+      });
+    });
+
+    return results.sort(
+      (left, right) =>
+        right.compatibility - left.compatibility ||
+        (left.inRaceFactorJump ? 1 : 0) - (right.inRaceFactorJump ? 1 : 0) ||
+        right.g1Count - left.g1Count ||
+        right.matchingCapturedCount - left.matchingCapturedCount ||
+        left.uma.id - right.uma.id,
+    );
+  };
+
+  const selectPositionAlternativeUma = (slot: LineageSlot, umaId: number) => {
+    pendingCapturedRecalculationRef.current = true;
+    updateLineage(slot, umaId);
   };
 
   return (
@@ -12264,42 +13040,9 @@ function SuccessionPlanner({
                     个候选。
                   </div>
                 )}
-                {capturedReuseMode !== 'off' && (
-                  <div className="successionCapturedPickerPagination successionResultPagination">
-                    <button
-                      type="button"
-                      disabled={calculationResultPage === 0}
-                      onClick={() =>
-                        setCalculationResultPage((current) => current - 1)
-                      }
-                    >
-                      上一匹
-                    </button>
-                    <strong>
-                      {calculationResultPage + 1} /{' '}
-                      {completeFactorDesigns.length}
-                    </strong>
-                    <button
-                      type="button"
-                      disabled={
-                        calculationResultPage >=
-                        completeFactorDesigns.length - 1
-                      }
-                      onClick={() =>
-                        setCalculationResultPage((current) => current + 1)
-                      }
-                    >
-                      下一匹
-                    </button>
-                  </div>
-                )}
                 {renderedCompleteFactorDesigns.map((result, index) => (
                   <CompleteDesignResult
-                    rank={
-                      capturedReuseMode === 'off'
-                        ? index + 1
-                        : calculationResultPage + 1
-                    }
+                    rank={index + 1}
                     design={result.design}
                     probability={result.probability}
                     probabilityTargets={targetInheritanceAllocations.map(
@@ -12315,16 +13058,20 @@ function SuccessionPlanner({
                     capturedUmas={capturedUmas}
                     showCapturedMatches={capturedReuseMode === 'off'}
                     capturedMatchScore={capturedMatchScore}
+                    rankPositionAlternatives={rankPositionAlternatives}
+                    onSelectSlotUma={selectPositionAlternativeUma}
                     defaultAccountId={defaultAccountId}
-                    onExcludeUma={toggleExcludedUma}
-                    onExcludeCapturedUma={toggleExcludedCapturedUma}
-                    key={
-                      capturedReuseMode === 'off'
-                        ? index
-                        : calculationResultPage
-                    }
+                    key={index}
                   />
                 ))}
+                {hasMoreCalculationResults ? (
+                  <div
+                    ref={calculationResultLoadMoreRef}
+                    className="py-3 text-center text-caption text-slate-400"
+                  >
+                    继续下拉加载更多方案…
+                  </div>
+                ) : null}
               </div>
             ) : calculationComplete ? (
               <div className="successionCompleteDesignIssues successionStandaloneIssue">

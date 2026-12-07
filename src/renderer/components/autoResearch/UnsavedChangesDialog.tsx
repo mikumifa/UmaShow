@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 
 export default function UnsavedChangesDialog({
   label,
@@ -14,6 +18,13 @@ export default function UnsavedChangesDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  useAndroidBack(
+    true,
+    () => {
+      if (!saving) onCancel();
+    },
+    ANDROID_BACK_PRIORITY.SHEET,
+  );
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const element = dialog.current;

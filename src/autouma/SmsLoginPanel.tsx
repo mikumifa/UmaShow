@@ -1,5 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { MessageSquare, RefreshCw, X } from 'lucide-react';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 
 type Props = {
   onClose: () => void;
@@ -7,6 +11,7 @@ type Props = {
 };
 
 export default function SmsLoginPanel({ onClose, onComplete }: Props) {
+  useAndroidBack(true, onClose, ANDROID_BACK_PRIORITY.MODAL);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [challengeId, setChallengeId] = useState('');

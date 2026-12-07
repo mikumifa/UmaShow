@@ -32,6 +32,10 @@ import {
   PlannerPortrait,
   PlannerSelectionCard,
 } from 'renderer/components/succession/PlannerComponents';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 import { loadUMDB, UMDB } from 'renderer/utils/umdb';
 import {
   inheritedCareerAptitudes,
@@ -328,21 +332,19 @@ function CareerTab(props: CareerTabProps) {
       .catch(() => setSuccessionG1SaddleIds([]));
     return undefined;
   }, [readOnly]);
+  useAndroidBack(
+    newCareerDialogOpen,
+    () => setNewCareerDialogOpen(false),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
   useEffect(() => {
     if (!newCareerDialogOpen) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setNewCareerDialogOpen(false);
     };
-    const handleBack = (event: Event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      setNewCareerDialogOpen(false);
-    };
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('autouma:back', handleBack, true);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('autouma:back', handleBack, true);
     };
   }, [newCareerDialogOpen]);
   const deferredUmaSearch = useDeferredValue(umaPickerSearch);

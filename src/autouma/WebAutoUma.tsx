@@ -36,6 +36,10 @@ import {
   offlineSkillRequest,
 } from 'renderer/components/autoResearch/offlineCareerSkills';
 import HistoryTab from 'renderer/components/autoResearch/HistoryTab';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 import ToolsHub, {
   type ToolMiniAppId,
 } from 'renderer/components/autoResearch/ToolsHub';
@@ -303,6 +307,32 @@ export default function WebAutoUma() {
   const [runMode, setRunMode] = useState<RunMode>('single');
   const [runCountTarget, setRunCountTarget] = useState(3);
   const [jewelDropTarget, setJewelDropTarget] = useState(20);
+
+  useAndroidBack(
+    Boolean(runConfig),
+    () => setRunConfig(null),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(editingAccountId),
+    () => setEditingAccountId(''),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(loginSettingsOpen && sessionToken),
+    () => setLoginSettingsOpen(false),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(selectedCareerRecords?.length),
+    () => setSelectedCareerRecords(null),
+    ANDROID_BACK_PRIORITY.SUBPAGE,
+  );
+  useAndroidBack(
+    activeTab !== 'career',
+    () => setActiveTab('career'),
+    ANDROID_BACK_PRIORITY.TAB,
+  );
   const [repeatDaily, setRepeatDaily] = useState(false);
   const [scheduleTiming, setScheduleTiming] = useState<ScheduleTiming>('now');
   const [scheduledStartAt, setScheduledStartAt] = useState('');

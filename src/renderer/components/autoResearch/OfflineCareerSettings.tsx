@@ -37,6 +37,10 @@ import {
   PlannerSkillCardContent,
 } from 'renderer/components/succession/PlannerComponents';
 import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
+import {
   matchesParentFactorFilters,
   ParentFactorFilter,
 } from 'renderer/utils/parentFactorFilters';
@@ -365,6 +369,24 @@ function OfflineCareerSettings({
       deck.race_array.map((item) => raceKey(item.year, item.program_id)),
     );
   }, [editingDeckNum, setup]);
+
+  useAndroidBack(
+    Boolean(editingDeckNum),
+    () => {
+      if (!busy) setEditingDeckNum(0);
+    },
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(lineageFactorPicker),
+    () => setLineageFactorPicker(''),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(lineageRoutePicker),
+    () => setLineageRoutePicker(''),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
 
   useEffect(() => {
     if (!editingDeckNum) return undefined;

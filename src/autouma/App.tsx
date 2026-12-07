@@ -7,6 +7,7 @@ import 'tailwindcss/tailwind.css';
 import 'renderer/styles/typography.css';
 import 'renderer/styles/motion.css';
 import 'renderer/styles/clay.css';
+import { installWebBackBridge } from 'renderer/utils/androidBack';
 import { useAppMotion } from 'renderer/utils/motion';
 import AutoResearch from 'renderer/ui/AutoResearch';
 import WebAutoUma from './WebAutoUma';
@@ -18,6 +19,9 @@ function WebAutoUmaRoute() {
 export default function AutoUmaApp() {
   useAppMotion();
   useEffect(() => {
+    if (!Capacitor.isNativePlatform()) {
+      return installWebBackBridge();
+    }
     if (Capacitor.getPlatform() !== 'android') return undefined;
     let active = true;
     let removeListener: (() => Promise<void>) | undefined;

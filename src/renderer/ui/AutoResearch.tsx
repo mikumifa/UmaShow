@@ -66,6 +66,10 @@ import AutoResearchNotice from 'renderer/components/autoResearch/AutoResearchNot
 import EditableNumberInput from 'renderer/components/autoResearch/EditableNumberInput';
 import RunTargetInput from 'renderer/components/autoResearch/RunTargetInput';
 import AssetIcon from 'renderer/components/trainingHistory/AssetIcon';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 import AppMenuPortal from 'renderer/components/AppMenuPortal';
 import SkillSelector, {
   AutoResearchSkill,
@@ -5150,58 +5154,72 @@ export default function AutoResearch() {
     }, 'career');
   };
 
-  const androidBackHandlerRef = useRef<(rawEvent: Event) => void>(() => {});
-  androidBackHandlerRef.current = (rawEvent: Event) => {
-    const event = rawEvent;
-    const handled = () => event.preventDefault();
-    if (pendingLeave) {
-      handled();
-      return;
-    }
+  const hasAutoResearchModalOpen = Boolean(
+    pendingLeave ||
+      skillPickerOpen ||
+      editingSkillSelectionId ||
+      runDialogOpen ||
+      appendPlanPickerOpen ||
+      localLoginConfirmationAccountId ||
+      editingAccountAliasId ||
+      deletingAccountId ||
+      smsLoginOpen ||
+      loginSettingsOpen,
+  );
 
+  const dismissAutoResearchModal = () => {
+    if (pendingLeave) return true;
     if (skillPickerOpen) {
       setSkillPickerOpen(false);
-      handled();
-      return;
+      return true;
     }
     if (editingSkillSelectionId) {
       setEditingSkillSelectionId('');
-      handled();
-      return;
+      return true;
     }
     if (runDialogOpen) {
       setRunDialogOpen(false);
       setPendingRun(null);
-      handled();
-      return;
+      return true;
     }
     if (appendPlanPickerOpen) {
       setAppendPlanPickerOpen(false);
-      handled();
-      return;
+      return true;
     }
     if (localLoginConfirmationAccountId) {
       finishLocalLoginConfirmation(false);
-      handled();
-      return;
+      return true;
     }
     if (editingAccountAliasId) {
       setEditingAccountAliasId('');
-      handled();
-      return;
+      return true;
     }
     if (deletingAccountId) {
       setDeletingAccountId('');
-      handled();
-      return;
+      return true;
     }
     if (smsLoginOpen) {
       setSmsLoginOpen(false);
-      handled();
-      return;
+      return true;
     }
     if (loginSettingsOpen) {
       closeLoginSettings();
+      return true;
+    }
+    return false;
+  };
+
+  useAndroidBack(
+    hasAutoResearchModalOpen,
+    dismissAutoResearchModal,
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+
+  const androidBackHandlerRef = useRef<(rawEvent: Event) => void>(() => {});
+  androidBackHandlerRef.current = (rawEvent: Event) => {
+    const event = rawEvent;
+    const handled = () => event.preventDefault();
+    if (dismissAutoResearchModal()) {
       handled();
       return;
     }

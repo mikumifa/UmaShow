@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode } from 'react';
 import {
   BookMarked,
   CalendarCheck,
@@ -7,6 +7,10 @@ import {
   LogIn,
   RefreshCw,
 } from 'lucide-react';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 import { useFavoriteParents } from 'renderer/utils/favoriteParents';
 
 export type ToolMiniAppId = 'daily' | 'succession' | 'library';
@@ -46,16 +50,11 @@ export default function ToolsHub({
 }: Props) {
   const { favoriteCount } = useFavoriteParents();
 
-  useEffect(() => {
-    if (!activeApp) return undefined;
-    const handleBack = (event: Event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onSelectApp(null);
-    };
-    window.addEventListener('autouma:back', handleBack, true);
-    return () => window.removeEventListener('autouma:back', handleBack, true);
-  }, [activeApp, onSelectApp]);
+  useAndroidBack(
+    Boolean(activeApp),
+    () => onSelectApp(null),
+    ANDROID_BACK_PRIORITY.SUBPAGE,
+  );
 
   if (requiresLogin && !loggedIn) {
     return (

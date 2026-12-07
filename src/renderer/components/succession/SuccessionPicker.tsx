@@ -1,6 +1,10 @@
 /* eslint-disable jsx-a11y/label-has-associated-control, jsx-a11y/no-autofocus, jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-static-element-interactions */
 import { ReactNode, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  ANDROID_BACK_PRIORITY,
+  useAndroidBack,
+} from 'renderer/utils/androidBack';
 import { useAnimatedDismiss } from 'renderer/utils/motion';
 
 import {
@@ -49,16 +53,7 @@ export function SuccessionPickerFilterSheet({
 }: SuccessionPickerFilterSheetProps) {
   const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const handleBack = (event: Event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      setOpen(false);
-    };
-    window.addEventListener('autouma:back', handleBack, true);
-    return () => window.removeEventListener('autouma:back', handleBack, true);
-  }, [open]);
+  useAndroidBack(open, () => setOpen(false), ANDROID_BACK_PRIORITY.SHEET);
 
   return (
     <>
@@ -146,6 +141,14 @@ export function SuccessionPickerDialog({
   children,
 }: SuccessionPickerDialogProps) {
   const { closing, dismiss } = useAnimatedDismiss(onClose);
+  useAndroidBack(
+    true,
+    () => {
+      if (onEscape) onEscape();
+      else dismiss(true);
+    },
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -153,20 +156,12 @@ export function SuccessionPickerDialog({
       if (onEscape) onEscape();
       else dismiss(true);
     };
-    const onAndroidBack = (event: Event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (onEscape) onEscape();
-      else dismiss(true);
-    };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown, escapePriority);
-    window.addEventListener('autouma:back', onAndroidBack, true);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown, escapePriority);
-      window.removeEventListener('autouma:back', onAndroidBack, true);
     };
   }, [dismiss, escapePriority, onEscape]);
 

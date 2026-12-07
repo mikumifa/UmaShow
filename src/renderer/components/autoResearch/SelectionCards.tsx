@@ -144,21 +144,32 @@ function factorSummaryItems(
   summary?: FactorSummary,
 ): PlannerFactor[] {
   const current = factorSummary(factors, summary);
-  const featured = [current.stat, current.distance, current.unique].filter(
-    Boolean,
-  ) as FactorInfo[];
+  const statFactors = factors.filter((factor) => factor.category === 'stat');
+  const aptitudeFactors = factors.filter((factor) => isAptitudeFactor(factor));
+  const stats = statFactors.length
+    ? statFactors
+    : current.stat
+      ? [current.stat]
+      : [];
+  const aptitudes = aptitudeFactors.length
+    ? aptitudeFactors
+    : current.distance
+      ? [current.distance]
+      : [];
+  const featured: Array<{ factor: FactorInfo; tone: PlannerFactor['tone'] }> = [
+    ...stats.map((factor) => ({ factor, tone: 'stat' as const })),
+    ...aptitudes.map((factor) => ({ factor, tone: 'aptitude' as const })),
+    ...(current.unique
+      ? [{ factor: current.unique, tone: 'unique' as const }]
+      : []),
+  ];
   return [
-    ...featured.map((factor) => {
-      let tone: PlannerFactor['tone'] = 'aptitude';
-      if (factor.category === 'stat') tone = 'stat';
-      if (factor.category === 'unique') tone = 'unique';
-      return {
-        id: factor.id,
-        name: factor.name,
-        stars: Math.max(1, factor.stars),
-        tone,
-      };
-    }),
+    ...featured.map(({ factor, tone }) => ({
+      id: factor.id,
+      name: factor.name,
+      stars: Math.max(1, factor.stars),
+      tone,
+    })),
     {
       id: 'white-count',
       name: '白因子',
