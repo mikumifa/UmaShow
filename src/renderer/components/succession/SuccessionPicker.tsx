@@ -117,6 +117,14 @@ export function SuccessionPickerFilterSheet({
   );
 }
 
+export function shouldAutoFocusSearchInput(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (document.documentElement.dataset.autouma === 'true') return false;
+  if (window.matchMedia?.('(pointer: coarse)').matches) return false;
+  if (window.matchMedia?.('(max-width: 639px)').matches) return false;
+  return true;
+}
+
 export function SuccessionPickerDialog({
   ariaLabel,
   title,
@@ -163,10 +171,7 @@ export function SuccessionPickerDialog({
   }, [dismiss, escapePriority, onEscape]);
 
   const hasToolbar = onSearchChange || meta;
-  const shouldAutoFocusSearch =
-    typeof window !== 'undefined' &&
-    document.documentElement.dataset.autouma !== 'true' &&
-    !(window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  const shouldAutoFocusSearch = shouldAutoFocusSearchInput();
 
   return createPortal(
     <div

@@ -1632,7 +1632,11 @@ export default function WebAutoUma() {
               </label>
               <input
                 id="web-autouma-account-alias"
-                autoFocus
+                autoFocus={
+                  typeof window !== 'undefined' &&
+                  !(window.matchMedia?.('(pointer: coarse)').matches ?? false) &&
+                  !(window.matchMedia?.('(max-width: 639px)').matches ?? false)
+                }
                 value={accountAliasDraft}
                 onChange={(event) => setAccountAliasDraft(event.target.value)}
                 maxLength={40}

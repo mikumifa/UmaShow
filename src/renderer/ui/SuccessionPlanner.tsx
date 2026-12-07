@@ -42,6 +42,7 @@ import {
 import { useFavoriteParents } from 'renderer/utils/favoriteParents';
 import { useSuccessionScanQueue } from 'renderer/utils/successionScanQueue';
 import {
+  shouldAutoFocusSearchInput,
   SuccessionFactorDetailModal,
   type SuccessionFactorDetailFactor,
   SuccessionPickerDialog,
@@ -5578,7 +5579,7 @@ function UmaExclusionList({
                 <input
                   type="text"
                   value={query}
-                  autoFocus
+                  autoFocus={shouldAutoFocusSearchInput()}
                   placeholder="搜索马娘名称"
                   aria-label="搜索马娘过滤列表"
                   onInput={(event) => setQuery(event.currentTarget.value)}
