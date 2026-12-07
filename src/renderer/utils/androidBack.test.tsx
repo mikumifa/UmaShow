@@ -4,6 +4,7 @@ import ToolsHub from 'renderer/components/autoResearch/ToolsHub';
 import { SuccessionPickerDialog } from 'renderer/components/succession/SuccessionPicker';
 import {
   ANDROID_BACK_PRIORITY,
+  dispatchAndroidBack,
   installWebBackBridge,
   registerAndroidBackHandler,
   resetAndroidBackHandlersForTests,
@@ -11,9 +12,7 @@ import {
 } from './androidBack';
 
 function dispatchBack() {
-  const event = new Event('autouma:back', { cancelable: true });
-  const notPrevented = window.dispatchEvent(event);
-  return { prevented: !notPrevented };
+  return { prevented: dispatchAndroidBack() };
 }
 
 describe('androidBack LIFO back stack', () => {
@@ -253,5 +252,258 @@ describe('androidBack LIFO back stack', () => {
     expect(calls).toEqual(['modal', 'subpage']);
 
     uninstall();
+  });
+
+  test('non-career tab -> ToolsHub -> calculation settings -> nested modal unwinds without jumping to career', () => {
+    function AppHarness() {
+      const [activeTab, setActiveTab] = useState<'career' | 'daily'>('daily');
+      const [activeApp, setActiveApp] = useState<'succession' | null>(
+        'succession',
+      );
+      const [settingsOpen, setSettingsOpen] = useState(false);
+      const [nestedOpen, setNestedOpen] = useState(false);
+
+      useAndroidBack(
+        activeTab !== 'career',
+        () => setActiveTab('career'),
+        ANDROID_BACK_PRIORITY.TAB,
+      );
+      useAndroidBack(
+        settingsOpen,
+        () => setSettingsOpen(false),
+        ANDROID_BACK_PRIORITY.MODAL,
+      );
+      useAndroidBack(
+        nestedOpen,
+        () => setNestedOpen(false),
+        ANDROID_BACK_PRIORITY.MODAL,
+      );
+
+      return (
+        <div>
+          <div data-testid="tab">{activeTab}</div>
+          {activeTab === 'daily' ? (
+            <ToolsHub
+              activeApp={activeApp}
+              onSelectApp={(next) => setActiveApp(next as 'succession' | null)}
+              successionContent={
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                  >
+                    打开最优种马路线设置
+                  </button>
+                  {settingsOpen ? (
+                    <div className="successionCalculationSettingsBackdrop">
+                      <section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="最优种马路线计算设置"
+                      >
+                        <header>
+                          <h2>最优种马路线设置</h2>
+                          <button
+                            type="button"
+                            aria-label="关闭设置"
+                            onClick={() => setSettingsOpen(false)}
+                          >
+                            ×
+                          </button>
+                        </header>
+                        <button
+                          type="button"
+                          onClick={() => setNestedOpen(true)}
+                        >
+                          打开黑名单
+                        </button>
+                        {nestedOpen ? (
+                          <div className="successionPickerOverlay">
+                            <section
+                              role="dialog"
+                              aria-modal="true"
+                              aria-label="黑名单马娘"
+                            >
+                              <header>
+                                <h3>黑名单马娘</h3>
+                                <button
+                                  type="button"
+                                  className="successionPickerClose"
+                                  aria-label="关闭黑名单马娘"
+                                  onClick={() => setNestedOpen(false)}
+                                >
+                                  ×
+                                </button>
+                              </header>
+                            </section>
+                          </div>
+                        ) : null}
+                      </section>
+                    </div>
+                  ) : null}
+                </div>
+              }
+            />
+          ) : null}
+        </div>
+      );
+    }
+
+    render(<AppHarness />);
+
+    act(() => {
+      screen.getByRole('button', { name: '打开最优种马路线设置' }).click();
+    });
+    expect(
+      screen.getByRole('dialog', { name: '最优种马路线计算设置' }),
+    ).toBeTruthy();
+
+    act(() => {
+      screen.getByRole('button', { name: '打开黑名单' }).click();
+    });
+    expect(screen.getByRole('dialog', { name: '黑名单马娘' })).toBeTruthy();
+
+    // 1st back closes ONLY the nested modal.
+    act(() => {
+      expect(dispatchBack().prevented).toBe(true);
+    });
+    expect(screen.queryByRole('dialog', { name: '黑名单马娘' })).toBeNull();
+    expect(
+      screen.getByRole('dialog', { name: '最优种马路线计算设置' }),
+    ).toBeTruthy();
+    expect(screen.getByTestId('tab').textContent).toBe('daily');
+
+    // 2nd back closes ONLY 最优种马路线设置; stays on 种马设计, NOT career!
+    act(() => {
+      expect(dispatchBack().prevented).toBe(true);
+    });
+    expect(
+      screen.queryByRole('dialog', { name: '最优种马路线计算设置' }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: '打开最优种马路线设置' }),
+    ).toBeTruthy();
+    expect(screen.getByTestId('tab').textContent).toBe('daily');
+
+    // 3rd back returns from 种马设计 to 工具 hub.
+    act(() => {
+      expect(dispatchBack().prevented).toBe(true);
+    });
+    expect(screen.getByTestId('tab').textContent).toBe('daily');
+    expect(
+      screen.queryByRole('button', { name: '打开最优种马路线设置' }),
+    ).toBeNull();
+
+    // 4th back switches from 工具 tab back to 育成 (career).
+    act(() => {
+      expect(dispatchBack().prevented).toBe(true);
+    });
+    expect(screen.getByTestId('tab').textContent).toBe('career');
+
+    // 5th back is unhandled (allows app exit).
+    act(() => {
+      expect(dispatchBack().prevented).toBe(false);
+    });
+  });
+
+  test('automatically closes any unregistered floating dialog with an × close button before subpage/tab', () => {
+    const onItemRemove = jest.fn();
+
+    function UnregisteredDialogHarness() {
+      const [activeTab, setActiveTab] = useState<'career' | 'daily'>('daily');
+      const [activeApp, setActiveApp] = useState<'succession' | null>(
+        'succession',
+      );
+      const [popupOpen, setPopupOpen] = useState(true);
+
+      useAndroidBack(
+        activeTab !== 'career',
+        () => setActiveTab('career'),
+        ANDROID_BACK_PRIORITY.TAB,
+      );
+
+      return (
+        <div>
+          <div data-testid="tab">{activeTab}</div>
+          <ToolsHub
+            activeApp={activeApp}
+            onSelectApp={(next) => setActiveApp(next as 'succession' | null)}
+            successionContent={
+              <div>
+                <span>主页面</span>
+                {popupOpen ? (
+                  <div className="fixed inset-0 z-50">
+                    <div role="dialog" aria-modal="true" aria-label="临时浮框">
+                      <header>
+                        <h3>临时浮框</h3>
+                        <button
+                          type="button"
+                          onClick={() => setPopupOpen(false)}
+                        >
+                          ×
+                        </button>
+                      </header>
+                      <div>
+                        <button
+                          type="button"
+                          aria-label="移除条目"
+                          onClick={onItemRemove}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            }
+          />
+        </div>
+      );
+    }
+
+    render(<UnregisteredDialogHarness />);
+    expect(screen.getByRole('dialog', { name: '临时浮框' })).toBeTruthy();
+
+    // Back clicks the header × close button (NOT the body 移除条目 × button) and keeps ToolsHub + tab intact.
+    act(() => {
+      expect(dispatchBack().prevented).toBe(true);
+    });
+    expect(screen.queryByRole('dialog', { name: '临时浮框' })).toBeNull();
+    expect(onItemRemove).not.toHaveBeenCalled();
+    expect(screen.getByText('主页面')).toBeTruthy();
+    expect(screen.getByTestId('tab').textContent).toBe('daily');
+  });
+
+  test('closes unregistered Lucide-X floating modal even when zero back handlers are registered', () => {
+    function StandaloneModal() {
+      const [open, setOpen] = useState(true);
+      if (!open) return <div data-testid="closed">closed</div>;
+      return (
+        <div className="fixed inset-0 z-50">
+          <div>
+            <div className="flex items-start justify-between">
+              <div>马娘详情</div>
+              <button type="button" onClick={() => setOpen(false)}>
+                <svg className="lucide lucide-x" aria-hidden="true" />
+              </button>
+            </div>
+            <div>内容区</div>
+          </div>
+        </div>
+      );
+    }
+
+    render(<StandaloneModal />);
+    expect(screen.queryByTestId('closed')).toBeNull();
+
+    act(() => {
+      expect(dispatchBack().prevented).toBe(true);
+    });
+    expect(screen.getByTestId('closed')).toBeTruthy();
+
+    act(() => {
+      expect(dispatchBack().prevented).toBe(false);
+    });
   });
 });

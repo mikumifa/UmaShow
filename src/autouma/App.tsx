@@ -7,7 +7,10 @@ import 'tailwindcss/tailwind.css';
 import 'renderer/styles/typography.css';
 import 'renderer/styles/motion.css';
 import 'renderer/styles/clay.css';
-import { installWebBackBridge } from 'renderer/utils/androidBack';
+import {
+  dispatchAndroidBack,
+  installWebBackBridge,
+} from 'renderer/utils/androidBack';
 import { useAppMotion } from 'renderer/utils/motion';
 import AutoResearch from 'renderer/ui/AutoResearch';
 import WebAutoUma from './WebAutoUma';
@@ -26,8 +29,7 @@ export default function AutoUmaApp() {
     let active = true;
     let removeListener: (() => Promise<void>) | undefined;
     void CapacitorApp.addListener('backButton', () => {
-      const backEvent = new Event('autouma:back', { cancelable: true });
-      if (!window.dispatchEvent(backEvent)) return;
+      if (dispatchAndroidBack()) return;
       void CapacitorApp.exitApp();
     }).then((listener) => {
       if (!active) {

@@ -5154,102 +5154,72 @@ export default function AutoResearch() {
     }, 'career');
   };
 
-  const hasAutoResearchModalOpen = Boolean(
-    pendingLeave ||
-      skillPickerOpen ||
-      editingSkillSelectionId ||
-      runDialogOpen ||
-      appendPlanPickerOpen ||
-      localLoginConfirmationAccountId ||
-      editingAccountAliasId ||
-      deletingAccountId ||
-      smsLoginOpen ||
-      loginSettingsOpen,
-  );
-
-  const dismissAutoResearchModal = () => {
-    if (pendingLeave) return true;
-    if (skillPickerOpen) {
-      setSkillPickerOpen(false);
-      return true;
-    }
-    if (editingSkillSelectionId) {
-      setEditingSkillSelectionId('');
-      return true;
-    }
-    if (runDialogOpen) {
-      setRunDialogOpen(false);
-      setPendingRun(null);
-      return true;
-    }
-    if (appendPlanPickerOpen) {
-      setAppendPlanPickerOpen(false);
-      return true;
-    }
-    if (localLoginConfirmationAccountId) {
-      finishLocalLoginConfirmation(false);
-      return true;
-    }
-    if (editingAccountAliasId) {
-      setEditingAccountAliasId('');
-      return true;
-    }
-    if (deletingAccountId) {
-      setDeletingAccountId('');
-      return true;
-    }
-    if (smsLoginOpen) {
-      setSmsLoginOpen(false);
-      return true;
-    }
-    if (loginSettingsOpen) {
-      closeLoginSettings();
-      return true;
-    }
-    return false;
-  };
-
   useAndroidBack(
-    hasAutoResearchModalOpen,
-    dismissAutoResearchModal,
+    loginSettingsOpen,
+    closeLoginSettings,
     ANDROID_BACK_PRIORITY.MODAL,
   );
-
-  const androidBackHandlerRef = useRef<(rawEvent: Event) => void>(() => {});
-  androidBackHandlerRef.current = (rawEvent: Event) => {
-    const event = rawEvent;
-    const handled = () => event.preventDefault();
-    if (dismissAutoResearchModal()) {
-      handled();
-      return;
-    }
-    if (selectedCareerRecords?.length) {
-      setSelectedCareerRecords(null);
-      handled();
-      return;
-    }
-    if (presetEditorOpen) {
-      requestEditorLeave(() => setPresetEditorOpen(false), 'preset');
-      handled();
-      return;
-    }
-    if (careerSaveOpen) {
-      closeCareerEditor();
-      handled();
-      return;
-    }
-    if (activeTab !== 'career') {
-      setActiveTab('career');
-      handled();
-    }
-  };
-
-  useEffect(() => {
-    const handleAndroidBack = (event: Event) =>
-      androidBackHandlerRef.current(event);
-    window.addEventListener('autouma:back', handleAndroidBack);
-    return () => window.removeEventListener('autouma:back', handleAndroidBack);
-  }, []);
+  useAndroidBack(
+    Boolean(localLoginConfirmationAccountId),
+    () => finishLocalLoginConfirmation(false),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(editingAccountAliasId),
+    () => {
+      if (busy !== `rename-${editingAccountAliasId}`) {
+        setEditingAccountAliasId('');
+      }
+    },
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(deletingAccountId),
+    () => {
+      if (busy !== `delete-${deletingAccountId}`) {
+        setDeletingAccountId('');
+      }
+    },
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    appendPlanPickerOpen,
+    () => setAppendPlanPickerOpen(false),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    runDialogOpen,
+    () => {
+      setRunDialogOpen(false);
+      setPendingRun(null);
+    },
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(editingSkillSelectionId),
+    () => setEditingSkillSelectionId(''),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(selectedCareerRecords?.length),
+    () => setSelectedCareerRecords(null),
+    ANDROID_BACK_PRIORITY.SUBPAGE,
+  );
+  useAndroidBack(
+    careerSaveOpen,
+    closeCareerEditor,
+    ANDROID_BACK_PRIORITY.SUBPAGE,
+  );
+  useAndroidBack(
+    presetEditorOpen,
+    () => requestEditorLeave(() => setPresetEditorOpen(false), 'preset'),
+    ANDROID_BACK_PRIORITY.SUBPAGE,
+  );
+  useAndroidBack(
+    activeTab !== 'career',
+    () => setActiveTab('career'),
+    ANDROID_BACK_PRIORITY.TAB,
+  );
 
   const editCareerPreset = () => {
     if (careerMode === 'offline') {
