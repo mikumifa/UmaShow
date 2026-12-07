@@ -436,13 +436,15 @@ export default function BreedingLibraryApp({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div className="min-w-0">
                 <strong className="text-data font-semibold text-slate-900">
-                  B 站官方种马库（game.bilibili.com/tool/pd）
+                  B 站种马库
                 </strong>
-                <p className="mt-0.5 text-caption text-slate-500">
-                  {biliAuth.loggedIn
-                    ? `已登录 B 站账号${biliAuth.dedeUserId ? `（UID ${biliAuth.dedeUserId}）` : ''}`
-                    : '需要登录 B 站账号后查询，结果可复制玩家 ID、收藏或一键加入搜刮队列'}
-                </p>
+                {biliAuth.loggedIn ? (
+                  <p className="mt-0.5 text-caption text-slate-500">
+                    {biliAuth.dedeUserId
+                      ? `已登录 · UID ${biliAuth.dedeUserId}`
+                      : '已登录'}
+                  </p>
+                ) : null}
               </div>
               <div className="flex items-center gap-2">
                 {biliAuth.loggedIn ? (
@@ -790,7 +792,7 @@ export default function BreedingLibraryApp({
             </div>
           ) : biliAuth.loggedIn && !biliLoading ? (
             <div className="rounded-xl border border-dashed border-slate-200 bg-white/70 p-8 text-center text-data text-slate-500">
-              设置筛选条件后点击「搜索 B 站种马库」查找在线种马。
+              暂无结果
             </div>
           ) : null}
         </section>
@@ -937,10 +939,10 @@ export default function BreedingLibraryApp({
           ) : (
             <div className="rounded-xl border border-dashed border-slate-200 bg-white/70 p-8 text-center text-data text-slate-500">
               {tab === 'favorites'
-                ? '还没有收藏任何种马，可以在其他分类或选马界面点击星标收藏。'
+                ? '暂无收藏'
                 : tab === 'scanned'
-                  ? '本地爬取库为空，点击右上角「搜刮队列」添加玩家 ID。'
-                  : '没有符合当前筛选条件的种马。'}
+                  ? '暂无本地爬取数据'
+                  : '没有符合当前筛选条件的种马'}
             </div>
           )}
         </section>

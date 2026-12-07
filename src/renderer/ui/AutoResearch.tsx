@@ -8957,7 +8957,6 @@ export default function AutoResearch() {
                       loginProgress?.accountId === selectedAccount?.id
                     }
                     loginDetail={loginProgress?.detail || ''}
-                    serverHostedMode={serverHostedMode}
                     onLogin={() => {
                       if (!selectedAccount) return;
                       loginLocalAccount(selectedAccount.id, {

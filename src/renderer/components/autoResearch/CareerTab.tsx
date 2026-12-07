@@ -1522,7 +1522,7 @@ function CareerTab(props: CareerTabProps) {
                   ) : (
                     <div className="successionCapturedPickerEmpty">
                       {parentPickerSource === 'favorite'
-                        ? '还没有收藏的种马，可在「工具 → 种马库」或列表卡片上点击收藏。'
+                        ? '暂无收藏'
                         : '没有符合当前搜索或筛选条件的已有马娘。'}
                     </div>
                   )}

@@ -4192,7 +4192,7 @@ function MatchingCapturedUmaModal({
               }`}
             >
               <Globe size={13} />
-              B站种马库 (game.bilibili.com)
+              B站种马库
             </button>
           </div>
           {sourceTab === 'local' ? (
@@ -4414,34 +4414,26 @@ function MatchingCapturedUmaModal({
             </>
           ) : (
             <div className="successionCapturedPickerEmpty">
-              {onlyFavorite
-                ? '本地匹配结果中没有已收藏的马娘。'
-                : '本地种马库中暂无满足全部条件的已育成马娘，可切换至「B站种马库」在线搜索。'}
+              {onlyFavorite ? '暂无收藏匹配' : '暂无本地匹配'}
             </div>
           )
         ) : !biliBridge ? (
           <div className="successionCapturedPickerEmpty">
-            当前环境不支持直接查询 B 站种马库，请在桌面端或手机端使用。
+            当前环境不支持查询 B 站种马库
           </div>
         ) : !biliAuth?.loggedIn ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center">
             <Globe size={28} className="text-indigo-600" />
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-slate-800">
-                登录 B 站以在线搜索 game.bilibili.com/tool/pd
-              </p>
-              <p className="text-xs text-slate-500">
-                系统会自动按照当前位置的角色、红因子与父辈要求检索全服种马，并支持一键复制玩家
-                ID 或加入搜刮队列。
-              </p>
-            </div>
+            <p className="text-sm font-semibold text-slate-800">
+              未登录 B 站账号
+            </p>
             <button
               type="button"
               onClick={() => setBiliLoginOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
             >
               <LogIn size={14} />
-              登录 B 站种马库
+              登录 B 站
             </button>
           </div>
         ) : (
@@ -4582,9 +4574,7 @@ function MatchingCapturedUmaModal({
                 })}
               </div>
             ) : (
-              <div className="successionCapturedPickerEmpty">
-                B 站种马库中没有查询到符合当前条件的种马，可尝试取消「过滤关注已满」或放宽条件。
-              </div>
+              <div className="successionCapturedPickerEmpty">暂无结果</div>
             )}
           </>
         )}
@@ -12005,6 +11995,27 @@ export default function SuccessionPlannerPage({
     };
   }, []);
 
+  const scannedViewerIds = useMemo(
+    () =>
+      new Set(
+        scanQueue.players
+          .map((player) => Number(player.viewerId || 0))
+          .filter(Boolean),
+      ),
+    [scanQueue.players],
+  );
+  const sourceCounts = useMemo(() => {
+    let own = 0;
+    let scanned = 0;
+    let rental = 0;
+    capturedUmas.forEach((uma) => {
+      if (uma.source === 'own') own += 1;
+      else if (scannedViewerIds.has(uma.viewerId)) scanned += 1;
+      else rental += 1;
+    });
+    return { own, rental, scanned };
+  }, [capturedUmas, scannedViewerIds]);
+
   const hasData = Boolean(effectiveSnapshot || dashboardParents.length > 0);
   const activeQueueCount = scanQueue.pendingCount;
   const canScanPlayers = Boolean(window.electron?.successionPlayerScan);
@@ -12012,7 +12023,7 @@ export default function SuccessionPlannerPage({
   const statusControls = (
     <div className="flex flex-wrap items-center gap-1.5">
       <span
-        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-semibold ${
+        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-semibold tabular-nums ${
           hasData
             ? 'bg-emerald-100 text-emerald-700'
             : 'bg-amber-100 text-amber-700'
@@ -12044,9 +12055,17 @@ export default function SuccessionPlannerPage({
     >
       {embedded ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-          <span className="text-xs font-medium text-slate-500">
-            已自动合并账号种马与本地爬取数据
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5 text-caption tabular-nums">
+            <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+              自有 {sourceCounts.own}
+            </span>
+            <span className="rounded-md bg-violet-50 px-2 py-0.5 font-medium text-violet-700">
+              好友借用 {sourceCounts.rental}
+            </span>
+            <span className="rounded-md bg-sky-50 px-2 py-0.5 font-medium text-sky-700">
+              本地爬取 {sourceCounts.scanned}
+            </span>
+          </div>
           {statusControls}
         </div>
       ) : (

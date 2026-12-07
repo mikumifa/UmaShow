@@ -194,7 +194,6 @@ export default function ScanQueueDialog({
     <SuccessionPickerDialog
       ariaLabel="增加更多马娘"
       title="玩家搜刮队列"
-      description="支持持续追加玩家 ID，加入后自动清空输入框并按 0.5 秒间隔依次搜刮。"
       onClose={onClose}
       overlayClassName="plannerElevatedOverlay"
       dialogClassName="successionPlayerScanDialog max-w-2xl"
@@ -233,7 +232,6 @@ export default function ScanQueueDialog({
             <strong className="text-label font-semibold text-slate-800">
               搜刮账号
             </strong>
-            <span>优先复用已登录会话</span>
           </div>
           {accounts.length ? (
             <div className="flex flex-wrap gap-1.5">
@@ -273,7 +271,6 @@ export default function ScanQueueDialog({
             <strong className="text-label font-semibold text-slate-800">
               玩家 ID
             </strong>
-            <span>可换行、空格或逗号分隔，加入后自动清空</span>
           </div>
           <textarea
             value={playerIdsText}

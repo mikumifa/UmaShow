@@ -19,7 +19,6 @@ type Props = {
   loggedIn?: boolean;
   loginBusy?: boolean;
   loginDetail?: string;
-  serverHostedMode?: boolean;
   onLogin?: () => void;
   dailyContent?: ReactNode;
   successionContent?: ReactNode;
@@ -40,7 +39,6 @@ export default function ToolsHub({
   loggedIn = true,
   loginBusy = false,
   loginDetail = '',
-  serverHostedMode = false,
   onLogin,
   dailyContent,
   successionContent,
@@ -73,13 +71,11 @@ export default function ToolsHub({
         <h2 className="mt-3 text-section font-bold text-slate-800">
           {loginBusy ? '正在登录本地账号' : '进入工具前请先登录'}
         </h2>
-        <p className="uma-prose mt-1.5 max-w-md text-data text-slate-500">
-          {loginBusy
-            ? loginDetail || '正在建立本地游戏会话…'
-            : serverHostedMode
-              ? '当前正在进行服务器离线托管，仍可直接登录本地账号使用日常、种马设计与种马库。'
-              : '登录本地游戏账号后即可使用日常、种马设计与种马库等工具。'}
-        </p>
+        {loginBusy ? (
+          <p className="uma-prose mt-1.5 max-w-md text-data text-slate-500">
+            {loginDetail || '正在建立本地游戏会话…'}
+          </p>
+        ) : null}
         {onLogin ? (
           <button
             type="button"
@@ -123,7 +119,6 @@ export default function ToolsHub({
   const miniApps: Array<{
     id: ToolMiniAppId;
     label: string;
-    subtitle: string;
     icon: typeof CalendarCheck;
     iconBg: string;
     badge?: number;
@@ -133,7 +128,6 @@ export default function ToolsHub({
           {
             id: 'daily' as const,
             label: '日常',
-            subtitle: '竞赛与商店',
             icon: CalendarCheck,
             iconBg: 'bg-indigo-600 text-white shadow-sm',
           },
@@ -142,14 +136,12 @@ export default function ToolsHub({
     {
       id: 'succession',
       label: '种马设计',
-      subtitle: '谱系与胜鞍',
       icon: GitFork,
       iconBg: 'bg-rose-500 text-white shadow-sm',
     },
     {
       id: 'library',
       label: '种马库',
-      subtitle: '自有、借用与B站',
       icon: BookMarked,
       iconBg: 'bg-sky-600 text-white shadow-sm',
       badge: favoriteCount > 0 ? favoriteCount : undefined,
@@ -181,9 +173,6 @@ export default function ToolsHub({
               <strong className="mt-2 text-data font-semibold text-slate-800">
                 {item.label}
               </strong>
-              <span className="mt-0.5 hidden text-caption text-slate-500 sm:block">
-                {item.subtitle}
-              </span>
             </button>
           );
         })}

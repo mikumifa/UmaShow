@@ -50,7 +50,7 @@ export default function BilibiliLoginModal({
       setQrUrl(next.url);
       setQrcodeKey(next.qrcodeKey);
       setStatus('waiting');
-      setStatusMessage('请使用 B 站扫码，或点击下方按钮跳转登录确认');
+      setStatusMessage('扫码或点击下方按钮登录');
     } catch (caught) {
       setStatus('error');
       setError((caught as Error).message || '获取二维码失败');
@@ -187,7 +187,6 @@ export default function BilibiliLoginModal({
     <SuccessionPickerDialog
       ariaLabel="登录 B 站种马库"
       title="登录 B 站账号"
-      description="用于访问 game.bilibili.com/tool/pd 官方种马库，登录凭证仅保存在本地。"
       onClose={onClose}
       overlayClassName="successionPickerCompactOverlay plannerElevatedOverlay"
       dialogClassName="max-w-md"

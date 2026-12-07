@@ -1789,7 +1789,7 @@ function OfflineCareerSettings({
           ) : (
             <div className="successionCapturedPickerEmpty">
               {specificLineageSource === 'favorite'
-                ? '还没有收藏的种马，可在「工具 → 种马库」或列表卡片上点击收藏。'
+                ? '暂无收藏'
                 : emptyLineageParentMessage}
             </div>
           )}
