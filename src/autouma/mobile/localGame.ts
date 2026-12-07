@@ -17,6 +17,7 @@ type ActiveClient = {
 };
 
 let activeClient: ActiveClient | null = null;
+let activeScraperClient: ActiveClient | null = null;
 
 export const capacitorGameTransport: SuccessionGameHttpTransport = async (
   url,
@@ -59,6 +60,15 @@ export async function loginMobileGameClient(
   if (activeClient) await activeClient.client.closeAndDrain();
   activeClient = null;
   const credential = getMobileCredential(accountId);
+  if (
+    activeScraperClient &&
+    (activeScraperClient.accountId === accountId ||
+      activeScraperClient.uid === credential.uid)
+  ) {
+    const staleScraper = activeScraperClient;
+    activeScraperClient = null;
+    await staleScraper.client.closeAndDrain();
+  }
   const client = new SuccessionGameClient(
     credential.uid,
     credential.accessKey,
@@ -129,11 +139,78 @@ export function clearAutoResearchLocalGameClientForAccount(accountId: string) {
   if (activeClient?.accountId === accountId) {
     void clearAutoResearchLocalGameClient();
   }
+  if (activeScraperClient?.accountId === accountId) {
+    const current = activeScraperClient;
+    activeScraperClient = null;
+    void current.client.closeAndDrain();
+  }
 }
 
 export function clearAutoResearchLocalGameClientForUid(uid: string) {
   if (activeClient?.uid === uid) {
     void clearAutoResearchLocalGameClient();
+  }
+  if (activeScraperClient?.uid === uid) {
+    const current = activeScraperClient;
+    activeScraperClient = null;
+    void current.client.closeAndDrain();
+  }
+}
+
+/**
+ * Isolated game client for background player scraping (e.g. alt account) so
+ * scraping never drops the primary local account session.
+ */
+export async function withMobileScraperClient<T>(
+  accountId: string,
+  operation: (client: SuccessionGameClient) => Promise<T>,
+  onProgress?: (progress: SuccessionGameProgress) => void,
+): Promise<T> {
+  if (activeClient?.accountId === accountId && usable(activeClient.client)) {
+    return operation(activeClient.client);
+  }
+  let scraper = activeScraperClient;
+  if (
+    !scraper ||
+    scraper.accountId !== accountId ||
+    !usable(scraper.client)
+  ) {
+    const previous = activeScraperClient;
+    activeScraperClient = null;
+    if (previous) await previous.client.closeAndDrain();
+    const credential = getMobileCredential(accountId);
+    const client = new SuccessionGameClient(
+      credential.uid,
+      credential.accessKey,
+      onProgress,
+      null,
+      capacitorGameTransport,
+    );
+    try {
+      await client.login();
+      const refreshed = client.credential;
+      saveMobileAccounts([
+        {
+          uid: refreshed.uid,
+          accessKey: refreshed.accessKey,
+          source: 'AutoUma 小号扫描登录刷新',
+        },
+      ]);
+      rememberMobileViewer(refreshed.uid, client.viewerId);
+      scraper = { accountId, uid: refreshed.uid, client };
+      activeScraperClient = scraper;
+    } catch (error) {
+      await client.closeAndDrain();
+      throw error;
+    }
+  }
+  try {
+    return await operation(scraper.client);
+  } finally {
+    if (scraper.client.hasUncertainSession && activeScraperClient === scraper) {
+      activeScraperClient = null;
+      void scraper.client.closeAndDrain();
+    }
   }
 }
 

@@ -1,11 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { app, IpcMain } from 'electron';
-import {
-  getAutoResearchLocalGameClientSession,
-  loginAutoResearchLocalGameClient,
-  withAutoResearchLocalGameClient,
-} from './AutoResearchLocalGameClient';
+import { withIsolatedSuccessionScanClient } from './AutoResearchLocalGameClient';
 import {
   parseSuccessionPlayerIds,
   SuccessionGameProgress,
@@ -169,13 +165,7 @@ export function handleSuccessionPlayerScan(ipcMain: IpcMain) {
       const added: StoredSuccessionPlayer[] = [];
       const errors: Array<{ viewerId: string; message: string }> = [];
       try {
-        if (!getAutoResearchLocalGameClientSession(accountId)) {
-          await loginAutoResearchLocalGameClient(accountId, {
-            credentialRefreshSource: '玩家扫描登录刷新',
-            onProgress: progress,
-          });
-        }
-        const result = await withAutoResearchLocalGameClient(
+        const result = await withIsolatedSuccessionScanClient(
           accountId,
           async (client) => {
             for (let index = 0; index < pending.length; index += 1) {
@@ -219,6 +209,10 @@ export function handleSuccessionPlayerScan(ipcMain: IpcMain) {
             const players = mergeStoredSuccessionPlayers(readPlayers(), added);
             writePlayers(players);
             return { players, added, errors, skipped };
+          },
+          {
+            credentialRefreshSource: '玩家扫描登录刷新',
+            onProgress: progress,
           },
         );
         return result;

@@ -46,6 +46,7 @@ import {
   getMobileGameSession,
   loginMobileGameClient,
   withAutoResearchLocalGameClient,
+  withMobileScraperClient,
 } from './localGame';
 import {
   deleteMobileTrainingHistory,
@@ -576,10 +577,7 @@ function installBridge() {
         const added: MobileStoredSuccessionPlayer[] = [];
         const errors: Array<{ viewerId: string; message: string }> = [];
         try {
-          if (!getMobileGameSession(accountId)) {
-            await loginMobileGameClient(accountId, emitProgress);
-          }
-          const result = await withAutoResearchLocalGameClient(
+          const result = await withMobileScraperClient(
             accountId,
             async (client) => {
               for (let index = 0; index < pending.length; index += 1) {
@@ -623,6 +621,7 @@ function installBridge() {
               writeMobileScannedPlayers(players);
               return { players, added, errors, skipped };
             },
+            emitProgress,
           );
           return result;
         } finally {

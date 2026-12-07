@@ -41,6 +41,10 @@ type ActiveLocalGameClient = {
 // client. Switching local accounts always creates a completely new client.
 let activeLocalGameClient: ActiveLocalGameClient | null = null;
 
+// Dedicated isolated client for background player scraping (e.g. using an alt
+// account) so scraping never kicks out the user's primary local session.
+let activeScraperGameClient: ActiveLocalGameClient | null = null;
+
 // Login and shutdown change ownership of the one process-wide client. Keep
 // those transitions ordered as well as the individual game calls themselves.
 let localGameClientLifecycleTail: Promise<void> = Promise.resolve();
@@ -122,6 +126,15 @@ export async function loginAutoResearchLocalGameClient(
     }
     const credential =
       credentialStore().getAutoResearchAccountCredential(accountId);
+    const matchingScraper = activeScraperGameClient;
+    if (
+      matchingScraper &&
+      (matchingScraper.accountId === accountId ||
+        matchingScraper.uid === credential.uid)
+    ) {
+      activeScraperGameClient = null;
+      await retireLocalGameClient(matchingScraper.client);
+    }
     const client = new SuccessionGameClient(
       credential.uid,
       credential.accessKey,
@@ -194,6 +207,11 @@ export function clearAutoResearchLocalGameClientForAccount(accountId: string) {
     activeLocalGameClient = null;
     void retireLocalGameClient(active.client);
   }
+  const scraper = activeScraperGameClient;
+  if (scraper?.accountId === accountId) {
+    activeScraperGameClient = null;
+    void retireLocalGameClient(scraper.client);
+  }
 }
 
 /** Clear the current client when externally captured credentials replace it. */
@@ -202,6 +220,76 @@ export function clearAutoResearchLocalGameClientForUid(uid: string) {
   if (active?.uid === uid) {
     activeLocalGameClient = null;
     void retireLocalGameClient(active.client);
+  }
+  const scraper = activeScraperGameClient;
+  if (scraper?.uid === uid) {
+    activeScraperGameClient = null;
+    void retireLocalGameClient(scraper.client);
+  }
+}
+
+/**
+ * Execute a player-scan operation using an isolated client so users can scrape
+ * directly with an alt account without disturbing the primary local session.
+ * Reuses the primary local client only when the selected account matches it.
+ */
+export async function withIsolatedSuccessionScanClient<T>(
+  accountId: string,
+  operation: (client: SuccessionGameClient) => Promise<T>,
+  options: AutoResearchLocalGameLoginOptions = {},
+): Promise<T> {
+  const primary = activeLocalGameClient;
+  if (
+    primary &&
+    primary.accountId === accountId &&
+    !primary.client.hasUncertainSession &&
+    hasUsableSession(primary.client.session)
+  ) {
+    return operation(primary.client);
+  }
+
+  let scraper = activeScraperGameClient;
+  if (
+    !scraper ||
+    scraper.accountId !== accountId ||
+    scraper.client.hasUncertainSession ||
+    !hasUsableSession(scraper.client.session)
+  ) {
+    const previous = activeScraperGameClient;
+    activeScraperGameClient = null;
+    if (previous) {
+      await retireLocalGameClient(previous.client);
+    }
+    const credential =
+      credentialStore().getAutoResearchAccountCredential(accountId);
+    const client = new SuccessionGameClient(
+      credential.uid,
+      credential.accessKey,
+      options.onProgress,
+      null,
+    );
+    try {
+      await client.login();
+      persistLoggedInIdentity(
+        client,
+        credential,
+        options.credentialRefreshSource || '玩家扫描小号登录刷新',
+      );
+      scraper = { accountId, uid: client.credential.uid, client };
+      activeScraperGameClient = scraper;
+    } catch (error) {
+      await retireLocalGameClient(client);
+      throw error;
+    }
+  }
+
+  try {
+    return await operation(scraper.client);
+  } finally {
+    if (scraper.client.hasUncertainSession && activeScraperGameClient === scraper) {
+      activeScraperGameClient = null;
+      void retireLocalGameClient(scraper.client);
+    }
   }
 }
 
