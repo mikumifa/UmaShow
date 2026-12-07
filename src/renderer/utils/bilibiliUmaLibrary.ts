@@ -60,9 +60,19 @@ export const GROUP_ID_TO_APTITUDE_KEY: Record<number, AptitudeFactorKey> = {
   34: 'long',
 };
 
+export type BlueFactorKey = 'speed' | 'stamina' | 'power' | 'guts' | 'wisdom';
+
+export const BLUE_KEY_TO_GROUP_ID: Record<BlueFactorKey, number> = {
+  speed: 1,
+  stamina: 2,
+  power: 3,
+  guts: 4,
+  wisdom: 5,
+};
+
 export const BLUE_GROUP_ID_TO_KEY: Record<
   number,
-  { key: 'speed' | 'stamina' | 'power' | 'guts' | 'wisdom'; name: string }
+  { key: BlueFactorKey; name: string }
 > = {
   1: { key: 'speed', name: '速度' },
   2: { key: 'stamina', name: '耐力' },
@@ -537,10 +547,31 @@ export function storedPlayerToDashboardParent(player: {
   };
 }
 
+export type PositionSearchMinimumRequirement = {
+  self?: {
+    type: AptitudeFactorKey;
+    minStars: number;
+  };
+  parents?: Partial<Record<AptitudeFactorKey, number>>;
+  combined?: Partial<Record<AptitudeFactorKey, number>>;
+};
+
+export type ExtraRedFactorFilter = {
+  type: AptitudeFactorKey;
+  minSelfStars?: number;
+  minTotalStars?: number;
+};
+
+export type ExtraBlueFactorFilter = {
+  type: BlueFactorKey;
+  minSelfStars?: number;
+  minTotalStars?: number;
+};
+
 /**
  * Build Bilibili `hero_card/search` query params from a SuccessionPlanner
- * candidate position (character / fixed costume, self red factor, and parent
- * red factor demands).
+ * candidate position (character / fixed costume, downstream minimum red factor
+ * requirements, plus optional user-added red/blue factor filters).
  */
 export function buildBilibiliSearchForPosition(position: {
   umaId: number;
@@ -552,6 +583,9 @@ export function buildBilibiliSearchForPosition(position: {
     unconstrained?: boolean;
   };
   minimumDemand?: Partial<Record<AptitudeFactorKey, number>>;
+  minimumRequirement?: PositionSearchMinimumRequirement;
+  extraRedFilters?: ExtraRedFactorFilter[];
+  extraBlueFilters?: ExtraBlueFactorFilter[];
   availableCardIds?: number[];
   filterFollowReachLimit?: 0 | 1;
   pageNum?: number;
@@ -565,44 +599,137 @@ export function buildBilibiliSearchForPosition(position: {
             .map(Number)
             .filter((id) => id > 0 && Math.floor(id / 100) === position.umaId));
 
-  const redValues: Array<{ num: number; rarity?: number; self_rarity?: number }> =
-    [];
-  const selfType =
-    position.factor &&
-    !position.factor.free &&
-    !position.factor.unconstrained
-      ? position.factor.type
-      : undefined;
-
-  if (selfType && position.factor) {
-    const groupId = APTITUDE_KEY_TO_GROUP_ID[selfType];
-    const parentMinStars = Number(position.minimumDemand?.[selfType] || 0);
-    // Local matching checks self red factor type (any 1..3★) plus direct
-    // parents' minimum star demand.
-    redValues.push({
-      num: groupId,
-      self_rarity: 1,
-    });
-    if (parentMinStars > 0) {
-      redValues.push({
-        num: groupId,
-        rarity: Math.min(9, 1 + parentMinStars),
-      });
+  // Track max self_rarity and max total rarity per factor num cleanly while
+  // preserving insertion order for deterministic requests and tests.
+  const redSelfMap = new Map<number, number>();
+  const redTotalMap = new Map<number, number>();
+  const redOrder: number[] = [];
+  const recordRed = (num: number, selfStars?: number, totalStars?: number) => {
+    if (!num) return;
+    if (!redOrder.includes(num)) redOrder.push(num);
+    if (selfStars && selfStars > 0) {
+      const clamped = Math.min(3, Math.trunc(selfStars));
+      redSelfMap.set(num, Math.max(redSelfMap.get(num) || 0, clamped));
     }
+    if (totalStars && totalStars > 0) {
+      const clamped = Math.min(9, Math.trunc(totalStars));
+      redTotalMap.set(num, Math.max(redTotalMap.get(num) || 0, clamped));
+    }
+  };
+
+  if (position.minimumRequirement) {
+    const req = position.minimumRequirement;
+    const selfType = req.self?.type;
+    const selfMin = req.self ? Math.min(3, Math.max(1, req.self.minStars)) : 0;
+    if (selfType && selfMin > 0) {
+      const groupId = APTITUDE_KEY_TO_GROUP_ID[selfType];
+      const combinedStars = Number(req.combined?.[selfType] || 0);
+      const parentStars = Number(req.parents?.[selfType] || 0);
+      const totalNeeded = Math.max(
+        combinedStars,
+        parentStars > 0 ? selfMin + parentStars : 0,
+      );
+      recordRed(groupId, selfMin, totalNeeded > selfMin ? totalNeeded : undefined);
+    }
+
+    const otherTypes = new Set<AptitudeFactorKey>([
+      ...(Object.keys(req.parents || {}) as AptitudeFactorKey[]),
+      ...(Object.keys(req.combined || {}) as AptitudeFactorKey[]),
+    ]);
+    otherTypes.forEach((key) => {
+      if (key === selfType) return;
+      const need = Math.max(
+        Number(req.combined?.[key] || 0),
+        Number(req.parents?.[key] || 0),
+      );
+      if (need <= 0) return;
+      const groupId = APTITUDE_KEY_TO_GROUP_ID[key];
+      const cap = selfType ? 6 : 9;
+      recordRed(groupId, undefined, Math.min(cap, need));
+    });
+  } else {
+    const selfType =
+      position.factor &&
+      !position.factor.free &&
+      !position.factor.unconstrained
+        ? position.factor.type
+        : undefined;
+
+    if (selfType && position.factor) {
+      const groupId = APTITUDE_KEY_TO_GROUP_ID[selfType];
+      const parentMinStars = Number(position.minimumDemand?.[selfType] || 0);
+      recordRed(
+        groupId,
+        1,
+        parentMinStars > 0 ? Math.min(9, 1 + parentMinStars) : undefined,
+      );
+    }
+
+    Object.entries(position.minimumDemand || {}).forEach(([key, stars]) => {
+      const minStars = Number(stars || 0);
+      if (minStars <= 0 || key === selfType) return;
+      const groupId = APTITUDE_KEY_TO_GROUP_ID[key as AptitudeFactorKey];
+      recordRed(groupId, undefined, Math.min(6, minStars));
+    });
   }
 
-  Object.entries(position.minimumDemand || {}).forEach(([key, stars]) => {
-    const minStars = Number(stars || 0);
-    if (minStars <= 0 || key === selfType) return;
-    const groupId = APTITUDE_KEY_TO_GROUP_ID[key as AptitudeFactorKey];
-    if (groupId) {
-      redValues.push({ num: groupId, rarity: Math.min(6, minStars) });
+  (position.extraRedFilters || []).forEach((filter) => {
+    const groupId = APTITUDE_KEY_TO_GROUP_ID[filter.type];
+    recordRed(groupId, filter.minSelfStars, filter.minTotalStars);
+  });
+
+  const redValues: Array<{ num: number; rarity?: number; self_rarity?: number }> =
+    [];
+  redOrder.forEach((num) => {
+    const selfStars = redSelfMap.get(num);
+    const totalStars = redTotalMap.get(num);
+    if (selfStars) redValues.push({ num, self_rarity: selfStars });
+    if (totalStars && (!selfStars || totalStars > selfStars)) {
+      redValues.push({ num, rarity: totalStars });
     }
   });
 
-  const factorFilters: BilibiliUmaFactorFilter[] = redValues.length
-    ? [{ type: 2, values: redValues }]
-    : [];
+  const blueSelfMap = new Map<number, number>();
+  const blueTotalMap = new Map<number, number>();
+  const blueOrder: number[] = [];
+  (position.extraBlueFilters || []).forEach((filter) => {
+    const groupId = BLUE_KEY_TO_GROUP_ID[filter.type];
+    if (!groupId) return;
+    if (!blueOrder.includes(groupId)) blueOrder.push(groupId);
+    if (filter.minSelfStars && filter.minSelfStars > 0) {
+      blueSelfMap.set(
+        groupId,
+        Math.max(
+          blueSelfMap.get(groupId) || 0,
+          Math.min(3, Math.trunc(filter.minSelfStars)),
+        ),
+      );
+    }
+    if (filter.minTotalStars && filter.minTotalStars > 0) {
+      blueTotalMap.set(
+        groupId,
+        Math.max(
+          blueTotalMap.get(groupId) || 0,
+          Math.min(9, Math.trunc(filter.minTotalStars)),
+        ),
+      );
+    }
+  });
+
+  const blueValues: Array<{ num: number; rarity?: number; self_rarity?: number }> =
+    [];
+  blueOrder.forEach((num) => {
+    const selfStars = blueSelfMap.get(num);
+    const totalStars = blueTotalMap.get(num);
+    if (selfStars) blueValues.push({ num, self_rarity: selfStars });
+    if (totalStars && (!selfStars || totalStars > selfStars)) {
+      blueValues.push({ num, rarity: totalStars });
+    }
+  });
+
+  const factorFilters: BilibiliUmaFactorFilter[] = [];
+  if (blueValues.length) factorFilters.push({ type: 1, values: blueValues });
+  if (redValues.length) factorFilters.push({ type: 2, values: redValues });
 
   return {
     cardIds: cardIds.length > 0 ? cardIds : undefined,

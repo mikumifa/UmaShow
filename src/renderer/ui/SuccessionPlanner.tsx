@@ -19,8 +19,10 @@ import {
   Plus,
   RefreshCw,
   Settings,
+  SlidersHorizontal,
   Star,
   Trash2,
+  X,
 } from 'lucide-react';
 
 import successionData from 'renderer/data/succession_data.json';
@@ -39,6 +41,8 @@ import {
   type BilibiliUmaAuthInfo,
   buildBilibiliSearchForPosition,
   ensureBilibiliHeroCardIcons,
+  type ExtraBlueFactorFilter,
+  type ExtraRedFactorFilter,
   getBilibiliUmaBridge,
 } from 'renderer/utils/bilibiliUmaLibrary';
 import {
@@ -311,6 +315,15 @@ type TargetFactorPlanEnumerator = {
   getRange: (offset: number, limit: number) => TargetFactorPlan[];
 };
 
+export type PositionMinimumRequirement = {
+  self?: {
+    type: FactorKey;
+    minStars: 1 | 2 | 3;
+  };
+  parents: FactorDemand;
+  combined: FactorDemand;
+};
+
 type CompleteDesignPosition = {
   code: string;
   generation: 1 | 2 | 3 | 4;
@@ -323,6 +336,7 @@ type CompleteDesignPosition = {
   compatibilityTitle?: string;
   minimumDemand?: FactorDemand;
   cumulativeDemand?: FactorDemand;
+  minimumRequirement?: PositionMinimumRequirement;
   fixed: boolean;
   requiresUma: boolean;
   winSaddleIds?: number[];
@@ -384,6 +398,7 @@ type CompletedCalculation = {
 type BranchFactorStrategy = {
   positions: CompleteDesignPosition[];
   cumulativeRequirements: CompleteFactorDesign['cumulativeRequirements'];
+  parentDemand?: FactorDemand;
   greatFactorRequirements: {
     parent: FactorDemand;
     grandparents: [FactorDemand, FactorDemand];
@@ -2336,25 +2351,411 @@ export function pendingParentAptitudeDemandSatisfied(
   return demandSatisfied(demand, parentFactors);
 }
 
+type MinimumRequirementBranchInput = {
+  parent: Pick<
+    CompleteDesignPosition,
+    'code' | 'factor' | 'capturedSelectionId'
+  >;
+  grandparents: [
+    Pick<CompleteDesignPosition, 'code' | 'factor' | 'capturedSelectionId'>,
+    Pick<CompleteDesignPosition, 'code' | 'factor' | 'capturedSelectionId'>,
+  ];
+  greatPositions: Array<Pick<CompleteDesignPosition, 'factor'>>;
+  parentCareerDemand: FactorDemand;
+  trainedGrandparentParents?: [
+    [Pick<CapturedFactor, 'type' | 'stars'>, Pick<CapturedFactor, 'type' | 'stars'>] | undefined,
+    [Pick<CapturedFactor, 'type' | 'stars'>, Pick<CapturedFactor, 'type' | 'stars'>] | undefined,
+  ];
+};
+
+function clampMinStars(value: number): 1 | 2 | 3 {
+  if (value >= 3) return 3;
+  if (value === 2) return 2;
+  return 1;
+}
+
+/**
+ * Compute exact downstream minimum red-factor requirements for every direct
+ * position (A/B and AA/AB/BA/BB).
+ *
+ * - Never forces 3★ when 1★/2★ already keeps downstream generations' aptitudes
+ *   satisfiable.
+ * - Parent (A/B) only depends on Target's minimum aptitude demand.
+ * - Grandparent (AA/AB/BA/BB) depends on Target's minimum aptitude demand (self)
+ *   plus its direct child Parent's career aptitude demand (self + 2 direct
+ *   parents), ignoring the already-trained grandparent's own past career needs.
+ */
+export function computeDesignMinimumRequirements(params: {
+  targetDemand: FactorDemand;
+  paternal: MinimumRequirementBranchInput;
+  maternal: MinimumRequirementBranchInput;
+}): Record<string, PositionMinimumRequirement> {
+  const { targetDemand, paternal, maternal } = params;
+  const result: Record<string, PositionMinimumRequirement> = {};
+
+  const targetContributionMax = (
+    pos: Pick<CompleteDesignPosition, 'factor' | 'capturedSelectionId'>,
+    type: FactorKey,
+  ) => {
+    if (pos.factor.free || pos.factor.unconstrained) return 0;
+    return pos.factor.type === type ? pos.factor.stars : 0;
+  };
+
+  const computeBranch = (
+    branch: MinimumRequirementBranchInput,
+    otherBranch: MinimumRequirementBranchInput,
+  ) => {
+    const {
+      parent,
+      grandparents,
+      greatPositions,
+      parentCareerDemand,
+      trainedGrandparentParents,
+    } = branch;
+    const otherDirect = [
+      otherBranch.parent,
+      otherBranch.grandparents[0],
+      otherBranch.grandparents[1],
+    ];
+
+    // 1. Parent position (A or B): downstream is Target only.
+    const parentParentsDemand: FactorDemand = {};
+    const parentCombinedDemand: FactorDemand = {};
+    let parentSelf: PositionMinimumRequirement['self'];
+
+    ALL_APTITUDES.forEach((type) => {
+      const targetNeed = targetDemand[type] || 0;
+      if (targetNeed <= 0) return;
+      const otherBranchMax = otherDirect.reduce(
+        (sum, pos) => sum + targetContributionMax(pos, type),
+        0,
+      );
+      const branchNeed = Math.max(0, targetNeed - otherBranchMax);
+      if (branchNeed <= 0) return;
+
+      parentCombinedDemand[type] = Math.min(9, branchNeed);
+      const selfMax = targetContributionMax(parent, type);
+      const gpsMax =
+        targetContributionMax(grandparents[0], type) +
+        targetContributionMax(grandparents[1], type);
+      const parentOnlyNeed = Math.max(0, branchNeed - selfMax);
+      if (parentOnlyNeed > 0) {
+        parentParentsDemand[type] = Math.min(6, parentOnlyNeed);
+      }
+      if (selfMax > 0) {
+        const selfNeed = Math.max(0, branchNeed - gpsMax);
+        if (selfNeed > 0) {
+          parentSelf = { type, minStars: clampMinStars(selfNeed) };
+        }
+      }
+    });
+
+    result[parent.code] = {
+      ...(parentSelf ? { self: parentSelf } : {}),
+      parents: parentParentsDemand,
+      combined: parentCombinedDemand,
+    };
+
+    // 2. Grandparent positions (AA/AB or BA/BB): downstream is Target (self)
+    //    and direct child Parent (self + 2 direct parents).
+    grandparents.forEach((gp, gpIndex) => {
+      const sibIndex = gpIndex === 0 ? 1 : 0;
+      const sib = grandparents[sibIndex];
+      const otherFive = [parent, sib, ...otherDirect];
+
+      // 2A. Target minimum requirement on gp self
+      const gpTargetType =
+        !gp.factor.free && !gp.factor.unconstrained
+          ? gp.factor.type
+          : undefined;
+      let selfNeedForTarget = 0;
+      if (gpTargetType && (targetDemand[gpTargetType] || 0) > 0) {
+        const otherFiveMax = otherFive.reduce(
+          (sum, pos) => sum + targetContributionMax(pos, gpTargetType),
+          0,
+        );
+        selfNeedForTarget = Math.max(
+          0,
+          (targetDemand[gpTargetType] || 0) - otherFiveMax,
+        );
+      }
+
+      // 2B. Parent career demand on (gp + gp's 2 direct parents)
+      const sibTrainedParents = trainedGrandparentParents?.[sibIndex];
+      const sibGreat = greatPositions.slice(sibIndex * 2, sibIndex * 2 + 2);
+      const ourSideParentNeed: FactorDemand = {};
+      ALL_APTITUDES.forEach((type) => {
+        const need = parentCareerDemand[type] || 0;
+        if (need <= 0) return;
+        const sibSelfMax =
+          !sib.factor.unconstrained && sib.factor.type === type
+            ? sib.factor.stars
+            : 0;
+        const sibParentsMax = sibTrainedParents
+          ? sibTrainedParents.reduce(
+              (sum, factor) => sum + (factor.type === type ? factor.stars : 0),
+              0,
+            )
+          : sibGreat.reduce(
+              (sum, pos) =>
+                sum +
+                (!pos.factor.unconstrained && pos.factor.type === type
+                  ? pos.factor.stars
+                  : 0),
+              0,
+            );
+        const remaining = Math.max(0, need - sibSelfMax - sibParentsMax);
+        if (remaining > 0) {
+          ourSideParentNeed[type] = Math.min(9, remaining);
+        }
+      });
+
+      const gpParentsDemand: FactorDemand = {};
+      const gpCombinedDemand: FactorDemand = {};
+      let gpSelf: PositionMinimumRequirement['self'];
+
+      const selfFixedType =
+        selfNeedForTarget > 0 && gpTargetType ? gpTargetType : undefined;
+      const candidateSelfType =
+        selfFixedType ||
+        (!gp.factor.unconstrained ? gp.factor.type : undefined);
+
+      // Compute minimum stars gp self must contribute to parentCareerDemand if
+      // gp's 2 direct parent slots alone cannot cover ourSideParentNeed.
+      let selfNeedForParent = 0;
+      let selfParentType: FactorKey | undefined;
+      if (selfFixedType) {
+        const needForSame = ourSideParentNeed[selfFixedType] || 0;
+        if (needForSame > 0) {
+          const otherSlots = ALL_APTITUDES.reduce(
+            (sum, type) =>
+              type === selfFixedType
+                ? sum
+                : sum + factorSlotsForStars(ourSideParentNeed[type] || 0),
+            0,
+          );
+          const availParentMax = Math.max(0, 2 - otherSlots) * 3;
+          selfNeedForParent = Math.max(0, needForSame - availParentMax);
+          selfParentType = selfFixedType;
+        }
+      } else {
+        // Self is free for Target; check whether any single type in
+        // ourSideParentNeed forces self to carry it (exceeds available 2 parent slots).
+        const preferredTypes = candidateSelfType
+          ? [
+              candidateSelfType,
+              ...ALL_APTITUDES.filter((t) => t !== candidateSelfType),
+            ]
+          : ALL_APTITUDES;
+        preferredTypes.forEach((type) => {
+          if (selfNeedForParent > 0) return;
+          const need = ourSideParentNeed[type] || 0;
+          if (need <= 0) return;
+          const otherSlots = ALL_APTITUDES.reduce(
+            (sum, other) =>
+              other === type
+                ? sum
+                : sum + factorSlotsForStars(ourSideParentNeed[other] || 0),
+            0,
+          );
+          const availParentMax = Math.max(0, 2 - otherSlots) * 3;
+          if (need > availParentMax) {
+            selfNeedForParent = need - availParentMax;
+            selfParentType = type;
+          }
+        });
+      }
+
+      if (selfFixedType) {
+        const minStars = clampMinStars(
+          Math.max(selfNeedForTarget, selfNeedForParent),
+        );
+        gpSelf = { type: selfFixedType, minStars };
+        gpCombinedDemand[selfFixedType] = Math.max(
+          minStars,
+          ourSideParentNeed[selfFixedType] || 0,
+        );
+      } else if (selfParentType && selfNeedForParent > 0) {
+        const minStars = clampMinStars(selfNeedForParent);
+        gpSelf = { type: selfParentType, minStars };
+        gpCombinedDemand[selfParentType] = Math.max(
+          minStars,
+          ourSideParentNeed[selfParentType] || 0,
+        );
+      }
+
+      ALL_APTITUDES.forEach((type) => {
+        const need = ourSideParentNeed[type] || 0;
+        if (need <= 0) return;
+        gpCombinedDemand[type] = Math.max(gpCombinedDemand[type] || 0, need);
+        if (gpSelf && gpSelf.type !== type) {
+          // Self is locked to a different red factor type, so parents must supply all of `type`.
+          gpParentsDemand[type] = Math.min(6, need);
+        } else {
+          // Self either matches `type` or is free to be `type` (up to 3★).
+          const parentOnly = Math.max(0, need - 3);
+          if (parentOnly > 0) {
+            gpParentsDemand[type] = Math.min(6, parentOnly);
+          }
+        }
+      });
+
+      result[gp.code] = {
+        ...(gpSelf ? { self: gpSelf } : {}),
+        parents: gpParentsDemand,
+        combined: gpCombinedDemand,
+      };
+    });
+  };
+
+  computeBranch(paternal, maternal);
+  computeBranch(maternal, paternal);
+  return result;
+}
+
+export function effectivePositionMinimumRequirement(
+  position: Pick<
+    CompleteDesignPosition,
+    'factor' | 'minimumDemand' | 'minimumRequirement'
+  >,
+): PositionMinimumRequirement {
+  if (position.minimumRequirement) return position.minimumRequirement;
+  const self =
+    !position.factor.free && !position.factor.unconstrained
+      ? { type: position.factor.type, minStars: 1 as const }
+      : undefined;
+  const parents: FactorDemand = { ...(position.minimumDemand || {}) };
+  const combined: FactorDemand = { ...parents };
+  if (self) {
+    combined[self.type] =
+      (combined[self.type] || 0) + self.minStars;
+  }
+  return {
+    ...(self ? { self } : {}),
+    parents,
+    combined,
+  };
+}
+
+export function positionMinimumRequirementParts(
+  req: PositionMinimumRequirement,
+): Array<{ label: string; text: string }> {
+  const parts: Array<{ label: string; text: string }> = [];
+  if (req.self) {
+    parts.push({
+      label: '本体',
+      text: `${APTITUDE_LABELS[req.self.type]} ≥${req.self.minStars}★`,
+    });
+  }
+  ALL_APTITUDES.forEach((type) => {
+    const parentStars = req.parents[type] || 0;
+    if (parentStars > 0) {
+      parts.push({
+        label: '父辈',
+        text: `${APTITUDE_LABELS[type]} ≥${parentStars}★`,
+      });
+    }
+  });
+  ALL_APTITUDES.forEach((type) => {
+    const combinedStars = req.combined[type] || 0;
+    if (combinedStars <= 0) return;
+    const selfStars = req.self?.type === type ? req.self.minStars : 0;
+    const parentStars = req.parents[type] || 0;
+    // Skip redundant combined badges when already completely expressed by self-only
+    // or parents-only (e.g., self ≥1★ with no parent demand on same type, or
+    // parents ≥4★ when self is locked to another type).
+    if (parentStars === 0 && selfStars >= combinedStars) return;
+    if (selfStars === 0 && req.self && req.self.type !== type && parentStars >= combinedStars) {
+      return;
+    }
+    parts.push({
+      label: '本体+父辈',
+      text: `${APTITUDE_LABELS[type]} ≥${combinedStars}★`,
+    });
+  });
+  return parts;
+}
+
+export function candidateMatchesExtraFactorFilters(
+  candidate: CapturedTrainedUma,
+  extraRedFilters: ExtraRedFactorFilter[],
+  extraBlueFilters: ExtraBlueFactorFilter[],
+): boolean {
+  const redFactors = [
+    candidate.factor,
+    candidate.parents[0].factor,
+    candidate.parents[1].factor,
+  ];
+  for (const filter of extraRedFilters) {
+    if (filter.minSelfStars && filter.minSelfStars > 0) {
+      if (
+        candidate.factor.type !== filter.type ||
+        candidate.factor.stars < filter.minSelfStars
+      ) {
+        return false;
+      }
+    }
+    if (filter.minTotalStars && filter.minTotalStars > 0) {
+      const total = redFactors.reduce(
+        (sum, factor) => sum + (factor.type === filter.type ? factor.stars : 0),
+        0,
+      );
+      if (total < filter.minTotalStars) return false;
+    }
+  }
+
+  const blueFactors = [
+    candidate.blueFactor,
+    candidate.parents[0].blueFactor,
+    candidate.parents[1].blueFactor,
+  ];
+  for (const filter of extraBlueFilters) {
+    if (filter.minSelfStars && filter.minSelfStars > 0) {
+      if (
+        candidate.blueFactor?.type !== filter.type ||
+        candidate.blueFactor.stars < filter.minSelfStars
+      ) {
+        return false;
+      }
+    }
+    if (filter.minTotalStars && filter.minTotalStars > 0) {
+      const total = blueFactors.reduce(
+        (sum, factor) =>
+          sum + (factor && factor.type === filter.type ? factor.stars : 0),
+        0,
+      );
+      if (total < filter.minTotalStars) return false;
+    }
+  }
+  return true;
+}
+
 export function capturedUmaMatchesGeneratedCandidate(
   candidate: CapturedTrainedUma,
   position: Pick<
     CompleteDesignPosition,
-    'uma' | 'cardId' | 'factor' | 'minimumDemand'
+    'uma' | 'cardId' | 'factor' | 'minimumDemand' | 'minimumRequirement'
   >,
 ) {
   if (!position.uma || candidate.umaId !== position.uma.id) return false;
   if (position.cardId && candidate.cardId !== position.cardId) return false;
-  if (
-    !position.factor.free &&
-    !position.factor.unconstrained &&
-    candidate.factor.type !== position.factor.type
-  ) {
-    return false;
+  const req = effectivePositionMinimumRequirement(position);
+  if (req.self) {
+    if (
+      candidate.factor.type !== req.self.type ||
+      candidate.factor.stars < req.self.minStars
+    ) {
+      return false;
+    }
   }
 
   const directParentFactors = candidate.parents.map((parent) => parent.factor);
-  if (!demandSatisfied(position.minimumDemand || {}, directParentFactors)) {
+  if (!demandSatisfied(req.parents, directParentFactors)) {
+    return false;
+  }
+
+  const allThreeFactors = [candidate.factor, ...directParentFactors];
+  if (!demandSatisfied(req.combined, allThreeFactors)) {
     return false;
   }
   return true;
@@ -4040,6 +4441,29 @@ function MatchingCapturedUmaModal({
   );
   const [search, setSearch] = useState('');
   const [onlyFavorite, setOnlyFavorite] = useState(false);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
+  const [selfRedMinStarsOverride, setSelfRedMinStarsOverride] = useState<
+    0 | 2 | 3
+  >(0);
+  const [extraRedFilters, setExtraRedFilters] = useState<
+    ExtraRedFactorFilter[]
+  >([]);
+  const [extraBlueFilters, setExtraBlueFilters] = useState<
+    ExtraBlueFactorFilter[]
+  >([]);
+  const [draftRedType, setDraftRedType] = useState<AptitudeKey>(
+    () =>
+      effectivePositionMinimumRequirement(position).self?.type ||
+      position.factor?.type ||
+      'turf',
+  );
+  const [draftRedScope, setDraftRedScope] = useState<'total' | 'self'>('total');
+  const [draftRedStars, setDraftRedStars] = useState<number>(3);
+  const [draftBlueType, setDraftBlueType] = useState<BlueFactorKey>('speed');
+  const [draftBlueScope, setDraftBlueScope] = useState<'total' | 'self'>(
+    'total',
+  );
+  const [draftBlueStars, setDraftBlueStars] = useState<number>(6);
   const [copiedId, setCopiedId] = useState('');
   const [localVisibleCount, setLocalVisibleCount] = useState(
     MATCHING_CAPTURED_LAZY_BATCH,
@@ -4094,9 +4518,91 @@ function MatchingCapturedUmaModal({
     };
   }, []);
 
+  const baseMinRequirement = useMemo(
+    () => effectivePositionMinimumRequirement(position),
+    [position],
+  );
+  const effectiveExtraRedFilters = useMemo<ExtraRedFactorFilter[]>(() => {
+    const list: ExtraRedFactorFilter[] = [];
+    if (
+      baseMinRequirement.self &&
+      selfRedMinStarsOverride > baseMinRequirement.self.minStars
+    ) {
+      list.push({
+        type: baseMinRequirement.self.type,
+        minSelfStars: selfRedMinStarsOverride,
+      });
+    }
+    return [...list, ...extraRedFilters];
+  }, [baseMinRequirement.self, extraRedFilters, selfRedMinStarsOverride]);
+  const extraFilterKey = useMemo(
+    () =>
+      JSON.stringify({
+        selfRedMinStarsOverride,
+        extraRedFilters,
+        extraBlueFilters,
+      }),
+    [extraBlueFilters, extraRedFilters, selfRedMinStarsOverride],
+  );
+  const activeExtraFilterCount =
+    (baseMinRequirement.self &&
+    selfRedMinStarsOverride > baseMinRequirement.self.minStars
+      ? 1
+      : 0) +
+    extraRedFilters.length +
+    extraBlueFilters.length;
+
   useEffect(() => {
     setSelectedBiliRoleIds([]);
-  }, [biliFilterFull, position, biliRefreshNonce]);
+  }, [biliFilterFull, position, biliRefreshNonce, extraFilterKey]);
+
+  const addExtraRedFilter = () => {
+    const clampedStars =
+      draftRedScope === 'self'
+        ? Math.min(3, Math.max(1, draftRedStars))
+        : Math.min(9, Math.max(1, draftRedStars));
+    const entry: ExtraRedFactorFilter =
+      draftRedScope === 'self'
+        ? { type: draftRedType, minSelfStars: clampedStars }
+        : { type: draftRedType, minTotalStars: clampedStars };
+    setExtraRedFilters((current) => [
+      ...current.filter(
+        (item) =>
+          !(
+            item.type === entry.type &&
+            Boolean(item.minSelfStars) === Boolean(entry.minSelfStars)
+          ),
+      ),
+      entry,
+    ]);
+  };
+
+  const addExtraBlueFilter = () => {
+    const clampedStars =
+      draftBlueScope === 'self'
+        ? Math.min(3, Math.max(1, draftBlueStars))
+        : Math.min(9, Math.max(1, draftBlueStars));
+    const entry: ExtraBlueFactorFilter =
+      draftBlueScope === 'self'
+        ? { type: draftBlueType, minSelfStars: clampedStars }
+        : { type: draftBlueType, minTotalStars: clampedStars };
+    setExtraBlueFilters((current) => [
+      ...current.filter(
+        (item) =>
+          !(
+            item.type === entry.type &&
+            Boolean(item.minSelfStars) === Boolean(entry.minSelfStars)
+          ),
+      ),
+      entry,
+    ]);
+  };
+
+  const resetExtraFilters = () => {
+    setSelfRedMinStarsOverride(0);
+    setExtraRedFilters([]);
+    setExtraBlueFilters([]);
+  };
 
   const openScanAccountPicker = async () => {
     setBiliError('');
@@ -4118,6 +4624,16 @@ function MatchingCapturedUmaModal({
   const keyword = search.trim().toLowerCase();
   const visible = matches.filter(({ candidate }) => {
     if (onlyFavorite && !isFavorite(candidate)) return false;
+    if (
+      (effectiveExtraRedFilters.length > 0 || extraBlueFilters.length > 0) &&
+      !candidateMatchesExtraFactorFilters(
+        candidate,
+        effectiveExtraRedFilters,
+        extraBlueFilters,
+      )
+    ) {
+      return false;
+    }
     if (!keyword) return true;
     return [
       candidate.name,
@@ -4160,12 +4676,12 @@ function MatchingCapturedUmaModal({
 
   useEffect(() => {
     setLocalVisibleCount(MATCHING_CAPTURED_LAZY_BATCH);
-  }, [keyword, matches, onlyFavorite]);
+  }, [keyword, matches, onlyFavorite, extraFilterKey]);
 
   const localLoadMoreRef = useScrollLoadMore({
     enabled: sourceTab === 'local' && hasMoreLocal,
     itemCount: displayedLocal.length,
-    resetKey: `${onlyFavorite ? 1 : 0}:${keyword}:${matches.length}`,
+    resetKey: `${onlyFavorite ? 1 : 0}:${keyword}:${matches.length}:${extraFilterKey}`,
     onLoadMore: () => {
       setLocalVisibleCount((current) =>
         Math.min(visible.length, current + MATCHING_CAPTURED_LAZY_BATCH),
@@ -4205,8 +4721,9 @@ function MatchingCapturedUmaModal({
     const params = buildBilibiliSearchForPosition({
       umaId: position.uma.id,
       fixedCardId: position.cardId,
-      factor: position.factor,
-      minimumDemand: position.minimumDemand,
+      minimumRequirement: baseMinRequirement,
+      extraRedFilters: effectiveExtraRedFilters,
+      extraBlueFilters,
       filterFollowReachLimit: biliFilterFull ? 1 : 0,
       pageNum: 1,
       pageSize: 20,
@@ -4240,6 +4757,9 @@ function MatchingCapturedUmaModal({
     biliBridge,
     biliAuth?.loggedIn,
     position,
+    baseMinRequirement,
+    effectiveExtraRedFilters,
+    extraBlueFilters,
     biliFilterFull,
     biliRefreshNonce,
   ]);
@@ -4263,8 +4783,9 @@ function MatchingCapturedUmaModal({
       const params = buildBilibiliSearchForPosition({
         umaId: position.uma.id,
         fixedCardId: position.cardId,
-        factor: position.factor,
-        minimumDemand: position.minimumDemand,
+        minimumRequirement: baseMinRequirement,
+        extraRedFilters: effectiveExtraRedFilters,
+        extraBlueFilters,
         filterFollowReachLimit: biliFilterFull ? 1 : 0,
         pageNum: nextPage,
         pageSize: 20,
@@ -4296,11 +4817,14 @@ function MatchingCapturedUmaModal({
       }
     }
   }, [
+    baseMinRequirement,
     biliAuth?.loggedIn,
     biliBridge,
     biliFilterFull,
     biliHasMore,
     biliLoading,
+    effectiveExtraRedFilters,
+    extraBlueFilters,
     position,
   ]);
 
@@ -4402,8 +4926,9 @@ function MatchingCapturedUmaModal({
               buildBilibiliSearchForPosition({
                 umaId: position.uma.id,
                 fixedCardId: position.cardId,
-                factor: position.factor,
-                minimumDemand: position.minimumDemand,
+                minimumRequirement: baseMinRequirement,
+                extraRedFilters: effectiveExtraRedFilters,
+                extraBlueFilters,
                 filterFollowReachLimit: biliFilterFull ? 1 : 0,
                 pageNum: page,
                 pageSize: 20,
@@ -4446,22 +4971,16 @@ function MatchingCapturedUmaModal({
     if (position.cardId && UMDB.cards[position.cardId]?.name) {
       parts.push(`限定衣装 ${UMDB.cards[position.cardId].name}`);
     }
-    if (
-      position.factor &&
-      !position.factor.free &&
-      !position.factor.unconstrained
-    ) {
-      parts.push(`本体 ${APTITUDE_LABELS[position.factor.type]}`);
-    }
-    const demandParts = Object.entries(position.minimumDemand || {})
-      .filter(([, stars]) => Number(stars || 0) > 0)
-      .map(
-        ([key, stars]) =>
-          `父辈 ${APTITUDE_LABELS[key as AptitudeKey]}≥${stars}★`,
+    const minParts = positionMinimumRequirementParts(baseMinRequirement);
+    if (minParts.length > 0) {
+      parts.push(
+        `最低要求：${minParts.map((part) => `${part.label} ${part.text}`).join(' · ')}`,
       );
-    parts.push(...demandParts);
+    } else {
+      parts.push('最低要求：无红因子要求');
+    }
     return parts.join(' · ');
-  }, [position]);
+  }, [baseMinRequirement, position]);
 
   return (
     <>
@@ -4537,88 +5056,342 @@ function MatchingCapturedUmaModal({
             </button>
           </div>
 
-          {sourceTab === 'local' ? (
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setOnlyFavorite((v) => !v)}
+              onClick={() => setFilterPanelOpen((open) => !open)}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-caption font-semibold transition-colors ${
-                onlyFavorite
-                  ? 'border-amber-400 bg-amber-50 text-amber-800'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300'
+                filterPanelOpen || activeExtraFilterCount > 0
+                  ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200'
               }`}
             >
-              <Star
-                size={12}
-                className={onlyFavorite ? 'fill-amber-400 text-amber-500' : ''}
-              />
-              <span>仅看收藏</span>
+              <SlidersHorizontal size={12} />
+              <span>因子筛选</span>
+              {activeExtraFilterCount > 0 ? (
+                <span className="rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold text-white tabular-nums">
+                  {activeExtraFilterCount}
+                </span>
+              ) : null}
             </button>
-          ) : biliAuth?.loggedIn ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-caption">
-              <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={biliFilterFull}
-                  onChange={(event) => {
-                    setBiliFilterFull(event.currentTarget.checked);
-                  }}
+            {sourceTab === 'local' ? (
+              <button
+                type="button"
+                onClick={() => setOnlyFavorite((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-caption font-semibold transition-colors ${
+                  onlyFavorite
+                    ? 'border-amber-400 bg-amber-50 text-amber-800'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300'
+                }`}
+              >
+                <Star
+                  size={12}
+                  className={onlyFavorite ? 'fill-amber-400 text-amber-500' : ''}
                 />
-                <span>过滤满关注</span>
-              </label>
-              {window.electron?.successionPlayerScan ? (
-                <>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={allVisibleBiliSelected}
-                      disabled={biliLoading || !visibleBiliItems.length}
-                      onChange={toggleSelectAllVisibleBili}
-                    />
-                    <span>全选</span>
-                  </label>
+                <span>仅看收藏</span>
+              </button>
+            ) : biliAuth?.loggedIn ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-caption">
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={biliFilterFull}
+                    onChange={(event) => {
+                      setBiliFilterFull(event.currentTarget.checked);
+                    }}
+                  />
+                  <span>过滤满关注</span>
+                </label>
+                {window.electron?.successionPlayerScan ? (
+                  <>
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleBiliSelected}
+                        disabled={biliLoading || !visibleBiliItems.length}
+                        onChange={toggleSelectAllVisibleBili}
+                      />
+                      <span>全选</span>
+                    </label>
+                    <PlannerButton
+                      size="small"
+                      variant="primary"
+                      disabled={
+                        biliLoading ||
+                        biliBatchEnqueuing ||
+                        !visibleBiliItems.length
+                      }
+                      onClick={() => openScanAccountPicker()}
+                    >
+                      <Plus size={12} />
+                      {biliBatchEnqueuing
+                        ? '处理中…'
+                        : selectedBiliRoleIds.length > 0
+                          ? `加入种马库 (${selectedBiliRoleIds.length})`
+                          : '全部加入种马库'}
+                    </PlannerButton>
+                  </>
+                ) : null}
+                <PlannerButton
+                  size="small"
+                  variant="secondary"
+                  disabled={biliLoading || biliBatchEnqueuing}
+                  onClick={() => setBiliRefreshNonce((n) => n + 1)}
+                >
+                  <RefreshCw
+                    size={12}
+                    className={biliLoading ? 'animate-spin' : ''}
+                  />
+                  刷新
+                </PlannerButton>
+                <PlannerButton
+                  size="small"
+                  variant="secondary"
+                  onClick={() => setBiliLoginOpen(true)}
+                >
+                  {biliAuth.dedeUserId
+                    ? `UID ${biliAuth.dedeUserId}`
+                    : '切换账号'}
+                </PlannerButton>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {(filterPanelOpen || activeExtraFilterCount > 0) && (
+          <div className="flex flex-col gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2 text-caption">
+            {filterPanelOpen && (
+              <div className="flex flex-col gap-2">
+                {baseMinRequirement.self &&
+                baseMinRequirement.self.minStars < 3 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium text-slate-600">
+                      本体 {APTITUDE_LABELS[baseMinRequirement.self.type]}
+                    </span>
+                    {(
+                      [
+                        {
+                          value: 0 as const,
+                          label: `默认(≥${baseMinRequirement.self.minStars}★)`,
+                        },
+                        ...(baseMinRequirement.self.minStars < 2
+                          ? [{ value: 2 as const, label: '≥2★' }]
+                          : []),
+                        { value: 3 as const, label: '3★' },
+                      ]
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSelfRedMinStarsOverride(opt.value)}
+                        className={`rounded-md border px-2 py-0.5 font-medium transition-colors ${
+                          selfRedMinStarsOverride === opt.value
+                            ? 'border-rose-500 bg-rose-500 text-white'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-rose-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-rose-700">红因子</span>
+                  <select
+                    aria-label="选择红因子类型"
+                    value={draftRedType}
+                    onChange={(event) =>
+                      setDraftRedType(event.currentTarget.value as AptitudeKey)
+                    }
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
+                  >
+                    {ALL_APTITUDES.map((key) => (
+                      <option key={key} value={key}>
+                        {APTITUDE_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="选择红因子范围"
+                    value={draftRedScope}
+                    onChange={(event) => {
+                      const nextScope = event.currentTarget.value as
+                        | 'total'
+                        | 'self';
+                      setDraftRedScope(nextScope);
+                      if (nextScope === 'self' && draftRedStars > 3) {
+                        setDraftRedStars(3);
+                      }
+                    }}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
+                  >
+                    <option value="total">总星数</option>
+                    <option value="self">本体</option>
+                  </select>
+                  <select
+                    aria-label="选择红因子最低星数"
+                    value={draftRedStars}
+                    onChange={(event) =>
+                      setDraftRedStars(Number(event.currentTarget.value))
+                    }
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
+                  >
+                    {(draftRedScope === 'self'
+                      ? [1, 2, 3]
+                      : [1, 2, 3, 4, 5, 6, 7, 8, 9]
+                    ).map((star) => (
+                      <option key={star} value={star}>
+                        ≥{star}★
+                      </option>
+                    ))}
+                  </select>
                   <PlannerButton
                     size="small"
-                    variant="primary"
-                    disabled={
-                      biliLoading ||
-                      biliBatchEnqueuing ||
-                      !visibleBiliItems.length
-                    }
-                    onClick={() => openScanAccountPicker()}
+                    variant="secondary"
+                    onClick={addExtraRedFilter}
                   >
                     <Plus size={12} />
-                    {biliBatchEnqueuing
-                      ? '处理中…'
-                      : selectedBiliRoleIds.length > 0
-                        ? `加入种马库 (${selectedBiliRoleIds.length})`
-                        : '全部加入种马库'}
+                    添加
                   </PlannerButton>
-                </>
-              ) : null}
-              <PlannerButton
-                size="small"
-                variant="secondary"
-                disabled={biliLoading || biliBatchEnqueuing}
-                onClick={() => setBiliRefreshNonce((n) => n + 1)}
-              >
-                <RefreshCw
-                  size={12}
-                  className={biliLoading ? 'animate-spin' : ''}
-                />
-                刷新
-              </PlannerButton>
-              <PlannerButton
-                size="small"
-                variant="secondary"
-                onClick={() => setBiliLoginOpen(true)}
-              >
-                {biliAuth.dedeUserId
-                  ? `UID ${biliAuth.dedeUserId}`
-                  : '切换账号'}
-              </PlannerButton>
-            </div>
-          ) : null}
-        </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-sky-700">蓝因子</span>
+                  <select
+                    aria-label="选择蓝因子类型"
+                    value={draftBlueType}
+                    onChange={(event) =>
+                      setDraftBlueType(
+                        event.currentTarget.value as BlueFactorKey,
+                      )
+                    }
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
+                  >
+                    {BLUE_FACTOR_KEYS.map((key) => (
+                      <option key={key} value={key}>
+                        {BLUE_FACTOR_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="选择蓝因子范围"
+                    value={draftBlueScope}
+                    onChange={(event) => {
+                      const nextScope = event.currentTarget.value as
+                        | 'total'
+                        | 'self';
+                      setDraftBlueScope(nextScope);
+                      if (nextScope === 'self' && draftBlueStars > 3) {
+                        setDraftBlueStars(3);
+                      }
+                    }}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
+                  >
+                    <option value="total">总星数</option>
+                    <option value="self">本体</option>
+                  </select>
+                  <select
+                    aria-label="选择蓝因子最低星数"
+                    value={draftBlueStars}
+                    onChange={(event) =>
+                      setDraftBlueStars(Number(event.currentTarget.value))
+                    }
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
+                  >
+                    {(draftBlueScope === 'self'
+                      ? [1, 2, 3]
+                      : [1, 2, 3, 4, 5, 6, 7, 8, 9]
+                    ).map((star) => (
+                      <option key={star} value={star}>
+                        ≥{star}★
+                      </option>
+                    ))}
+                  </select>
+                  <PlannerButton
+                    size="small"
+                    variant="secondary"
+                    onClick={addExtraBlueFilter}
+                  >
+                    <Plus size={12} />
+                    添加
+                  </PlannerButton>
+                </div>
+              </div>
+            )}
+
+            {activeExtraFilterCount > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {baseMinRequirement.self &&
+                selfRedMinStarsOverride > baseMinRequirement.self.minStars ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
+                    本体 {APTITUDE_LABELS[baseMinRequirement.self.type]} ≥
+                    {selfRedMinStarsOverride}★
+                    <button
+                      type="button"
+                      aria-label="移除本体红因子筛选"
+                      onClick={() => setSelfRedMinStarsOverride(0)}
+                      className="text-rose-400 hover:text-rose-700"
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ) : null}
+                {extraRedFilters.map((filter, idx) => (
+                  <span
+                    key={`red:${filter.type}:${filter.minSelfStars || 0}:${filter.minTotalStars || 0}:${idx}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700"
+                  >
+                    {filter.minSelfStars
+                      ? `本体 ${APTITUDE_LABELS[filter.type]} ≥${filter.minSelfStars}★`
+                      : `总 ${APTITUDE_LABELS[filter.type]} ≥${filter.minTotalStars}★`}
+                    <button
+                      type="button"
+                      aria-label={`移除红因子 ${APTITUDE_LABELS[filter.type]} 筛选`}
+                      onClick={() =>
+                        setExtraRedFilters((current) =>
+                          current.filter((_, itemIdx) => itemIdx !== idx),
+                        )
+                      }
+                      className="text-rose-400 hover:text-rose-700"
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+                {extraBlueFilters.map((filter, idx) => (
+                  <span
+                    key={`blue:${filter.type}:${filter.minSelfStars || 0}:${filter.minTotalStars || 0}:${idx}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-700"
+                  >
+                    {filter.minSelfStars
+                      ? `本体 ${BLUE_FACTOR_LABELS[filter.type]} ≥${filter.minSelfStars}★`
+                      : `总 ${BLUE_FACTOR_LABELS[filter.type]} ≥${filter.minTotalStars}★`}
+                    <button
+                      type="button"
+                      aria-label={`移除蓝因子 ${BLUE_FACTOR_LABELS[filter.type]} 筛选`}
+                      onClick={() =>
+                        setExtraBlueFilters((current) =>
+                          current.filter((_, itemIdx) => itemIdx !== idx),
+                        )
+                      }
+                      className="text-sky-400 hover:text-sky-700"
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={resetExtraFilters}
+                  className="ml-auto text-caption font-medium text-slate-500 hover:text-indigo-600"
+                >
+                  恢复默认
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {sourceTab === 'local' ? (
           displayedLocal.length ? (
@@ -6047,26 +6820,31 @@ function CompleteDesignFactorBadge({
 }: {
   position: CompleteDesignPosition;
 }) {
-  return position.factor.free ? (
+  const req = effectivePositionMinimumRequirement(position);
+  if (!req.self) {
+    return (
+      <span
+        className="successionCandidateFactor free"
+        title={
+          position.factor.unconstrained
+            ? '该位置不指定本体红因子'
+            : `本体不限红因子（概率按 ${APTITUDE_LABELS[position.factor.type]} ${position.factor.stars}★ 估算）`
+        }
+      >
+        自由
+      </span>
+    );
+  }
+  const starText =
+    req.self.minStars >= 3 ? '3★' : `≥${req.self.minStars}★`;
+  return (
     <span
-      className="successionCandidateFactor free"
-      title={
-        position.factor.unconstrained
-          ? '该位置不指定红因子类型'
-          : `自由槽位：实际按${APTITUDE_LABELS[position.factor.type]} ${position.factor.stars}★计算`
-      }
+      className="plannerUiTheme plannerFactorBadge aptitude"
+      title={`最低要求：本体 ${APTITUDE_LABELS[req.self.type]} ≥${req.self.minStars}★（概率按 ${position.factor.stars}★ 估算）`}
     >
-      自由
+      <span>{APTITUDE_LABELS[req.self.type]}</span>
+      <b>{starText}</b>
     </span>
-  ) : (
-    <PlannerFactorBadge
-      factor={{
-        id: `${position.code}:${position.factor.type}`,
-        name: APTITUDE_LABELS[position.factor.type],
-        stars: position.factor.stars,
-        tone: 'aptitude',
-      }}
-    />
   );
 }
 
@@ -6075,6 +6853,8 @@ function CompleteDesignUpstreamRequirements({
 }: {
   position: CompleteDesignPosition;
 }) {
+  const minReq = effectivePositionMinimumRequirement(position);
+  const minParts = positionMinimumRequirementParts(minReq);
   const minimumDemandTypes = ALL_APTITUDES.filter(
     (type) => (position.minimumDemand?.[type] || 0) > 0,
   );
@@ -6087,61 +6867,86 @@ function CompleteDesignUpstreamRequirements({
   const ancestorOnlyDemandTypes = cumulativeDemandTypes.filter(
     (type) => !(position.minimumDemand?.[type] || 0),
   );
-  if (position.generation !== 2) return null;
+  if (position.generation !== 1 && position.generation !== 2) return null;
+
+  const hasSelfTrainingNote =
+    position.generation === 2 &&
+    (minimumDemandTypes.length > 0 || cumulativeDemandTypes.length > 0);
+
   return (
     <div className="successionUpstreamRequirements">
-      {minimumDemandTypes.length > 0 ? (
-        <div>
-          <small>{position.uma?.name || position.code}的父辈需要</small>
+      <div>
+        <small>最低要求</small>
+        {minParts.length > 0 ? (
           <span>
-            {minimumDemandTypes.map((type) => (
-              <b key={type}>
-                {APTITUDE_LABELS[type]} ≥{position.minimumDemand?.[type]}★
+            {minParts.map((part) => (
+              <b key={`${part.label}:${part.text}`}>
+                {part.label} {part.text}
               </b>
             ))}
           </span>
-        </div>
-      ) : cumulativeDemandTypes.length === 0 ? (
-        <em>{position.uma?.name || position.code}的父辈无额外要求</em>
-      ) : null}
-      {minimumDemandTypes.length === 0 && cumulativeDemandTypes.length > 0 && (
-        <div className="successionCombinedRequirement">
-          <small>父辈连同祖辈共要有</small>
-          <span>
-            {cumulativeDemandTypes.map((type) => (
-              <b key={type}>
-                {APTITUDE_LABELS[type]} ≥{position.cumulativeDemand?.[type]}★
-              </b>
-            ))}
-          </span>
-        </div>
-      )}
-      {minimumDemandTypes.length > 0 && ancestorOnlyDemandTypes.length > 0 && (
-        <div>
-          <small>祖辈需要</small>
-          <span>
-            {ancestorOnlyDemandTypes.map((type) => (
-              <b key={type}>
-                {APTITUDE_LABELS[type]} ≥{position.cumulativeDemand?.[type]}★
-              </b>
-            ))}
-          </span>
-        </div>
-      )}
-      {overlappingDemandTypes.length > 0 && (
-        <div className="successionCombinedRequirement">
-          <small>同时父辈连同祖辈共要有</small>
-          <span>
-            {overlappingDemandTypes.map((type) => (
-              <b key={type}>
-                {APTITUDE_LABELS[type]} ≥
-                {(position.minimumDemand?.[type] || 0) +
-                  (position.cumulativeDemand?.[type] || 0)}
-                ★
-              </b>
-            ))}
-          </span>
-        </div>
+        ) : (
+          <em>无红因子要求</em>
+        )}
+      </div>
+      {hasSelfTrainingNote && (
+        <>
+          {minimumDemandTypes.length > 0 && (
+            <div>
+              <small>自养需父辈</small>
+              <span>
+                {minimumDemandTypes.map((type) => (
+                  <b key={type}>
+                    {APTITUDE_LABELS[type]} ≥{position.minimumDemand?.[type]}★
+                  </b>
+                ))}
+              </span>
+            </div>
+          )}
+          {minimumDemandTypes.length === 0 &&
+            cumulativeDemandTypes.length > 0 && (
+              <div className="successionCombinedRequirement">
+                <small>自养父辈+祖辈共需</small>
+                <span>
+                  {cumulativeDemandTypes.map((type) => (
+                    <b key={type}>
+                      {APTITUDE_LABELS[type]} ≥
+                      {position.cumulativeDemand?.[type]}★
+                    </b>
+                  ))}
+                </span>
+              </div>
+            )}
+          {minimumDemandTypes.length > 0 &&
+            ancestorOnlyDemandTypes.length > 0 && (
+              <div>
+                <small>自养需祖辈</small>
+                <span>
+                  {ancestorOnlyDemandTypes.map((type) => (
+                    <b key={type}>
+                      {APTITUDE_LABELS[type]} ≥
+                      {position.cumulativeDemand?.[type]}★
+                    </b>
+                  ))}
+                </span>
+              </div>
+            )}
+          {overlappingDemandTypes.length > 0 && (
+            <div className="successionCombinedRequirement">
+              <small>自养父辈+祖辈共需</small>
+              <span>
+                {overlappingDemandTypes.map((type) => (
+                  <b key={type}>
+                    {APTITUDE_LABELS[type]} ≥
+                    {(position.minimumDemand?.[type] || 0) +
+                      (position.cumulativeDemand?.[type] || 0)}
+                    ★
+                  </b>
+                ))}
+              </span>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -6451,10 +7256,12 @@ function PositionAlternativesModal({
       (alt): alt is RankedUmaPositionAlternative =>
         alt.isCurrent && alt.kind === 'uma',
     )?.compatibility ?? position.compatibility;
-  const factorTag =
-    position.factor && !position.factor.free && !position.factor.unconstrained
-      ? `本体 ${APTITUDE_LABELS[position.factor.type]}`
-      : undefined;
+  const minReqParts = positionMinimumRequirementParts(
+    effectivePositionMinimumRequirement(position),
+  );
+  const factorTag = minReqParts.length
+    ? `最低要求：${minReqParts.map((part) => `${part.label} ${part.text}`).join(' · ')}`
+    : '最低要求：无红因子要求';
 
   return (
     <>
@@ -7429,11 +8236,13 @@ function SuccessionPlanner({
   successionG1SaddleIds,
   successionFactorMeta,
   defaultAccountId,
+  embedded = false,
 }: {
   capturedUmas: CapturedTrainedUma[];
   successionG1SaddleIds: number[];
   successionFactorMeta: Record<number, SuccessionFactorMeta>;
   defaultAccountId?: string;
+  embedded?: boolean;
 }) {
   const [initialSettings] = useState(loadStoredSuccessionSettings);
   const [targetId, setTargetId] = useState(initialSettings.targetId);
@@ -9532,6 +10341,25 @@ function SuccessionPlanner({
             continue;
           }
 
+          const trainedGreatSlots: Array<FactorAssignment | undefined> =
+            grandparents.flatMap((slot) => {
+              const trained =
+                capturedReuseMode === 'off'
+                  ? trainedUmaSettings[slot]
+                  : undefined;
+              return trained
+                ? [
+                    {
+                      type: trained.parents[0].factor.type,
+                      stars: trained.parents[0].factor.stars,
+                    },
+                    {
+                      type: trained.parents[1].factor.type,
+                      stars: trained.parents[1].factor.stars,
+                    },
+                  ]
+                : [undefined, undefined];
+            });
           const universe = [
             ...inheritanceAptitudes,
             ...ALL_APTITUDES.filter(
@@ -9542,37 +10370,50 @@ function SuccessionPlanner({
                 ),
             ),
           ].filter((type, index, values) => values.indexOf(type) === index);
-          let greatAssignments: FactorAssignment[] | undefined = universe.length
-            ? undefined
-            : Array.from({ length: 4 }, () => ({
-                type: 'turf' as const,
-                stars: 3 as const,
-                free: true,
-                unconstrained: true,
-              }));
-          const visitGreatAssignments = (types: FactorKey[]) => {
+          const hasFreeGreatSlot = trainedGreatSlots.some((slot) => !slot);
+          let greatAssignments: FactorAssignment[] | undefined =
+            !universe.length && !hasFreeGreatSlot
+              ? (trainedGreatSlots as FactorAssignment[])
+              : !universe.length
+                ? trainedGreatSlots.map(
+                    (fixed) =>
+                      fixed || {
+                        type: 'turf' as const,
+                        stars: 3 as const,
+                        free: true,
+                        unconstrained: true,
+                      },
+                  )
+                : undefined;
+          const visitGreatAssignments = (built: FactorAssignment[]) => {
             if (greatAssignments) return;
-            if (types.length < 4) {
+            const index = built.length;
+            if (index < 4) {
+              const locked = trainedGreatSlots[index];
+              if (locked) {
+                visitGreatAssignments([...built, locked]);
+                return;
+              }
               universe.forEach((type) =>
-                visitGreatAssignments([...types, type]),
+                visitGreatAssignments([...built, { type, stars: 3 as const }]),
               );
               return;
             }
-            const assignments = types.map((type) => ({
-              type,
-              stars: 3 as const,
-            }));
-            if (!demandSatisfied(parentRemaining!, assignments)) return;
-            const ancestorsFit = grandparents.every((_, index) => {
+            if (!demandSatisfied(parentRemaining!, built)) return;
+            const ancestorsFit = grandparents.every((_, gpIdx) => {
               const remaining = remainingFactorDemand(
-                grandparentRequirements![index]!.demand,
-                assignments.slice(index * 2, index * 2 + 2),
+                grandparentRequirements![gpIdx]!.demand,
+                built.slice(gpIdx * 2, gpIdx * 2 + 2),
               );
               return demandSlotCount(remaining) <= 4;
             });
-            if (ancestorsFit) greatAssignments = assignments;
+            if (ancestorsFit) greatAssignments = built;
           };
-          visitGreatAssignments([]);
+          if (!greatAssignments) {
+            visitGreatAssignments([]);
+          } else if (!demandSatisfied(parentRemaining!, greatAssignments)) {
+            greatAssignments = undefined;
+          }
           if (!greatAssignments) continue;
 
           const positions: CompleteDesignPosition[] = slots.map(
@@ -9644,6 +10485,7 @@ function SuccessionPlanner({
               code: SLOT_CODES[slot],
               demand: grandparentRequirements![index]!.demand,
             })),
+            parentDemand: parentRequirement.demand,
             greatFactorRequirements: {
               parent: parentRemaining!,
               grandparents: [
@@ -10201,6 +11043,9 @@ function SuccessionPlanner({
         } satisfies ProbabilityFactor;
       });
     };
+    const targetDemandForMinReq: FactorDemand = Object.fromEntries(
+      targetInheritanceAllocations.map((item) => [item.type, item.stars]),
+    );
     const buildRankedResult = (
       probability: number,
       plan: TargetFactorPlan,
@@ -10216,6 +11061,50 @@ function SuccessionPlanner({
         maternal.representative.parentPosition,
       );
       const parentPairCompatibility = parentPair.total;
+      const toMinReqBranch = (
+        group: BranchProbabilityGroup,
+        branchKey: BranchKey,
+      ): MinimumRequirementBranchInput | null => {
+        const direct = resolvedPositions(group.representative.strategy);
+        const parentPos = direct.find((pos) => pos.generation === 1);
+        const gpPositions = direct.filter((pos) => pos.generation === 2);
+        if (!parentPos || gpPositions.length < 2) return null;
+        const gpSlots = branchConfigs[branchKey].grandparents;
+        const trainedGrandparentParents: MinimumRequirementBranchInput['trainedGrandparentParents'] =
+          [
+            capturedReuseMode === 'off' && trainedUmaSettings[gpSlots[0]]
+              ? [
+                  trainedUmaSettings[gpSlots[0]]!.parents[0].factor,
+                  trainedUmaSettings[gpSlots[0]]!.parents[1].factor,
+                ]
+              : undefined,
+            capturedReuseMode === 'off' && trainedUmaSettings[gpSlots[1]]
+              ? [
+                  trainedUmaSettings[gpSlots[1]]!.parents[0].factor,
+                  trainedUmaSettings[gpSlots[1]]!.parents[1].factor,
+                ]
+              : undefined,
+          ];
+        return {
+          parent: parentPos,
+          grandparents: [gpPositions[0], gpPositions[1]],
+          greatPositions: group.representative.strategy.positions.filter(
+            (pos) => pos.generation === 3,
+          ),
+          parentCareerDemand: group.representative.strategy.parentDemand || {},
+          trainedGrandparentParents,
+        };
+      };
+      const paternalMinBranch = toMinReqBranch(paternal, 'paternal');
+      const maternalMinBranch = toMinReqBranch(maternal, 'maternal');
+      const minReqByCode =
+        paternalMinBranch && maternalMinBranch
+          ? computeDesignMinimumRequirements({
+              targetDemand: targetDemandForMinReq,
+              paternal: paternalMinBranch,
+              maternal: maternalMinBranch,
+            })
+          : {};
       const materializeBranch = (group: BranchProbabilityGroup) =>
         resolvedPositions(group.representative.strategy).map((position) => {
           const detail =
@@ -10225,13 +11114,20 @@ function SuccessionPlanner({
           const compatibilityTitle = detail?.parent
             ? `${detail.formula} + 父母基础相性 ${parentPair.base} + ${parentPair.g1Source === 'detailed' ? '双亲胜鞍' : '双亲路线估算胜鞍'}共同 G1 ${parentPair.g1Count} 场 × ${G1_COMPATIBILITY_POINTS} = ${compatibility}`
             : detail?.formula;
+          const minimumRequirement = minReqByCode[position.code];
           const options = [
             ...(group.positionOptions.get(position.code)?.values() || []),
-          ].sort((left, right) => (left.uma?.id || 0) - (right.uma?.id || 0));
+          ]
+            .sort((left, right) => (left.uma?.id || 0) - (right.uma?.id || 0))
+            .map((option) => ({
+              ...option,
+              ...(minimumRequirement ? { minimumRequirement } : {}),
+            }));
           return {
             ...position,
             compatibility,
             compatibilityTitle,
+            ...(minimumRequirement ? { minimumRequirement } : {}),
             ...(options.length > 1
               ? {
                   alternatives: options,
@@ -12202,6 +13098,120 @@ function SuccessionPlanner({
       : 7;
     const factorStars = position.factor.stars || 3;
 
+    const twoSlotPairs = (types: FactorKey[]) => {
+      const pool = types.length ? types : (['turf'] as FactorKey[]);
+      const pairs: Array<[FactorAssignment, FactorAssignment]> = [];
+      for (let i = 0; i < pool.length; i += 1) {
+        for (let j = i; j < pool.length; j += 1) {
+          pairs.push([
+            { type: pool[i], stars: 3 },
+            { type: pool[j], stars: 3 },
+          ]);
+        }
+      }
+      return pairs;
+    };
+
+    const branchGreatSlotsFeasible = (
+      parentRem: FactorDemand,
+      firstGpDemand: FactorDemand,
+      secondGpDemand: FactorDemand,
+      firstFixedParents?: [FactorAssignment, FactorAssignment],
+      secondFixedParents?: [FactorAssignment, FactorAssignment],
+    ): boolean => {
+      const universe = ALL_APTITUDES.filter(
+        (type) =>
+          (parentRem[type] || 0) > 0 ||
+          (firstGpDemand[type] || 0) > 0 ||
+          (secondGpDemand[type] || 0) > 0,
+      );
+      const firstChoices: Array<[FactorAssignment, FactorAssignment]> =
+        firstFixedParents
+          ? [firstFixedParents]
+          : twoSlotPairs(universe).filter(
+              (pair) =>
+                demandSlotCount(remainingFactorDemand(firstGpDemand, pair)) <=
+                4,
+            );
+      if (!firstChoices.length) return false;
+      const secondChoices: Array<[FactorAssignment, FactorAssignment]> =
+        secondFixedParents
+          ? [secondFixedParents]
+          : twoSlotPairs(universe).filter(
+              (pair) =>
+                demandSlotCount(remainingFactorDemand(secondGpDemand, pair)) <=
+                4,
+            );
+      if (!secondChoices.length) return false;
+
+      for (const firstPair of firstChoices) {
+        const remAfterFirst = remainingFactorDemand(parentRem, firstPair);
+        if (!secondFixedParents && demandSlotCount(remAfterFirst) > 2) continue;
+        for (const secondPair of secondChoices) {
+          if (demandSatisfied(remAfterFirst, secondPair)) return true;
+        }
+      }
+      return false;
+    };
+
+    const sibIndex = position.code === grandparentCodes[0] ? 1 : 0;
+    const sibSlot = grandparents[sibIndex];
+    const sibPosition = grandparentPositions[sibIndex];
+    const sibTrained =
+      capturedReuseMode === 'off' ? trainedUmaSettings[sibSlot] : undefined;
+    const sibFixedParents: [FactorAssignment, FactorAssignment] | undefined =
+      sibTrained
+        ? [
+            {
+              type: sibTrained.parents[0].factor.type,
+              stars: sibTrained.parents[0].factor.stars,
+            },
+            {
+              type: sibTrained.parents[1].factor.type,
+              stars: sibTrained.parents[1].factor.stars,
+            },
+          ]
+        : undefined;
+    const parentTrained =
+      capturedReuseMode === 'off' ? trainedUmaSettings[parentSlot] : undefined;
+    const parentFixedInBranch = Boolean(lineage[parentSlot] || parentTrained);
+    const fixedParentDemand: FactorDemand | undefined = (() => {
+      if (position.generation !== 2 || !parentFixedInBranch) return undefined;
+      if (parentTrained) return {};
+      const fixedParentUma =
+        umaById.get(lineage[parentSlot]) || parentPosition?.uma;
+      if (!fixedParentUma) return undefined;
+      const pSetting = routeSettingForSlot(parentSlot, fixedParentUma.id);
+      const pProduced =
+        parentPosition?.factor && !parentPosition.factor.unconstrained
+          ? parentPosition.factor.type
+          : undefined;
+      return factorDemandForUma(
+        fixedParentUma,
+        pSetting.route,
+        pSetting.minimums,
+        pProduced,
+        factorProductionMinRank,
+      ).demand;
+    })();
+    const sibDemandForCheck: FactorDemand = (() => {
+      if (position.generation !== 2 || sibTrained || !sibPosition?.uma) {
+        return {};
+      }
+      const sSetting = routeSettingForSlot(sibSlot, sibPosition.uma.id);
+      const sProduced =
+        sibPosition.factor && !sibPosition.factor.unconstrained
+          ? sibPosition.factor.type
+          : undefined;
+      return factorDemandForUma(
+        sibPosition.uma,
+        sSetting.route,
+        sSetting.minimums,
+        sProduced,
+        factorProductionMinRank,
+      ).demand;
+    })();
+
     const results: RankedUmaPositionAlternative[] = [];
     data.umas.forEach((candidate) => {
       const isCurrent = candidate.id === position.uma?.id;
@@ -12221,6 +13231,150 @@ function SuccessionPlanner({
           demandSlotCount(requirement.demand) > MAX_INHERITANCE_SLOTS)
       ) {
         return;
+      }
+      if (!isCurrent && position.generation === 2 && fixedParentDemand) {
+        const gpFactorOptions: FactorAssignment[] =
+          position.factor.free || position.factor.unconstrained
+            ? [
+                position.factor,
+                ...ALL_APTITUDES.filter(
+                  (type) => (fixedParentDemand[type] || 0) > 0,
+                ).map((type): FactorAssignment => ({ type, stars: 3 })),
+              ]
+            : [position.factor];
+        const sibFactor: FactorAssignment = sibTrained
+          ? {
+              type: sibTrained.self.factor.type,
+              stars: sibTrained.self.factor.stars,
+            }
+          : sibPosition?.factor || {
+              type: 'turf',
+              stars: 3,
+              free: true,
+              unconstrained: true,
+            };
+        const branchWorks = gpFactorOptions.some((candFactor) => {
+          const candReq =
+            candFactor === position.factor
+              ? requirement
+              : factorDemandForUma(
+                  candidate,
+                  setting.route,
+                  setting.minimums,
+                  candFactor.unconstrained ? undefined : candFactor.type,
+                  factorProductionMinRank,
+                );
+          if (
+            candReq.impossible.length > 0 ||
+            demandSlotCount(candReq.demand) > MAX_INHERITANCE_SLOTS
+          ) {
+            return false;
+          }
+          const parentRem = remainingFactorDemand(fixedParentDemand, [
+            sibFactor,
+            candFactor,
+          ]);
+          return branchGreatSlotsFeasible(
+            parentRem,
+            candReq.demand,
+            sibDemandForCheck,
+            undefined,
+            sibFixedParents,
+          );
+        });
+        if (!branchWorks) return;
+      }
+      if (!isCurrent && position.generation === 1) {
+        const fixedGpEntries = grandparents.map((gpSlot, idx) => {
+          const gpTrained =
+            capturedReuseMode === 'off'
+              ? trainedUmaSettings[gpSlot]
+              : undefined;
+          const gpFixedId = lineage[gpSlot];
+          const gpUma = gpTrained
+            ? umaById.get(gpTrained.self.umaId)
+            : gpFixedId
+              ? umaById.get(gpFixedId)
+              : undefined;
+          const gpPos = grandparentPositions[idx];
+          return { gpSlot, gpTrained, gpUma, gpPos };
+        });
+        if (fixedGpEntries.some((entry) => entry.gpUma)) {
+          const gpFactors: FactorAssignment[] = fixedGpEntries.map((entry) =>
+            entry.gpTrained
+              ? {
+                  type: entry.gpTrained.self.factor.type,
+                  stars: entry.gpTrained.self.factor.stars,
+                }
+              : entry.gpPos?.factor || {
+                  type: 'turf',
+                  stars: 3,
+                  free: true,
+                  unconstrained: true,
+                },
+          );
+          const gpDemands: [FactorDemand, FactorDemand] = [
+            fixedGpEntries[0].gpTrained || !fixedGpEntries[0].gpUma
+              ? {}
+              : factorDemandForUma(
+                  fixedGpEntries[0].gpUma,
+                  routeSettingForSlot(
+                    fixedGpEntries[0].gpSlot,
+                    fixedGpEntries[0].gpUma.id,
+                  ).route,
+                  routeSettingForSlot(
+                    fixedGpEntries[0].gpSlot,
+                    fixedGpEntries[0].gpUma.id,
+                  ).minimums,
+                  gpFactors[0].unconstrained ? undefined : gpFactors[0].type,
+                  factorProductionMinRank,
+                ).demand,
+            fixedGpEntries[1].gpTrained || !fixedGpEntries[1].gpUma
+              ? {}
+              : factorDemandForUma(
+                  fixedGpEntries[1].gpUma,
+                  routeSettingForSlot(
+                    fixedGpEntries[1].gpSlot,
+                    fixedGpEntries[1].gpUma.id,
+                  ).route,
+                  routeSettingForSlot(
+                    fixedGpEntries[1].gpSlot,
+                    fixedGpEntries[1].gpUma.id,
+                  ).minimums,
+                  gpFactors[1].unconstrained ? undefined : gpFactors[1].type,
+                  factorProductionMinRank,
+                ).demand,
+          ];
+          const gpFixedParents = fixedGpEntries.map((entry) =>
+            entry.gpTrained
+              ? ([
+                  {
+                    type: entry.gpTrained.parents[0].factor.type,
+                    stars: entry.gpTrained.parents[0].factor.stars,
+                  },
+                  {
+                    type: entry.gpTrained.parents[1].factor.type,
+                    stars: entry.gpTrained.parents[1].factor.stars,
+                  },
+                ] as [FactorAssignment, FactorAssignment])
+              : undefined,
+          );
+          const parentRem = remainingFactorDemand(
+            requirement.demand,
+            gpFactors,
+          );
+          if (
+            !branchGreatSlotsFeasible(
+              parentRem,
+              gpDemands[0],
+              gpDemands[1],
+              gpFixedParents[0],
+              gpFixedParents[1],
+            )
+          ) {
+            return;
+          }
+        }
       }
 
       let inRaceFactorJump: CompleteDesignPosition['inRaceFactorJump'];
@@ -13076,10 +14230,15 @@ function SuccessionPlanner({
             ) : calculationComplete ? (
               <div className="successionCompleteDesignIssues successionStandaloneIssue">
                 <strong>未找到可行的种马路线</strong>
-                {!hasOwnCapturedUma && (
+                {capturedReuseMode !== 'off' && !hasOwnCapturedUma ? (
                   <span>
-                    请进入“优俊少女名人堂” 和
-                    养成选种马界面，让程序获取自己的马娘信息。
+                    {embedded
+                      ? '当前尚未载入自有马娘数据，请先登录账号或刷新种马数据后重试。'
+                      : '请进入“优俊少女名人堂” 和 养成选种马界面，让程序获取自己的马娘信息。'}
+                  </span>
+                ) : (
+                  <span>
+                    当前固定的马娘、赛程最低适性或红因子目标存在冲突，可放宽适性要求或调整固定位置后重试。
                   </span>
                 )}
               </div>
@@ -13240,6 +14399,7 @@ export default function SuccessionPlannerPage({
         successionG1SaddleIds={successionG1SaddleIds}
         successionFactorMeta={successionFactorMeta}
         defaultAccountId={defaultAccountId}
+        embedded={embedded}
       />
       <ScanQueueDialog
         open={playerScanOpen}

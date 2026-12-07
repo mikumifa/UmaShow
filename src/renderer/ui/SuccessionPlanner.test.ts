@@ -1,4 +1,5 @@
 import {
+  candidateMatchesExtraFactorFilters,
   capturedFactorBaseProbability,
   capturedFactorInheritanceProbability,
   capturedFactorTargetProbability,
@@ -16,6 +17,7 @@ import {
   combinedSkillTargetProbability,
   compareCombinedProbabilityPriority,
   comparePendingBranchGreedyPriority,
+  computeDesignMinimumRequirements,
   detailedCommonG1Count,
   isLegacyDefaultInheritanceAptitude,
   lineageSlotExcludedUmaIds,
@@ -25,6 +27,7 @@ import {
   pendingCapturedParentPairValid,
   pendingParentAptitudeDemandSatisfied,
   parentPairCompatibilityTotal,
+  positionMinimumRequirementParts,
   probabilityAtLeastOnce,
   selectGreedyPendingBranchCandidate,
   winSaddleCompatibilityBonus,
@@ -1048,5 +1051,194 @@ describe('normalizeSuccessionIndex', () => {
         cardId: 100102,
       }),
     ).toBe(true);
+  });
+});
+
+describe('computeDesignMinimumRequirements and extra factor filters', () => {
+  test('computes minimum self stars (1★ instead of forced 3★) for parent and grandparents', () => {
+    const reqs = computeDesignMinimumRequirements({
+      targetDemand: { short: 7 },
+      paternal: {
+        parent: { code: 'A', factor: { type: 'short', stars: 3 } },
+        grandparents: [
+          { code: 'AA', factor: { type: 'short', stars: 3 } },
+          { code: 'AB', factor: { type: 'short', stars: 3 } },
+        ],
+        greatPositions: [],
+        parentCareerDemand: {},
+      },
+      maternal: {
+        parent: {
+          code: 'B',
+          factor: { type: 'short', stars: 3, free: true },
+        },
+        grandparents: [
+          { code: 'BA', factor: { type: 'turf', stars: 3, free: true, unconstrained: true } },
+          { code: 'BB', factor: { type: 'turf', stars: 3, free: true, unconstrained: true } },
+        ],
+        greatPositions: [],
+        parentCareerDemand: {},
+      },
+    });
+
+    // Parent A needs 7★ across A + AA + AB: self ≥1★, parents ≥4★, combined ≥7★
+    expect(reqs.A).toEqual({
+      self: { type: 'short', minStars: 1 },
+      parents: { short: 4 },
+      combined: { short: 7 },
+    });
+    // Grandparent AA only needs 1★ self (A=3 + AB=3 + AA=1 = 7) and no parent demand
+    expect(reqs.AA).toEqual({
+      self: { type: 'short', minStars: 1 },
+      parents: {},
+      combined: { short: 1 },
+    });
+    // Free maternal branch has no mandatory red factor requirement
+    expect(reqs.B).toEqual({ parents: {}, combined: {} });
+    expect(reqs.BA).toEqual({ parents: {}, combined: {} });
+  });
+
+  test('derives exact grandparent self + parents demand when fixing parent career aptitude with a trained sibling', () => {
+    // Parent B needs dirt ≥10★. Trained sibling BA has short 3★ self, dirt 2★ + middle 3★ parents.
+    // Remaining dirt for BB + BBA + BBB = 8★ -> BB self ≥2★, BB parents ≥5★, BB combined ≥8★.
+    const reqs = computeDesignMinimumRequirements({
+      targetDemand: { short: 1 },
+      paternal: {
+        parent: { code: 'A', factor: { type: 'turf', stars: 3, free: true, unconstrained: true } },
+        grandparents: [
+          { code: 'AA', factor: { type: 'turf', stars: 3, free: true, unconstrained: true } },
+          { code: 'AB', factor: { type: 'turf', stars: 3, free: true, unconstrained: true } },
+        ],
+        greatPositions: [],
+        parentCareerDemand: {},
+      },
+      maternal: {
+        parent: { code: 'B', factor: { type: 'turf', stars: 3, free: true, unconstrained: true } },
+        grandparents: [
+          { code: 'BA', factor: { type: 'short', stars: 3 } },
+          { code: 'BB', factor: { type: 'dirt', stars: 3 } },
+        ],
+        greatPositions: [
+          { factor: { type: 'dirt', stars: 2 } },
+          { factor: { type: 'middle', stars: 3 } },
+          { factor: { type: 'dirt', stars: 3 } },
+          { factor: { type: 'dirt', stars: 3 } },
+        ],
+        parentCareerDemand: { dirt: 10 },
+        trainedGrandparentParents: [
+          [
+            { type: 'dirt', stars: 2 },
+            { type: 'middle', stars: 3 },
+          ],
+          undefined,
+        ],
+      },
+    });
+
+    expect(reqs.BB).toEqual({
+      self: { type: 'dirt', minStars: 2 },
+      parents: { dirt: 5 },
+      combined: { dirt: 8 },
+    });
+
+    const parts = positionMinimumRequirementParts(reqs.BB);
+    expect(parts).toEqual([
+      { label: '本体', text: '泥地 ≥2★' },
+      { label: '父辈', text: '泥地 ≥5★' },
+      { label: '本体+父辈', text: '泥地 ≥8★' },
+    ]);
+
+    const bbPos = {
+      uma: { id: 1026 },
+      factor: { type: 'dirt' as const, stars: 3 as const },
+      minimumRequirement: reqs.BB,
+    } as any;
+
+    // 2★ self + 3★ + 3★ parents = 8★ -> PASSES (no forced 3★!)
+    expect(
+      capturedUmaMatchesGeneratedCandidate(
+        {
+          umaId: 1026,
+          cardId: 102601,
+          factor: { type: 'dirt', stars: 2 },
+          parents: [
+            { factor: { type: 'dirt', stars: 3 } },
+            { factor: { type: 'dirt', stars: 3 } },
+          ],
+        } as any,
+        bbPos,
+      ),
+    ).toBe(true);
+
+    // 1★ self + 3★ + 3★ parents = 7★ < 8★ -> REJECTED
+    expect(
+      capturedUmaMatchesGeneratedCandidate(
+        {
+          umaId: 1026,
+          cardId: 102601,
+          factor: { type: 'dirt', stars: 1 },
+          parents: [
+            { factor: { type: 'dirt', stars: 3 } },
+            { factor: { type: 'dirt', stars: 3 } },
+          ],
+        } as any,
+        bbPos,
+      ),
+    ).toBe(false);
+
+    // 2★ self + 3★ + 2★ parents = 7★ < 8★ -> REJECTED
+    expect(
+      capturedUmaMatchesGeneratedCandidate(
+        {
+          umaId: 1026,
+          cardId: 102601,
+          factor: { type: 'dirt', stars: 2 },
+          parents: [
+            { factor: { type: 'dirt', stars: 3 } },
+            { factor: { type: 'dirt', stars: 2 } },
+          ],
+        } as any,
+        bbPos,
+      ),
+    ).toBe(false);
+  });
+
+  test('candidateMatchesExtraFactorFilters filters optional red and blue stars accurately', () => {
+    const candidate = {
+      factor: { type: 'short', stars: 2 },
+      blueFactor: { type: 'speed', stars: 3 },
+      parents: [
+        {
+          factor: { type: 'dirt', stars: 3 },
+          blueFactor: { type: 'speed', stars: 3 },
+        },
+        {
+          factor: { type: 'dirt', stars: 2 },
+          blueFactor: { type: 'stamina', stars: 2 },
+        },
+      ],
+    } as any;
+
+    expect(
+      candidateMatchesExtraFactorFilters(
+        candidate,
+        [{ type: 'short', minSelfStars: 2 }, { type: 'dirt', minTotalStars: 5 }],
+        [{ type: 'speed', minTotalStars: 6 }],
+      ),
+    ).toBe(true);
+    expect(
+      candidateMatchesExtraFactorFilters(
+        candidate,
+        [{ type: 'short', minSelfStars: 3 }],
+        [],
+      ),
+    ).toBe(false);
+    expect(
+      candidateMatchesExtraFactorFilters(
+        candidate,
+        [],
+        [{ type: 'speed', minTotalStars: 7 }],
+      ),
+    ).toBe(false);
   });
 });

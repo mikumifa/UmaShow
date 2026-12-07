@@ -233,12 +233,31 @@ function mergeDashboardResponses(index: unknown, options: unknown) {
     index && typeof index === 'object' && !Array.isArray(index)
       ? (index as UnknownRecord)
       : {};
+  const indexData = responseData(index) as UnknownRecord;
+  const optionsData = responseData(options) as UnknownRecord;
+  const merged: UnknownRecord = {
+    ...indexData,
+    ...optionsData,
+  };
+  if (
+    Array.isArray(indexData.trained_chara) &&
+    indexData.trained_chara.length > 0 &&
+    (!Array.isArray(optionsData.trained_chara) ||
+      optionsData.trained_chara.length === 0)
+  ) {
+    merged.trained_chara = indexData.trained_chara;
+  }
+  if (
+    Array.isArray(indexData.trained_chara_array) &&
+    indexData.trained_chara_array.length > 0 &&
+    (!Array.isArray(optionsData.trained_chara_array) ||
+      optionsData.trained_chara_array.length === 0)
+  ) {
+    merged.trained_chara_array = indexData.trained_chara_array;
+  }
   return {
     ...root,
-    data: {
-      ...responseData(index),
-      ...responseData(options),
-    },
+    data: merged,
   };
 }
 

@@ -183,6 +183,35 @@ describe('bilibiliUmaLibrary adapter', () => {
     });
     expect(fixed.cardIds).toEqual([100102]);
     expect(fixed.factorFilters).toEqual([]);
+
+    const minReqSearch = buildBilibiliSearchForPosition({
+      umaId: 1026,
+      availableCardIds: [102601],
+      minimumRequirement: {
+        self: { type: 'dirt', minStars: 2 },
+        parents: { dirt: 5 },
+        combined: { dirt: 8 },
+      },
+      extraRedFilters: [
+        { type: 'dirt', minSelfStars: 3 },
+        { type: 'short', minTotalStars: 3 },
+      ],
+      extraBlueFilters: [{ type: 'speed', minTotalStars: 6 }],
+    });
+    expect(minReqSearch.factorFilters).toEqual([
+      {
+        type: 1,
+        values: [{ num: 1, rarity: 6 }],
+      },
+      {
+        type: 2,
+        values: [
+          { num: 12, self_rarity: 3 },
+          { num: 12, rarity: 8 },
+          { num: 31, rarity: 3 },
+        ],
+      },
+    ]);
   });
 });
 

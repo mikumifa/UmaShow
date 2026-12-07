@@ -1502,18 +1502,39 @@ export default function AutoResearch() {
       }
       const options =
         localDashboardOptions || accountOptionsCache.current.get(accountId);
+      const mergedDashboard =
+        responseOwner !== 'none' && responseDashboard
+          ? {
+              ...emptyAccountOptions(),
+              ...(options || {}),
+              ...responseDashboard,
+              umas:
+                responseDashboard.umas?.length || !options?.umas?.length
+                  ? responseDashboard.umas || []
+                  : options.umas,
+              supports:
+                responseDashboard.supports?.length || !options?.supports?.length
+                  ? responseDashboard.supports || []
+                  : options.supports,
+              decks:
+                responseDashboard.decks?.length || !options?.decks?.length
+                  ? responseDashboard.decks || []
+                  : options.decks,
+              parents:
+                responseDashboard.parents?.length || !options?.parents?.length
+                  ? responseDashboard.parents || []
+                  : options.parents,
+              friends:
+                responseDashboard.friends?.length || !options?.friends?.length
+                  ? responseDashboard.friends || []
+                  : options.friends,
+            }
+          : undefined;
       const normalized = {
         ...response,
         runtime: normalizedRuntime,
         automation: responseAutomation,
-        dashboard:
-          responseOwner !== 'none' && responseDashboard
-            ? {
-                ...emptyAccountOptions(),
-                ...(options || {}),
-                ...responseDashboard,
-              }
-            : undefined,
+        dashboard: mergedDashboard,
       } as SessionResponse;
       setSession(normalized);
       updateRuntime(accountId, normalized);
