@@ -1347,9 +1347,13 @@ function CareerTab(props: CareerTabProps) {
                           selected
                           viewOnly
                           disabled={false}
+                          favorite={isFavoriteParent(selectedParent)}
+                          showHeadingFavorite={false}
+                          onToggleFavorite={() =>
+                            toggleFavoriteParent(selectedParent, selectedParent)
+                          }
                           compatibility={compatibility}
                           onSelect={() => setParentPickerSlot(slotNumber)}
-                          heading={`继承马娘 ${slotNumber}`}
                           headingActions={
                             <>
                               <PlannerButton

@@ -1198,20 +1198,29 @@ function OfflineCareerSettings({
                         selected
                         viewOnly
                         disabled={false}
+                        favorite={isFavoriteParent(selectedLineageParent)}
+                        showHeadingFavorite={false}
+                        onToggleFavorite={() =>
+                          toggleFavoriteParent(
+                            selectedLineageParent,
+                            selectedLineageParent,
+                          )
+                        }
                         onSelect={() => setSpecificLineagePickerOpen(true)}
                         heading={
-                          <>
-                            {selectedLineageParent.name}
-                            <small className="mt-1 flex flex-wrap items-center gap-1 text-gray-500">
-                              {selectedLineageParentRental && <RentalParentBadge />}
+                          <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
+                            {selectedLineageParentRental && <RentalParentBadge />}
+                            <span className="truncate">
                               {selectedLineageParentRental
                                 ? selectedLineageParent.owner_name || '未知玩家'
-                                : '自己的马娘'}
-                              {selectedLineageParent.rank_score
-                                ? ` · 评分 ${selectedLineageParent.rank_score}`
-                                : ''}
-                            </small>
-                          </>
+                                : '自己'}
+                            </span>
+                            {selectedLineageParent.rank_score ? (
+                              <small className="font-normal text-gray-500">
+                                评分 {selectedLineageParent.rank_score}
+                              </small>
+                            ) : null}
+                          </span>
                         }
                         headingActions={
                           <>

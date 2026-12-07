@@ -212,6 +212,29 @@ describe('bilibiliUmaLibrary adapter', () => {
         ],
       },
     ]);
+
+    const cappedSearch = buildBilibiliSearchForPosition({
+      umaId: 1026,
+      availableCardIds: [102601],
+      minimumRequirement: {
+        self: { type: 'short', minStars: 1 },
+        parents: { dirt: 1 },
+        combined: { short: 2, dirt: 1 },
+      },
+      extraRedFilters: [{ type: 'turf', minTotalStars: 1 }],
+      extraBlueFilters: [
+        { type: 'speed', minTotalStars: 1 },
+        { type: 'stamina', minTotalStars: 1 },
+        { type: 'power', minTotalStars: 1 },
+        { type: 'guts', minTotalStars: 1 },
+      ],
+    });
+    expect(
+      cappedSearch.factorFilters?.find((f) => f.type === 2)?.values.length,
+    ).toBe(3);
+    expect(
+      cappedSearch.factorFilters?.find((f) => f.type === 1)?.values.length,
+    ).toBe(3);
   });
 });
 

@@ -14,12 +14,13 @@ import {
 } from 'renderer/utils/parentFactorFilters';
 import { useFavoriteParents } from 'renderer/utils/favoriteParents';
 import { countReferenceG1Saddles } from 'renderer/utils/saddleSchedule';
-import { UMDB } from 'renderer/utils/umdb';
 import ParentFactorFilters, {
   PARENT_APTITUDE_FACTOR_GROUPS,
 } from './ParentFactorFilters';
 import {
+  parentCharaName,
   ParentChoiceCard,
+  parentOwnerLabel,
   ParentSourceTabs,
   type ParentSourceTabValue,
   umaSkinIconPath,
@@ -68,10 +69,6 @@ function parentFactorStars(
       })
       .map((factor) => factor.stars),
   );
-}
-
-function parentDisplayName(parent: Parent) {
-  return UMDB.cards?.[parent.card_id]?.name || parent.name;
 }
 
 type Props = {
@@ -436,6 +433,7 @@ export default function BreedingScheduleDialog({
                 return (
                   <span
                     key={parent.selection_id}
+                    title={`${parentOwnerLabel(parent)}的${parentCharaName(parent)}`}
                     className="inline-flex min-w-0 items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-caption text-slate-700"
                   >
                     <PlannerPortrait
@@ -444,13 +442,10 @@ export default function BreedingScheduleDialog({
                         parent.rarity,
                         parent.race_cloth_id,
                       )}
-                      alt={parent.name}
+                      alt={parentCharaName(parent)}
                       size="small"
                     />
-                    <span className="max-w-[9rem] truncate font-medium">
-                      {parentDisplayName(parent)}
-                    </span>
-                    <span className="shrink-0 tabular-nums text-slate-500">
+                    <span className="shrink-0 tabular-nums font-medium text-slate-600">
                       G1 {count} 场
                     </span>
                   </span>

@@ -1,5 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { ParentFactorFilter } from 'renderer/utils/parentFactorFilters';
+import {
+  getFactorFilterDisabledReason,
+  isParentFactorFilterSetFeasible,
+  type ParentFactorFilter,
+  type ParentFactorFilterConstraints,
+} from 'renderer/utils/parentFactorFilters';
 
 export const PARENT_ATTRIBUTE_FACTORS = [
   { factor_group_id: 1, name: '速度' },
@@ -39,14 +44,30 @@ export const PARENT_APTITUDE_FACTOR_GROUPS = [
 export default function ParentFactorFilters({
   filters,
   setFilters,
+  constraints,
 }: {
   filters: ParentFactorFilter[];
   setFilters: Dispatch<SetStateAction<ParentFactorFilter[]>>;
+  constraints?: ParentFactorFilterConstraints;
 }) {
   const groups = [
     { title: '属性', rows: [{ label: '', factors: PARENT_ATTRIBUTE_FACTORS }] },
     { title: '适应性', rows: PARENT_APTITUDE_FACTOR_GROUPS },
   ];
+  const isOptionFeasible = (
+    groupId: number,
+    scope: ParentFactorFilter['scope'],
+    minimumStars: number,
+    currentValue: string,
+  ) => {
+    if (`${scope}:${minimumStars}` === currentValue) return true;
+    return isParentFactorFilterSetFeasible(
+      filters.map((item) =>
+        item.groupId === groupId ? { ...item, scope, minimumStars } : item,
+      ),
+      constraints,
+    );
+  };
   return (
     <div className="autoResearchAdaptiveColumns grid gap-2">
       {groups.map((group) => (
@@ -73,6 +94,17 @@ export default function ParentFactorFilters({
                   const selected = filters.find(
                     (item) => item.groupId === factor.factor_group_id,
                   );
+                  const disabledReason = selected
+                    ? ''
+                    : getFactorFilterDisabledReason(
+                        filters,
+                        factor.factor_group_id,
+                        constraints,
+                      );
+                  const disabled = Boolean(disabledReason);
+                  const selectedValue = selected
+                    ? `${selected.scope}:${selected.minimumStars}`
+                    : '';
                   return (
                     <div
                       key={factor.factor_group_id}
@@ -81,7 +113,10 @@ export default function ParentFactorFilters({
                       <button
                         type="button"
                         aria-pressed={Boolean(selected)}
-                        onClick={() =>
+                        disabled={disabled}
+                        title={disabledReason || undefined}
+                        onClick={() => {
+                          if (disabled) return;
                           setFilters((current) =>
                             selected
                               ? current.filter(
@@ -96,16 +131,22 @@ export default function ParentFactorFilters({
                                     minimumStars: 0,
                                   },
                                 ],
-                          )
-                        }
-                        className={`rounded-md border px-2.5 py-1 text-caption font-medium transition-colors ${selected ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200'}`}
+                          );
+                        }}
+                        className={`rounded-md border px-2.5 py-1 text-caption font-medium transition-colors ${
+                          selected
+                            ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
+                            : disabled
+                              ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-55'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200'
+                        }`}
                       >
                         {factor.name}
                       </button>
                       {selected && (
                         <select
                           aria-label={`${factor.name}星级`}
-                          value={`${selected.scope}:${selected.minimumStars}`}
+                          value={selectedValue}
                           onChange={(event) => {
                             const [scope, stars] =
                               event.target.value.split(':');
@@ -124,11 +165,31 @@ export default function ParentFactorFilters({
                           }}
                           className="min-h-8 min-w-0 rounded-md border border-indigo-200 bg-white px-2 py-1 text-caption text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                         >
-                          <option value="lineage:0">不限星级</option>
+                          <option
+                            value="lineage:0"
+                            disabled={
+                              !isOptionFeasible(
+                                factor.factor_group_id,
+                                'lineage',
+                                0,
+                                selectedValue,
+                              )
+                            }
+                          >
+                            不限星级
+                          </option>
                           {[1, 2, 3].map((stars) => (
                             <option
                               key={`self:${stars}`}
                               value={`self:${stars}`}
+                              disabled={
+                                !isOptionFeasible(
+                                  factor.factor_group_id,
+                                  'self',
+                                  stars,
+                                  selectedValue,
+                                )
+                              }
                             >
                               本体 ≥{stars}★
                             </option>
@@ -140,6 +201,14 @@ export default function ParentFactorFilters({
                             <option
                               key={`lineage:${stars}`}
                               value={`lineage:${stars}`}
+                              disabled={
+                                !isOptionFeasible(
+                                  factor.factor_group_id,
+                                  'lineage',
+                                  stars,
+                                  selectedValue,
+                                )
+                              }
                             >
                               ≥{stars}★
                             </option>

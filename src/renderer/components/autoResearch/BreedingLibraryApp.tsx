@@ -10,7 +10,7 @@ import {
 } from 'renderer/utils/parentFactorFilters';
 import { countReferenceG1Saddles } from 'renderer/utils/saddleSchedule';
 import { useSuccessionScanQueue } from 'renderer/utils/successionScanQueue';
-import { loadUMDB, UMDB } from 'renderer/utils/umdb';
+import { loadUMDB } from 'renderer/utils/umdb';
 import ParentFactorFilters, {
   PARENT_APTITUDE_FACTOR_GROUPS,
 } from './ParentFactorFilters';
@@ -352,12 +352,18 @@ export default function BreedingLibraryApp({
                   selected={false}
                   disabled={false}
                   viewOnly
-                  onSelect={() => undefined}
-                  heading={
-                    <span className="truncate">
-                      {UMDB.cards?.[parent.card_id]?.name || parent.name}
-                    </span>
+                  favorite={fav}
+                  showHeadingFavorite={false}
+                  onToggleFavorite={() =>
+                    toggleFavorite(
+                      {
+                        ...parent,
+                        origin: tab === 'scanned' ? 'scanned' : 'local',
+                      },
+                      parent,
+                    )
                   }
+                  onSelect={() => undefined}
                   headingActions={
                     <div className="flex items-center gap-1.5">
                       {viewerIdStr ? (

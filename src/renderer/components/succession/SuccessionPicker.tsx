@@ -1,6 +1,7 @@
 /* eslint-disable jsx-a11y/label-has-associated-control, jsx-a11y/no-autofocus, jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-static-element-interactions */
 import { ReactNode, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Star } from 'lucide-react';
 import {
   ANDROID_BACK_PRIORITY,
   useAndroidBack,
@@ -250,6 +251,8 @@ export function SuccessionFactorDetailModal({
   title,
   description,
   members,
+  favorite,
+  onToggleFavorite,
   onClose,
   onSelect,
 }: {
@@ -257,6 +260,8 @@ export function SuccessionFactorDetailModal({
   title: string;
   description: string;
   members: SuccessionFactorDetailMember[];
+  favorite?: boolean;
+  onToggleFavorite?: () => void;
   onClose: () => void;
   onSelect?: () => void;
 }) {
@@ -286,6 +291,25 @@ export function SuccessionFactorDetailModal({
         ))}
       </div>
       <footer className="successionCapturedDetailActions">
+        {onToggleFavorite ? (
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-label={favorite ? '取消收藏' : '收藏种马'}
+            title={favorite ? '取消收藏' : '收藏种马'}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-label font-semibold transition ${
+              favorite
+                ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-amber-300 hover:text-amber-600'
+            }`}
+          >
+            <Star
+              size={14}
+              className={favorite ? 'fill-amber-400 text-amber-500' : ''}
+            />
+            {favorite ? '已收藏' : '收藏'}
+          </button>
+        ) : null}
         <PlannerButton variant="secondary" onClick={onClose}>
           关闭
         </PlannerButton>

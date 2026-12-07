@@ -70,3 +70,51 @@ test('all conditions must match; self excludes ancestors while lineage includes 
   ).toBe(false);
   expect(matchesParentFactorFilters(parent, [])).toBe(true);
 });
+
+test('disables additional factors and infeasible star options when 3 slots or Bilibili 3-item cap is reached', () => {
+  function ConstrainedFilters() {
+    const [filters, setFilters] = useState<ParentFactorFilter[]>([]);
+    return (
+      <ParentFactorFilters
+        filters={filters}
+        setFilters={setFilters}
+        constraints={{
+          redBase: {
+            self: { groupId: 31, minStars: 1 },
+            combined: { 31: 2, 12: 1 },
+            parents: { 12: 1 },
+          },
+          maxApiEntriesPerColor: 3,
+        }}
+      />
+    );
+  }
+  const { getByRole } = render(<ConstrainedFilters />);
+  // Already 3 Bilibili red entries ({31 self_rarity:1}, {31 rarity:2}, {12 rarity:1})
+  // so adding 草地 must be disabled instead of triggering a Bilibili API error.
+  expect(getByRole('button', { name: '草地' })).toBeDisabled();
+  expect(getByRole('button', { name: '长距离' })).toBeDisabled();
+  // Factors already covered by base requirements remain clickable so users can tighten stars.
+  expect(getByRole('button', { name: '短距离' })).not.toBeDisabled();
+  expect(getByRole('button', { name: '泥地' })).not.toBeDisabled();
+
+  // Blue factors remain selectable up to 3 slots.
+  fireEvent.click(getByRole('button', { name: '速度' }));
+  fireEvent.click(getByRole('button', { name: '耐力' }));
+  fireEvent.click(getByRole('button', { name: '力量' }));
+  expect(getByRole('button', { name: '毅力' })).toBeDisabled();
+  expect(getByRole('button', { name: '智力' })).toBeDisabled();
+
+  // Deselecting re-enables the remaining blue factors.
+  fireEvent.click(getByRole('button', { name: '力量' }));
+  expect(getByRole('button', { name: '毅力' })).not.toBeDisabled();
+
+  // Selecting 速度 ≥7★ consumes all 3 blue slots? Wait: 耐力 is also selected so ≥7★ is disabled!
+  const speedSelect = getByRole('combobox', { name: '速度星级' });
+  expect(
+    within(speedSelect).getByRole('option', { name: '≥7★' }),
+  ).toBeDisabled();
+  expect(
+    within(speedSelect).getByRole('option', { name: '≥6★' }),
+  ).not.toBeDisabled();
+});

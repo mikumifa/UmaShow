@@ -142,6 +142,16 @@
   font-size: var(--uma-type-data);
 }
 
+.plannerLineageHeading > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plannerLineageHeading > div {
+  flex: none;
+}
+
 .plannerLineageCard.factorFocused {
   height: 100%;
 }

@@ -40,6 +40,9 @@ import SkillSelector, {
 import {
   type AdaptedBilibiliParent,
   adaptBilibiliRecordToDashboardParent,
+  APTITUDE_KEY_TO_GROUP_ID,
+  type AptitudeFactorKey,
+  BILIBILI_MAX_FACTOR_FILTERS_PER_COLOR,
   type BilibiliUmaAuthInfo,
   BLUE_GROUP_ID_TO_KEY,
   buildBilibiliSearchForPosition,
@@ -49,7 +52,12 @@ import {
   getBilibiliUmaBridge,
   GROUP_ID_TO_APTITUDE_KEY,
 } from 'renderer/utils/bilibiliUmaLibrary';
-import type { ParentFactorFilter } from 'renderer/utils/parentFactorFilters';
+import {
+  type FactorColorBaseRequirement,
+  matchesParentFactorFilters,
+  type ParentFactorFilter,
+  type ParentFactorFilterConstraints,
+} from 'renderer/utils/parentFactorFilters';
 import {
   ANDROID_BACK_PRIORITY,
   useAndroidBack,
@@ -4148,15 +4156,18 @@ function CapturedUmaDetailModal({
   onSelect?: () => void;
   onClose: () => void;
 }) {
+  const { isFavorite, toggleFavorite } = useFavoriteParents();
   const members = [
     { label: '本体', member: candidate },
     { label: '父辈 1', member: candidate.parents[0] },
     { label: '父辈 2', member: candidate.parents[1] },
   ];
+  const ownerLabel =
+    candidate.source === 'own' ? '自己' : candidate.ownerName || '未知玩家';
   return (
     <SuccessionFactorDetailModal
-      ariaLabel={`${candidate.name}全部因子`}
-      title={UMDB.cards[candidate.cardId]?.name || candidate.name}
+      ariaLabel={`${ownerLabel}的${candidate.name}全部因子`}
+      title={`${ownerLabel}的${candidate.name}`}
       description={`${
         candidate.source === 'own'
           ? '自己的马娘'
@@ -4165,11 +4176,12 @@ function CapturedUmaDetailModal({
       members={members.map(({ label, member }) => ({
         key: `${label}:${member.trainedCharaId}:${member.cardId}`,
         label,
-        name: UMDB.cards[member.cardId]?.name || member.name,
-        subtitle: member.name,
+        name: member.name,
         portrait: <CapturedMemberPortrait member={member} />,
         factors: capturedMemberDetailFactors(member),
       }))}
+      favorite={isFavorite(candidate)}
+      onToggleFavorite={() => toggleFavorite(candidate)}
       onSelect={onSelect}
       onClose={onClose}
     />
@@ -4307,7 +4319,6 @@ function CapturedUmaPickerModal({
       {displayedVisible.length ? (
         <div className="successionCapturedPickerGrid">
           {displayedVisible.map((candidate) => {
-              const dressName = UMDB.cards[candidate.cardId]?.name;
               const previews = compatibilityPreviews(candidate);
               const fav = isFavorite(candidate);
               return (
@@ -4337,12 +4348,8 @@ function CapturedUmaPickerModal({
                   }
                   member={{
                     key: candidate.selectionId,
-                    name: dressName || candidate.name,
+                    name: candidate.name,
                     subtitle: `${
-                      dressName && dressName !== candidate.name
-                        ? `${candidate.name} · `
-                        : ''
-                    }${
                       candidate.source === 'own'
                         ? '自己的马娘'
                         : `借用 · ${candidate.ownerName}`
@@ -4353,7 +4360,7 @@ function CapturedUmaPickerModal({
                   parents={candidate.parents.map((parent, index) => ({
                     key: `${candidate.selectionId}:${parent.trainedCharaId}:${parent.umaId}`,
                     label: `父辈 ${index + 1}`,
-                    name: UMDB.cards[parent.cardId]?.name || parent.name,
+                    name: parent.name,
                     portrait: <CapturedMemberPortrait member={parent} />,
                     factors: capturedMemberSummaryFactors(parent),
                   }))}
@@ -4603,6 +4610,37 @@ function MatchingCapturedUmaModal({
     () => effectivePositionMinimumRequirement(position),
     [position],
   );
+  const factorFilterConstraints = useMemo<ParentFactorFilterConstraints>(() => {
+    const redBase: FactorColorBaseRequirement = {};
+    if (baseMinRequirement.self) {
+      redBase.self = {
+        groupId: APTITUDE_KEY_TO_GROUP_ID[baseMinRequirement.self.type],
+        minStars: baseMinRequirement.self.minStars,
+      };
+    }
+    const parents: Record<number, number> = {};
+    Object.entries(baseMinRequirement.parents || {}).forEach(([key, stars]) => {
+      if (stars && stars > 0) {
+        parents[APTITUDE_KEY_TO_GROUP_ID[key as AptitudeFactorKey]] = stars;
+      }
+    });
+    if (Object.keys(parents).length > 0) redBase.parents = parents;
+    const combined: Record<number, number> = {};
+    Object.entries(baseMinRequirement.combined || {}).forEach(
+      ([key, stars]) => {
+        if (stars && stars > 0) {
+          combined[APTITUDE_KEY_TO_GROUP_ID[key as AptitudeFactorKey]] = stars;
+        }
+      },
+    );
+    if (Object.keys(combined).length > 0) redBase.combined = combined;
+    return {
+      redBase,
+      ...(sourceTab === 'bili'
+        ? { maxApiEntriesPerColor: BILIBILI_MAX_FACTOR_FILTERS_PER_COLOR }
+        : {}),
+    };
+  }, [baseMinRequirement, sourceTab]);
   const {
     extraRedFilters: effectiveExtraRedFilters,
     extraBlueFilters,
@@ -4688,8 +4726,13 @@ function MatchingCapturedUmaModal({
           ),
         )
       : biliItems;
-    if (!keyword) return parentMatched;
-    return parentMatched.filter((item) =>
+    const factorMatched = factorFilters.length
+      ? parentMatched.filter((item) =>
+          matchesParentFactorFilters(item, factorFilters),
+        )
+      : parentMatched;
+    if (!keyword) return factorMatched;
+    return factorMatched.filter((item) =>
       [
         item.roleId,
         item.name,
@@ -4701,7 +4744,7 @@ function MatchingCapturedUmaModal({
         .toLowerCase()
         .includes(keyword),
     );
-  }, [biliItems, keyword, requiredParentUmaIds]);
+  }, [biliItems, factorFilters, keyword, requiredParentUmaIds]);
 
   useEffect(() => {
     setLocalVisibleCount(MATCHING_CAPTURED_LAZY_BATCH);
@@ -4966,12 +5009,26 @@ function MatchingCapturedUmaModal({
             if (biliBatchCancelledRef.current) break;
             const pageIds = (res.records || [])
               .filter((rec: any) => {
-                if (!requiredParentUmaIds.length) return true;
+                if (!requiredParentUmaIds.length && !factorFilters.length) {
+                  return true;
+                }
                 const adapted = adaptBilibiliRecordToDashboardParent(rec);
-                return parentUmaIdsMatchRequired(
-                  adapted.ancestors.map((ancestor) => ancestor.chara_id),
-                  requiredParentUmaIds,
-                );
+                if (
+                  requiredParentUmaIds.length &&
+                  !parentUmaIdsMatchRequired(
+                    adapted.ancestors.map((ancestor) => ancestor.chara_id),
+                    requiredParentUmaIds,
+                  )
+                ) {
+                  return false;
+                }
+                if (
+                  factorFilters.length &&
+                  !matchesParentFactorFilters(adapted, factorFilters)
+                ) {
+                  return false;
+                }
+                return true;
               })
               .map((rec: { role_id?: string | number }) =>
                 String(rec.role_id || '').trim(),
@@ -5209,6 +5266,7 @@ function MatchingCapturedUmaModal({
               <ParentFactorFilters
                 filters={factorFilters}
                 setFilters={setFactorFilters}
+                constraints={factorFilterConstraints}
               />
             )}
 
@@ -5271,7 +5329,6 @@ function MatchingCapturedUmaModal({
           displayedLocal.length ? (
             <div className="successionCapturedPickerGrid">
               {displayedLocal.map(({ candidate, score }) => {
-                  const dressName = UMDB.cards[candidate.cardId]?.name;
                   const fav = isFavorite(candidate);
                   const viewerKey = String(candidate.viewerId || '');
                   return (
@@ -5339,12 +5396,8 @@ function MatchingCapturedUmaModal({
                       }
                       member={{
                         key: candidate.selectionId,
-                        name: dressName || candidate.name,
+                        name: candidate.name,
                         subtitle: `${
-                          dressName && dressName !== candidate.name
-                            ? `${candidate.name} · `
-                            : ''
-                        }${
                           candidate.source === 'own'
                             ? '自己的马娘'
                             : `借用 · ${candidate.ownerName}`
@@ -5355,7 +5408,7 @@ function MatchingCapturedUmaModal({
                       parents={candidate.parents.map((parent, index) => ({
                         key: `${candidate.selectionId}:${parent.trainedCharaId}:${parent.umaId}:${index}`,
                         label: `父辈 ${index + 1}`,
-                        name: UMDB.cards[parent.cardId]?.name || parent.name,
+                        name: parent.name,
                         portrait: <CapturedMemberPortrait member={parent} />,
                         factors: capturedMemberSummaryFactors(parent),
                       }))}
@@ -5442,7 +5495,9 @@ function MatchingCapturedUmaModal({
                   const fav = isFavorite(item);
                   const isSelected = selectedBiliRoleIdSet.has(item.roleId);
                   const alreadyInLibrary = scannedRoleIdSet.has(item.roleId);
-                  const dressName = UMDB.cards[item.card_id]?.name || item.name;
+                  const charaName =
+                    (item.chara_id && UMDB.charas[item.chara_id]?.name) ||
+                    item.name;
                   const localIconPath = item.card_id
                     ? umaSkinIconPath(item.card_id, 3, 0) ||
                       horseIconPath(item.card_id, 3, 0)
@@ -5513,7 +5568,7 @@ function MatchingCapturedUmaModal({
                       }
                       member={{
                         key: item.selection_id,
-                        name: dressName,
+                        name: charaName,
                         subtitle:
                           item.winRaceCount > 0
                             ? `胜场 ${item.winRaceCount}`
@@ -5521,13 +5576,13 @@ function MatchingCapturedUmaModal({
                         portrait: localIconPath ? (
                           <PlannerPortrait
                             path={localIconPath}
-                            alt={dressName}
+                            alt={charaName}
                             size="large"
                           />
                         ) : (
                           <PlannerPortrait
                             src={item.iconUrl}
-                            alt={dressName}
+                            alt={charaName}
                             size="large"
                           />
                         ),
@@ -5542,8 +5597,8 @@ function MatchingCapturedUmaModal({
                             : undefined;
                         const parentFallbackUrl = item.parentIconUrls?.[idx];
                         const parentName =
-                          (ancestor.card_id &&
-                            UMDB.cards[ancestor.card_id]?.name) ||
+                          (ancestor.chara_id &&
+                            UMDB.charas[ancestor.chara_id]?.name) ||
                           ancestor.name ||
                           `父辈 ${idx + 1}`;
                         return {
@@ -5595,38 +5650,45 @@ function MatchingCapturedUmaModal({
           onClose={() => setDetailCandidate(undefined)}
         />
       ) : null}
-      {detailBiliItem ? (
-        <SuccessionFactorDetailModal
-          ariaLabel={`${UMDB.cards[detailBiliItem.card_id]?.name || detailBiliItem.name}全部因子`}
-          title={
-            UMDB.cards[detailBiliItem.card_id]?.name || detailBiliItem.name
-          }
-          description={`ID ${detailBiliItem.roleId}${detailBiliItem.winRaceCount ? ` · 胜场 ${detailBiliItem.winRaceCount}` : ''}`}
-          members={[
-            {
-              key: detailBiliItem.selection_id,
-              label: '全部因子',
-              name:
-                UMDB.cards[detailBiliItem.card_id]?.name || detailBiliItem.name,
-              portrait: (
-                <PlannerPortrait
-                  path={
-                    detailBiliItem.card_id
-                      ? umaSkinIconPath(detailBiliItem.card_id, 3, 0) ||
-                        horseIconPath(detailBiliItem.card_id, 3, 0)
-                      : undefined
-                  }
-                  src={detailBiliItem.iconUrl}
-                  alt={detailBiliItem.name}
-                  size="large"
-                />
-              ),
-              factors: bilibiliDetailFactors(detailBiliItem),
-            },
-          ]}
-          onClose={() => setDetailBiliItem(undefined)}
-        />
-      ) : null}
+      {detailBiliItem ? (() => {
+        const biliCharaName =
+          (detailBiliItem.chara_id &&
+            UMDB.charas[detailBiliItem.chara_id]?.name) ||
+          detailBiliItem.name;
+        return (
+          <SuccessionFactorDetailModal
+            ariaLabel={`ID ${detailBiliItem.roleId}的${biliCharaName}全部因子`}
+            title={`ID ${detailBiliItem.roleId}的${biliCharaName}`}
+            description={`B站种马库 · ID ${detailBiliItem.roleId}${detailBiliItem.winRaceCount ? ` · 胜场 ${detailBiliItem.winRaceCount}` : ''}`}
+            members={[
+              {
+                key: detailBiliItem.selection_id,
+                label: '全部因子',
+                name: biliCharaName,
+                portrait: (
+                  <PlannerPortrait
+                    path={
+                      detailBiliItem.card_id
+                        ? umaSkinIconPath(detailBiliItem.card_id, 3, 0) ||
+                          horseIconPath(detailBiliItem.card_id, 3, 0)
+                        : undefined
+                    }
+                    src={detailBiliItem.iconUrl}
+                    alt={biliCharaName}
+                    size="large"
+                  />
+                ),
+                factors: bilibiliDetailFactors(detailBiliItem),
+              },
+            ]}
+            favorite={isFavorite(detailBiliItem)}
+            onToggleFavorite={() =>
+              toggleFavorite(detailBiliItem, detailBiliItem)
+            }
+            onClose={() => setDetailBiliItem(undefined)}
+          />
+        );
+      })() : null}
       {scanAccountPickerOpen ? (
         <SuccessionPickerDialog
           ariaLabel="选择搜刮账号"
@@ -6540,7 +6602,7 @@ function UmaExclusionList({
                   title={`${candidate.name} · 已育成记录`}
                 >
                   <CapturedMemberPortrait member={candidate} />
-                  <b>{UMDB.cards[candidate.cardId]?.name || candidate.name}</b>
+                  <b>{candidate.name}</b>
                   <button
                     type="button"
                     aria-label={`从黑名单移除已育成的${candidate.name}`}
@@ -6618,10 +6680,7 @@ function UmaExclusionList({
                       >
                         <CapturedMemberPortrait member={candidate} />
                         <span>
-                          <b>
-                            {UMDB.cards[candidate.cardId]?.name ||
-                              candidate.name}
-                          </b>
+                          <b>{candidate.name}</b>
                           <small>
                             {candidate.source === 'own'
                               ? '自己的马娘'
@@ -6923,9 +6982,7 @@ function CapturedBlacklistHoverDetails({
               <CapturedMemberPortrait member={member} />
               <span>
                 <small>{label}</small>
-                <strong>
-                  {UMDB.cards[member.cardId]?.name || member.name}
-                </strong>
+                <strong>{member.name}</strong>
               </span>
             </div>
             <CapturedMemberDetails member={member} />
@@ -7384,7 +7441,6 @@ function PositionAlternativesModal({
               }
 
               const { candidate, score } = alt;
-              const dressName = UMDB.cards[candidate.cardId]?.name;
               const fav = isFavorite(candidate);
               const viewerKey = String(candidate.viewerId || '');
               return (
@@ -7459,12 +7515,8 @@ function PositionAlternativesModal({
                   }
                   member={{
                     key: candidate.selectionId,
-                    name: dressName || candidate.name,
+                    name: candidate.name,
                     subtitle: `${
-                      dressName && dressName !== candidate.name
-                        ? `${candidate.name} · `
-                        : ''
-                    }${
                       candidate.source === 'own'
                         ? '自己的马娘'
                         : `借用 · ${candidate.ownerName}`
@@ -7475,7 +7527,7 @@ function PositionAlternativesModal({
                   parents={candidate.parents.map((parent, idx) => ({
                     key: `${candidate.selectionId}:${parent.trainedCharaId}:${parent.umaId}:${idx}`,
                     label: `父辈 ${idx + 1}`,
-                    name: UMDB.cards[parent.cardId]?.name || parent.name,
+                    name: parent.name,
                     portrait: <CapturedMemberPortrait member={parent} />,
                     factors: capturedMemberSummaryFactors(parent),
                   }))}

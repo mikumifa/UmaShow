@@ -547,6 +547,8 @@ export function storedPlayerToDashboardParent(player: {
   };
 }
 
+export const BILIBILI_MAX_FACTOR_FILTERS_PER_COLOR = 3;
+
 export type PositionSearchMinimumRequirement = {
   self?: {
     type: AptitudeFactorKey;
@@ -727,9 +729,20 @@ export function buildBilibiliSearchForPosition(position: {
     }
   });
 
+  const cappedBlueValues = blueValues.slice(
+    0,
+    BILIBILI_MAX_FACTOR_FILTERS_PER_COLOR,
+  );
+  const cappedRedValues = redValues.slice(
+    0,
+    BILIBILI_MAX_FACTOR_FILTERS_PER_COLOR,
+  );
+
   const factorFilters: BilibiliUmaFactorFilter[] = [];
-  if (blueValues.length) factorFilters.push({ type: 1, values: blueValues });
-  if (redValues.length) factorFilters.push({ type: 2, values: redValues });
+  if (cappedBlueValues.length)
+    factorFilters.push({ type: 1, values: cappedBlueValues });
+  if (cappedRedValues.length)
+    factorFilters.push({ type: 2, values: cappedRedValues });
 
   return {
     cardIds: cardIds.length > 0 ? cardIds : undefined,

@@ -28,6 +28,26 @@ export function isRentalParent(parent?: RentalParentLike | null) {
   );
 }
 
+export function parentCharaName(
+  parent: Pick<Dashboard['parents'][number], 'chara_id' | 'card_id' | 'name'>,
+) {
+  const charaId =
+    Number(parent.chara_id) || Math.floor(Number(parent.card_id || 0) / 100);
+  return (charaId && UMDB.charas?.[charaId]?.name) || parent.name;
+}
+
+export function parentOwnerLabel(
+  parent: Pick<
+    Dashboard['parents'][number],
+    'source' | 'viewer_id' | 'owner_name'
+  >,
+) {
+  if (!isRentalParent(parent)) return '自己';
+  const name = String(parent.owner_name || '').trim();
+  if (name) return name;
+  return Number(parent.viewer_id) > 0 ? `ID ${parent.viewer_id}` : '未知玩家';
+}
+
 export function RentalParentBadge({ className = '' }: { className?: string }) {
   return (
     <span
@@ -296,6 +316,7 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
   heading,
   headingActions,
   favorite = false,
+  showHeadingFavorite = true,
   onToggleFavorite,
 }: {
   parent: Dashboard['parents'][number];
@@ -308,6 +329,7 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
   heading?: ReactNode;
   headingActions?: ReactNode;
   favorite?: boolean;
+  showHeadingFavorite?: boolean;
   onToggleFavorite?: () => void;
 }) {
   const [detailOpen, setDetailOpen] = useState(false);
@@ -317,28 +339,42 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
     parent.race_cloth_id,
   );
   const rental = isRentalParent(parent);
-  const favoriteAction = onToggleFavorite ? (
-    <button
-      type="button"
-      aria-label={favorite ? '取消收藏' : '收藏种马'}
-      title={favorite ? '取消收藏' : '收藏种马'}
-      onClick={(event) => {
-        event.stopPropagation();
-        onToggleFavorite();
-      }}
-      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-        favorite
-          ? 'border-amber-300 bg-amber-50 text-amber-700'
-          : 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:text-amber-600'
-      }`}
-    >
-      <Star
-        size={12}
-        className={favorite ? 'fill-amber-400 text-amber-500' : ''}
-      />
-      {favorite ? '已收藏' : '收藏'}
-    </button>
-  ) : null;
+  const charaName = parentCharaName(parent);
+  const ownerLabel = parentOwnerLabel(parent);
+  const resolvedHeading =
+    heading !== undefined ? (
+      heading
+    ) : rental ? (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <RentalParentBadge />
+        <span className="truncate">{ownerLabel}</span>
+      </span>
+    ) : (
+      '自己'
+    );
+  const favoriteAction =
+    onToggleFavorite && showHeadingFavorite ? (
+      <button
+        type="button"
+        aria-label={favorite ? '取消收藏' : '收藏种马'}
+        title={favorite ? '取消收藏' : '收藏种马'}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggleFavorite();
+        }}
+        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+          favorite
+            ? 'border-amber-300 bg-amber-50 text-amber-700'
+            : 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:text-amber-600'
+        }`}
+      >
+        <Star
+          size={12}
+          className={favorite ? 'fill-amber-400 text-amber-500' : ''}
+        />
+        {favorite ? '已收藏' : '收藏'}
+      </button>
+    ) : null;
   const resolvedHeadingActions =
     headingActions || favoriteAction ? (
       <span className="inline-flex items-center gap-1.5">
@@ -350,49 +386,50 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
     <>
       <PlannerLineageCard
         factorFocused
-        heading={heading}
+        heading={resolvedHeading}
         headingActions={resolvedHeadingActions}
         member={{
           key: `self:${parent.instance_id}`,
-          name: UMDB.cards[parent.card_id]?.name || parent.name,
+          name: charaName,
           subtitle: rental ? (
             <span className="inline-flex min-w-0 items-center gap-1">
               <RentalParentBadge />
-              <span className="truncate">
-                {parent.owner_name || '未知玩家'}
-              </span>
+              <span className="truncate">{ownerLabel}</span>
             </span>
           ) : (
-            '自己的马娘'
+            '自己'
           ),
           portrait: (
-            <PlannerPortrait path={iconPath} alt={parent.name} size="large" />
+            <PlannerPortrait path={iconPath} alt={charaName} size="large" />
           ),
           factors: factorSummaryItems(
             parent.factors || [],
             parent.factor_summary,
           ),
         }}
-        parents={parent.ancestors.map((ancestor, index) => ({
-          key: `ancestor:${ancestor.position_id}:${ancestor.card_id}`,
-          label: `父辈 ${index + 1}`,
-          name: UMDB.cards[ancestor.card_id]?.name || ancestor.name,
-          portrait: (
-            <PlannerPortrait
-              path={umaSkinIconPath(
-                ancestor.card_id,
-                ancestor.rarity,
-                ancestor.race_cloth_id,
-              )}
-              alt={ancestor.name}
-              size="medium"
-            />
-          ),
-          factors: factorSummaryItems(
-            ancestor.factors || [],
-            ancestor.factor_summary,
-          ),
-        }))}
+        parents={parent.ancestors.map((ancestor, index) => {
+          const ancestorCharaName = parentCharaName(ancestor);
+          return {
+            key: `ancestor:${ancestor.position_id}:${ancestor.card_id}`,
+            label: `父辈 ${index + 1}`,
+            name: ancestorCharaName,
+            portrait: (
+              <PlannerPortrait
+                path={umaSkinIconPath(
+                  ancestor.card_id,
+                  ancestor.rarity,
+                  ancestor.race_cloth_id,
+                )}
+                alt={ancestorCharaName}
+                size="medium"
+              />
+            ),
+            factors: factorSummaryItems(
+              ancestor.factors || [],
+              ancestor.factor_summary,
+            ),
+          };
+        })}
         selected={selected}
         viewOnly={viewOnly}
         disabled={disabled}
@@ -414,25 +451,22 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
       />
       {detailOpen ? (
         <SuccessionFactorDetailModal
-          ariaLabel={`${parent.name}全部因子`}
-          title={UMDB.cards[parent.card_id]?.name || parent.name}
-          description={`${rental ? `借用 · ${parent.owner_name || '未知玩家'}` : '自己的马娘'} · 完整因子与父辈`}
+          ariaLabel={`${ownerLabel}的${charaName}全部因子`}
+          title={`${ownerLabel}的${charaName}`}
+          description={`${rental ? `借用 · ${ownerLabel}` : '自己的马娘'} · 完整因子与父辈`}
           members={[
             {
               key: `self:${parent.instance_id}`,
               label: '本体',
-              name: UMDB.cards[parent.card_id]?.name || parent.name,
+              name: charaName,
               subtitle: rental ? <RentalParentBadge /> : undefined,
               portrait: (
-                <PlannerPortrait
-                  path={iconPath}
-                  alt={parent.name}
-                  size="large"
-                />
+                <PlannerPortrait path={iconPath} alt={charaName} size="large" />
               ),
               factors: factorDetails(parent.factors || []),
             },
             ...parent.ancestors.map((ancestor, index) => {
+              const ancestorCharaName = parentCharaName(ancestor);
               const ancestorIcon = umaSkinIconPath(
                 ancestor.card_id,
                 ancestor.rarity,
@@ -441,11 +475,11 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
               return {
                 key: `ancestor:${ancestor.position_id}:${ancestor.card_id}`,
                 label: `父辈 ${index + 1}`,
-                name: UMDB.cards[ancestor.card_id]?.name || ancestor.name,
+                name: ancestorCharaName,
                 portrait: (
                   <PlannerPortrait
                     path={ancestorIcon}
-                    alt={ancestor.name}
+                    alt={ancestorCharaName}
                     size="large"
                   />
                 ),
@@ -453,6 +487,8 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
               };
             }),
           ]}
+          favorite={favorite}
+          onToggleFavorite={onToggleFavorite}
           onClose={() => setDetailOpen(false)}
         />
       ) : null}
