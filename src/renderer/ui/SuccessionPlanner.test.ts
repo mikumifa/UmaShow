@@ -30,6 +30,7 @@ import SuccessionPlannerPage, {
   pendingParentAptitudeDemandSatisfied,
   parentPairCompatibilityTotal,
   parentFactorFiltersToExtraSearchFilters,
+  parentUmaIdsMatchRequired,
   positionMinimumRequirementParts,
   probabilityAtLeastOnce,
   selectGreedyPendingBranchCandidate,
@@ -1516,10 +1517,86 @@ describe('computeDesignMinimumRequirements and extra factor filters', () => {
       const probMatch = firstResult?.textContent?.match(/达成概率\s*(\d+\.\d+)%/);
       expect(probMatch).toBeTruthy();
       expect(Number(probMatch?.[1] || 0)).toBeGreaterThan(50);
+
+      // Open 更多选择 on unlocked BA slot and verify replacement preview shows 达成率, 自由 X/6 槽, and upstream demands
+      const moreBtn = firstResult?.querySelector<HTMLButtonElement>(
+        'button[aria-label="查看BA位更多选择"]',
+      );
+      expect(moreBtn).toBeTruthy();
+      if (moreBtn) {
+        fireEvent.click(moreBtn);
+        const modal = document.body.querySelector(
+          '[aria-label="BA 位更多选择"]',
+        );
+        expect(modal?.textContent).toContain('达成率');
+        expect(modal?.textContent).toMatch(/自由 \d\/6 槽/);
+      }
     } finally {
       window.localStorage.removeItem('uma-tools:succession-planner:v1');
       (window as any).electron = prevElectron;
       jest.useRealTimers();
     }
+  });
+
+  test('capturedUmaMatchesGeneratedCandidate enforces locked grandparent characters on parent slots', () => {
+    expect(parentUmaIdsMatchRequired([1053, 1010], [1010, 1053])).toBe(true);
+    expect(parentUmaIdsMatchRequired([1053, 1010], [1053])).toBe(true);
+    expect(parentUmaIdsMatchRequired([1053, 1006], [1053, 1010])).toBe(false);
+
+    const makeCandidate = (parentIds: [number, number]) =>
+      ({
+        selectionId: `own:${parentIds.join('-')}`,
+        source: 'own' as const,
+        viewerId: 1,
+        ownerName: '自己',
+        rankScore: 20000,
+        trainedCharaId: 1,
+        cardId: 105101,
+        umaId: 1051,
+        name: '西野花',
+        factor: { id: 3103, type: 'short' as const, stars: 3 as const },
+        blueFactor: null,
+        uniqueFactorStars: 0,
+        whiteFactorCount: 0,
+        inheritanceFactors: [],
+        winSaddleIds: [],
+        lineageFactors: [],
+        parents: parentIds.map((umaId, idx) => ({
+          trainedCharaId: idx + 10,
+          cardId: umaId * 100 + 1,
+          umaId,
+          name: String(umaId),
+          factor: { id: 1203, type: 'dirt' as const, stars: 3 as const },
+          blueFactor: null,
+          uniqueFactorStars: 0,
+          whiteFactorCount: 0,
+          inheritanceFactors: [],
+          winSaddleIds: [],
+        })) as any,
+      }) as any;
+
+    const parentPos = {
+      uma: { id: 1051, name: '西野花', aptitudes: {} as any, relationTypes: [] },
+      factor: { type: 'short' as const, stars: 3 as const },
+      minimumRequirement: {
+        self: { type: 'short' as const, minStars: 1 as const },
+        parents: {},
+        combined: {},
+      },
+      requiredParentUmaIds: [1053, 1010],
+    };
+
+    expect(
+      capturedUmaMatchesGeneratedCandidate(
+        makeCandidate([1010, 1053]),
+        parentPos,
+      ),
+    ).toBe(true);
+    expect(
+      capturedUmaMatchesGeneratedCandidate(
+        makeCandidate([1053, 1006]),
+        parentPos,
+      ),
+    ).toBe(false);
   });
 });
