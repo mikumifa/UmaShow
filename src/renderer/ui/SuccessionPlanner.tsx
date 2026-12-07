@@ -6700,20 +6700,10 @@ function CompleteDesignUpstreamRequirements({
   );
   if (position.generation !== 2) return null;
 
-  const combinedDemand: FactorDemand = {};
-  ALL_APTITUDES.forEach((type) => {
-    const total =
-      (position.minimumDemand?.[type] || 0) +
-      (position.cumulativeDemand?.[type] || 0);
-    if (total > 0) combinedDemand[type] = total;
-  });
-  const usedSlots = demandSlotCount(combinedDemand);
-  const freeSlots = Math.max(0, MAX_INHERITANCE_SLOTS - usedSlots);
-
   if (minimumDemandTypes.length === 0 && cumulativeDemandTypes.length === 0) {
     return (
       <div className="successionUpstreamRequirements">
-        <em>无需改适性，父辈与祖辈因子自由</em>
+        <em>无额外要求</em>
       </div>
     );
   }
@@ -6722,7 +6712,7 @@ function CompleteDesignUpstreamRequirements({
     <div className="successionUpstreamRequirements">
       {minimumDemandTypes.length > 0 && (
         <div>
-          <small>改适性需父辈</small>
+          <small>父辈需</small>
           <span>
             {minimumDemandTypes.map((type) => (
               <b key={type}>
@@ -6734,7 +6724,7 @@ function CompleteDesignUpstreamRequirements({
       )}
       {minimumDemandTypes.length === 0 && cumulativeDemandTypes.length > 0 && (
         <div className="successionCombinedRequirement">
-          <small>改适性共需</small>
+          <small>父辈+祖辈共需</small>
           <span>
             {cumulativeDemandTypes.map((type) => (
               <b key={type}>
@@ -6746,7 +6736,7 @@ function CompleteDesignUpstreamRequirements({
       )}
       {minimumDemandTypes.length > 0 && ancestorOnlyDemandTypes.length > 0 && (
         <div>
-          <small>改适性需祖辈</small>
+          <small>祖辈需</small>
           <span>
             {ancestorOnlyDemandTypes.map((type) => (
               <b key={type}>
@@ -6758,7 +6748,7 @@ function CompleteDesignUpstreamRequirements({
       )}
       {overlappingDemandTypes.length > 0 && (
         <div className="successionCombinedRequirement">
-          <small>改适性共需</small>
+          <small>父辈+祖辈共需</small>
           <span>
             {overlappingDemandTypes.map((type) => (
               <b key={type}>
@@ -6771,7 +6761,6 @@ function CompleteDesignUpstreamRequirements({
           </span>
         </div>
       )}
-      {freeSlots > 0 && <em>满足后其余 {freeSlots} 槽自由</em>}
     </div>
   );
 }
@@ -7069,7 +7058,9 @@ function PositionAlternativesModal({
             return [
               alt.uma.name,
               String(alt.uma.id),
-              alt.trainingSlots === 0 ? '无需改适性' : `${alt.trainingSlots}槽`,
+              alt.trainingSlots === 0
+                ? '0槽 无额外要求'
+                : `${alt.trainingSlots}槽`,
               ...ALL_APTITUDES.filter(
                 (type) => (alt.trainingDemand[type] || 0) > 0,
               ).map((type) => APTITUDE_LABELS[type]),
@@ -7281,10 +7272,8 @@ function PositionAlternativesModal({
                               className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${slotBadgeClass}`}
                             >
                               {alt.trainingSlots === 0
-                                ? '无需改适性 · 全自由'
-                                : alt.trainingSlots < MAX_INHERITANCE_SLOTS
-                                  ? `改适性 ${alt.trainingSlots}/6 槽 · 余${MAX_INHERITANCE_SLOTS - alt.trainingSlots}自由`
-                                  : `改适性 ${alt.trainingSlots}/6 槽`}
+                                ? '0/6 槽'
+                                : `${alt.trainingSlots}/6 槽`}
                             </span>
                             {alt.inRaceFactorJump ? (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
@@ -7358,38 +7347,29 @@ function PositionAlternativesModal({
                       )}
                       <div className="flex flex-wrap items-center gap-1">
                         <span className="mr-0.5 text-slate-500">
-                          改适性需求
+                          所需因子
                         </span>
                         {trainingDemandEntries.length > 0 ? (
-                          <>
-                            {trainingDemandEntries.map((entry) => (
-                              <span
-                                key={entry.type}
-                                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                  entry.stars >= 7
-                                    ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
-                                    : 'bg-pink-50 text-pink-700 ring-1 ring-pink-200'
-                                }`}
-                              >
-                                {APTITUDE_LABELS[entry.type]} ≥{entry.stars}★
-                                {entry.lift ? (
-                                  <em className="not-italic font-normal opacity-80">
-                                    ({entry.lift})
-                                  </em>
-                                ) : null}
-                              </span>
-                            ))}
-                            {alt.trainingSlots < MAX_INHERITANCE_SLOTS ? (
-                              <span className="text-[11px] text-slate-500">
-                                满足后余{' '}
-                                {MAX_INHERITANCE_SLOTS - alt.trainingSlots}{' '}
-                                槽自由
-                              </span>
-                            ) : null}
-                          </>
+                          trainingDemandEntries.map((entry) => (
+                            <span
+                              key={entry.type}
+                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                entry.stars >= 7
+                                  ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                                  : 'bg-pink-50 text-pink-700 ring-1 ring-pink-200'
+                              }`}
+                            >
+                              {APTITUDE_LABELS[entry.type]} ≥{entry.stars}★
+                              {entry.lift ? (
+                                <em className="not-italic font-normal opacity-80">
+                                  ({entry.lift})
+                                </em>
+                              ) : null}
+                            </span>
+                          ))
                         ) : (
                           <span className="font-medium text-emerald-700">
-                            无需改适性，全部因子自由
+                            无
                           </span>
                         )}
                       </div>
@@ -7976,22 +7956,9 @@ const COMPLETE_DESIGN_BRANCH_CODES: Record<BranchKey, string[]> = {
   maternal: ['B', 'BA', 'BB'],
 };
 
-function visibleCompleteDesignBranches(
-  design: CompleteFactorDesign,
+export function visibleCompleteDesignBranches(
+  _design: CompleteFactorDesign,
 ): BranchKey[] {
-  if (design.positions.some((position) => position.capturedFactorSummary)) {
-    return ['paternal', 'maternal'];
-  }
-  const branchFullyFixed = (branch: BranchKey) =>
-    COMPLETE_DESIGN_BRANCH_CODES[branch].every(
-      (code) =>
-        design.positions.find((position) => position.code === code)?.fixed,
-    );
-  const paternalFixed = branchFullyFixed('paternal');
-  const maternalFixed = branchFullyFixed('maternal');
-  if (paternalFixed && maternalFixed) return [];
-  if (paternalFixed) return ['maternal'];
-  if (maternalFixed) return ['paternal'];
   return ['paternal', 'maternal'];
 }
 
@@ -11152,7 +11119,7 @@ function SuccessionPlanner({
             .map((position) => {
               const compatibility =
                 summary.positionCompatibilities[position.code]?.total ?? -1;
-              return `${positionRoles.get(position.code)}:${factorAssignmentKey(position.factor)}:${compatibility}`;
+              return `${positionRoles.get(position.code)}:${factorAssignmentKey(position.factor)}:${compatibility}:${position.fixed ? 1 : 0}`;
             })
             .sort(),
         ].join('|');

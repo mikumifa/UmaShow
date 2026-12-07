@@ -32,6 +32,7 @@ import {
   probabilityAtLeastOnce,
   selectGreedyPendingBranchCandidate,
   summarizeAlternativeFactorDemand,
+  visibleCompleteDesignBranches,
   winSaddleCompatibilityBonus,
 } from './SuccessionPlanner';
 
@@ -1341,5 +1342,43 @@ describe('computeDesignMinimumRequirements and extra factor filters', () => {
         { type: 'stamina', minSelfStars: 3 },
       ],
     });
+  });
+
+  test('visibleCompleteDesignBranches keeps both paternal and maternal branches visible even when fully fixed', () => {
+    const pos = (code: string, generation: 1 | 2, fixed: boolean) => ({
+      code,
+      generation,
+      factor: { type: 'middle' as const, stars: 3 as const },
+      fixed,
+      requiresUma: true,
+    });
+    expect(
+      visibleCompleteDesignBranches({
+        positions: [
+          pos('A', 1, true),
+          pos('AA', 2, true),
+          pos('AB', 2, true),
+          pos('B', 1, true),
+          pos('BA', 2, false),
+          pos('BB', 2, false),
+        ],
+        cumulativeRequirements: [],
+        issues: [],
+      }),
+    ).toEqual(['paternal', 'maternal']);
+    expect(
+      visibleCompleteDesignBranches({
+        positions: [
+          pos('A', 1, true),
+          pos('AA', 2, true),
+          pos('AB', 2, true),
+          pos('B', 1, true),
+          pos('BA', 2, true),
+          pos('BB', 2, true),
+        ],
+        cumulativeRequirements: [],
+        issues: [],
+      }),
+    ).toEqual(['paternal', 'maternal']);
   });
 });
