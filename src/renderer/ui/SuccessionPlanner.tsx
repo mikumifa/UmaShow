@@ -2409,10 +2409,12 @@ function clampMinStars(value: number): 1 | 2 | 3 {
  */
 export function computeDesignMinimumRequirements(params: {
   targetDemand: FactorDemand;
+  probabilityRaiseTypes?: FactorKey[];
   paternal: MinimumRequirementBranchInput;
   maternal: MinimumRequirementBranchInput;
 }): Record<string, PositionMinimumRequirement> {
-  const { targetDemand, paternal, maternal } = params;
+  const { targetDemand, probabilityRaiseTypes, paternal, maternal } = params;
+  const raiseTypeSet = new Set(probabilityRaiseTypes || []);
   const result: Record<string, PositionMinimumRequirement> = {};
 
   const targetContributionMax = (
@@ -2472,6 +2474,14 @@ export function computeDesignMinimumRequirements(params: {
       }
     });
 
+    if (
+      !parentSelf &&
+      !parent.factor.unconstrained &&
+      raiseTypeSet.has(parent.factor.type)
+    ) {
+      parentSelf = { type: parent.factor.type, minStars: 1 };
+    }
+
     result[parent.code] = {
       ...(parentSelf ? { self: parentSelf } : {}),
       parents: parentParentsDemand,
@@ -2500,6 +2510,13 @@ export function computeDesignMinimumRequirements(params: {
           0,
           (targetDemand[gpTargetType] || 0) - otherFiveMax,
         );
+      }
+      if (
+        selfNeedForTarget === 0 &&
+        gpTargetType &&
+        raiseTypeSet.has(gpTargetType)
+      ) {
+        selfNeedForTarget = 1;
       }
 
       // 2B. Parent career demand on (gp + gp's 2 direct parents)
@@ -9545,21 +9562,6 @@ function SuccessionPlanner({
         toRank: 7,
       };
     };
-    const candidateCanProduceConfiguredFactor = (
-      slot: LineageSlot,
-      candidate: SuccessionUma,
-    ) =>
-      inheritanceAptitudes.some((type) => {
-        const requirement = factorRequirementForCandidate(
-          slot,
-          candidate,
-          type,
-        );
-        return (
-          !requirement.impossible.length &&
-          demandSlotCount(requirement.demand) <= MAX_INHERITANCE_SLOTS
-        );
-      });
 
     const slotAcceptsCapturedMember = (
       slot: LineageSlot,
@@ -9970,14 +9972,6 @@ function SuccessionPlanner({
           ) {
             return false;
           }
-          if (
-            assignment.unconstrained &&
-            candidateCanProduceConfiguredFactor(slot, candidate)
-          ) {
-            // “自由”是该马娘无法产出任何目标红因子时的兜底，不与
-            // 可产出的具体红因子方案一起参与同概率候选。
-            return false;
-          }
           const requirement = factorRequirementForCandidate(
             slot,
             candidate,
@@ -10134,9 +10128,11 @@ function SuccessionPlanner({
       if (fixedGrandparents.length === 2) return candidates;
       const assignment = effectiveAssignmentForSlot(slot);
       const slotSetting = routeSettingForSlot(slot);
+      const parentSetting = routeSettingForSlot(parent, parentUma.id);
       const relevantTypes = [
         ...new Set([
           ...slotSetting.route.aptitudes,
+          ...(assignment.unconstrained ? parentSetting.route.aptitudes : []),
           ...(assignment.unconstrained ? [] : [assignment.type]),
         ]),
       ];
@@ -10320,12 +10316,6 @@ function SuccessionPlanner({
         if (new Set(directUmas.map((uma) => uma.id)).size !== 3) continue;
 
         const parentAssignment = effectiveAssignmentForSlot(parent);
-        if (
-          parentAssignment.unconstrained &&
-          candidateCanProduceConfiguredFactor(parent, parentUma)
-        ) {
-          continue;
-        }
         const parentRequirement = factorRequirementForCandidate(
           parent,
           parentUma,
@@ -10363,12 +10353,12 @@ function SuccessionPlanner({
               ];
             },
           );
-          let resolvedGrandparentAssignments: FactorAssignment[] | undefined;
-          let grandparentRequirements:
-            | ReturnType<typeof factorDemandForUma>[]
-            | undefined;
-          let parentRemaining: FactorDemand | undefined;
-          let bestAssignmentScore = Number.POSITIVE_INFINITY;
+          const candidateGrandparentAssignments: Array<{
+            assignments: FactorAssignment[];
+            requirements: ReturnType<typeof factorDemandForUma>[];
+            remaining: FactorDemand;
+            score: number;
+          }> = [];
           grandparentFactorChoices[0].forEach((firstFactor) => {
             grandparentFactorChoices[1].forEach((secondFactor) => {
               const assignments = [firstFactor, secondFactor];
@@ -10402,20 +10392,20 @@ function SuccessionPlanner({
                   (total, item) => total + demandSlotCount(item.demand),
                   0,
                 );
-              if (score >= bestAssignmentScore) return;
-              bestAssignmentScore = score;
-              resolvedGrandparentAssignments = assignments;
-              grandparentRequirements = requirements;
-              parentRemaining = remaining;
+              candidateGrandparentAssignments.push({
+                assignments,
+                requirements,
+                remaining,
+                score,
+              });
             });
           });
-          if (
-            !resolvedGrandparentAssignments ||
-            !grandparentRequirements ||
-            !parentRemaining
-          ) {
+          if (!candidateGrandparentAssignments.length) {
             continue;
           }
+          candidateGrandparentAssignments.sort(
+            (left, right) => left.score - right.score,
+          );
 
           const trainedGreatSlots: Array<FactorAssignment | undefined> =
             grandparents.flatMap((slot) => {
@@ -10436,61 +10426,87 @@ function SuccessionPlanner({
                   ]
                 : [undefined, undefined];
             });
-          const universe = [
-            ...inheritanceAptitudes,
-            ...ALL_APTITUDES.filter(
-              (type) =>
-                Boolean(parentRemaining![type]) ||
-                grandparentRequirements!.some((item) =>
-                  Boolean(item.demand[type]),
-                ),
-            ),
-          ].filter((type, index, values) => values.indexOf(type) === index);
           const hasFreeGreatSlot = trainedGreatSlots.some((slot) => !slot);
-          let greatAssignments: FactorAssignment[] | undefined =
-            !universe.length && !hasFreeGreatSlot
-              ? (trainedGreatSlots as FactorAssignment[])
-              : !universe.length
-                ? trainedGreatSlots.map(
-                    (fixed) =>
-                      fixed || {
-                        type: 'turf' as const,
-                        stars: 3 as const,
-                        free: true,
-                        unconstrained: true,
-                      },
-                  )
-                : undefined;
-          const visitGreatAssignments = (built: FactorAssignment[]) => {
-            if (greatAssignments) return;
-            const index = built.length;
-            if (index < 4) {
-              const locked = trainedGreatSlots[index];
-              if (locked) {
-                visitGreatAssignments([...built, locked]);
+          let resolvedGrandparentAssignments: FactorAssignment[] | undefined;
+          let grandparentRequirements:
+            | ReturnType<typeof factorDemandForUma>[]
+            | undefined;
+          let parentRemaining: FactorDemand | undefined;
+          let greatAssignments: FactorAssignment[] | undefined;
+
+          for (const candidateAssignment of candidateGrandparentAssignments) {
+            const candidateRemaining = candidateAssignment.remaining;
+            const candidateReqs = candidateAssignment.requirements;
+            const universe = [
+              ...inheritanceAptitudes,
+              ...ALL_APTITUDES.filter(
+                (type) =>
+                  Boolean(candidateRemaining[type]) ||
+                  candidateReqs.some((item) => Boolean(item.demand[type])),
+              ),
+            ].filter((type, index, values) => values.indexOf(type) === index);
+            let matchedGreat: FactorAssignment[] | undefined =
+              !universe.length && !hasFreeGreatSlot
+                ? (trainedGreatSlots as FactorAssignment[])
+                : !universe.length
+                  ? trainedGreatSlots.map(
+                      (fixed) =>
+                        fixed || {
+                          type: 'turf' as const,
+                          stars: 3 as const,
+                          free: true,
+                          unconstrained: true,
+                        },
+                    )
+                  : undefined;
+            const visitGreatAssignments = (built: FactorAssignment[]) => {
+              if (matchedGreat) return;
+              const index = built.length;
+              if (index < 4) {
+                const locked = trainedGreatSlots[index];
+                if (locked) {
+                  visitGreatAssignments([...built, locked]);
+                  return;
+                }
+                universe.forEach((type) =>
+                  visitGreatAssignments([
+                    ...built,
+                    { type, stars: 3 as const },
+                  ]),
+                );
                 return;
               }
-              universe.forEach((type) =>
-                visitGreatAssignments([...built, { type, stars: 3 as const }]),
-              );
-              return;
+              if (!demandSatisfied(candidateRemaining, built)) return;
+              const ancestorsFit = grandparents.every((_, gpIdx) => {
+                const remaining = remainingFactorDemand(
+                  candidateReqs[gpIdx]!.demand,
+                  built.slice(gpIdx * 2, gpIdx * 2 + 2),
+                );
+                return demandSlotCount(remaining) <= 4;
+              });
+              if (ancestorsFit) matchedGreat = built;
+            };
+            if (!matchedGreat) {
+              visitGreatAssignments([]);
+            } else if (!demandSatisfied(candidateRemaining, matchedGreat)) {
+              matchedGreat = undefined;
             }
-            if (!demandSatisfied(parentRemaining!, built)) return;
-            const ancestorsFit = grandparents.every((_, gpIdx) => {
-              const remaining = remainingFactorDemand(
-                grandparentRequirements![gpIdx]!.demand,
-                built.slice(gpIdx * 2, gpIdx * 2 + 2),
-              );
-              return demandSlotCount(remaining) <= 4;
-            });
-            if (ancestorsFit) greatAssignments = built;
-          };
-          if (!greatAssignments) {
-            visitGreatAssignments([]);
-          } else if (!demandSatisfied(parentRemaining!, greatAssignments)) {
-            greatAssignments = undefined;
+            if (matchedGreat) {
+              resolvedGrandparentAssignments = candidateAssignment.assignments;
+              grandparentRequirements = candidateReqs;
+              parentRemaining = candidateRemaining;
+              greatAssignments = matchedGreat;
+              break;
+            }
           }
-          if (!greatAssignments) continue;
+          if (
+            !greatAssignments ||
+            !resolvedGrandparentAssignments ||
+            !grandparentRequirements ||
+            !parentRemaining
+          ) {
+            continue;
+          }
 
           const positions: CompleteDesignPosition[] = slots.map(
             (slot, index) => {
@@ -10637,7 +10653,11 @@ function SuccessionPlanner({
     ) => {
       const { parent, grandparents } = branchConfigs[branch];
       const slots: LineageSlot[] = [parent, ...grandparents];
-      const freeFactorTypes = [...inheritanceAptitudes];
+      const hasTrainedSettings = Object.keys(trainedUmaSettings).length > 0;
+      const freeFactorTypes = inheritanceAptitudes.filter(
+        (type) =>
+          (probabilityRequiredRaises[type] || 0) > 0 || hasTrainedSettings,
+      );
       const freeAssignmentOrder = (assignment: FactorAssignment) =>
         assignment.unconstrained
           ? ALL_APTITUDES.length
@@ -10743,6 +10763,7 @@ function SuccessionPlanner({
     JSON.stringify(routeMinimums),
     JSON.stringify(slotRouteOverrides),
     inheritanceAptitudes.join('|'),
+    JSON.stringify(probabilityRequiredRaises),
     factorProductionMinimumRank,
     excludedUmaIds.join('|'),
     branchesInterchangeable,
@@ -11226,10 +11247,14 @@ function SuccessionPlanner({
       };
       const paternalMinBranch = toMinReqBranch(paternal, 'paternal');
       const maternalMinBranch = toMinReqBranch(maternal, 'maternal');
+      const probabilityRaiseTypes = probabilityTargetTypes.filter(
+        (type) => (probabilityRequiredRaises[type] || 0) > 0,
+      );
       const minReqByCode =
         paternalMinBranch && maternalMinBranch
           ? computeDesignMinimumRequirements({
               targetDemand: targetDemandForMinReq,
+              probabilityRaiseTypes,
               paternal: paternalMinBranch,
               maternal: maternalMinBranch,
             })

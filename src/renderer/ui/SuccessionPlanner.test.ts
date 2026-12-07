@@ -1,4 +1,6 @@
-import {
+import React from 'react';
+import { act, fireEvent, render } from '@testing-library/react';
+import SuccessionPlannerPage, {
   candidateMatchesExtraFactorFilters,
   capturedFactorBaseProbability,
   capturedFactorInheritanceProbability,
@@ -1380,5 +1382,144 @@ describe('computeDesignMinimumRequirements and extra factor filters', () => {
         issues: [],
       }),
     ).toEqual(['paternal', 'maternal']);
+  });
+
+  test('computeDesignMinimumRequirements marks probability-raise self factors when S-rank target is active', () => {
+    const reqs = computeDesignMinimumRequirements({
+      targetDemand: { short: 1 },
+      probabilityRaiseTypes: ['short'],
+      paternal: {
+        parent: { code: 'A', factor: { type: 'short', stars: 3 } },
+        grandparents: [
+          { code: 'AA', factor: { type: 'short', stars: 3 } },
+          { code: 'AB', factor: { type: 'dirt', stars: 3 } },
+        ],
+        greatPositions: [
+          { factor: { type: 'middle', stars: 3 } },
+          { factor: { type: 'dirt', stars: 3 } },
+          { factor: { type: 'middle', stars: 3 } },
+          { factor: { type: 'dirt', stars: 3 } },
+        ],
+        parentCareerDemand: { middle: 4, dirt: 7 },
+      },
+      maternal: {
+        parent: { code: 'B', factor: { type: 'short', stars: 3 } },
+        grandparents: [
+          { code: 'BA', factor: { type: 'middle', stars: 3 } },
+          { code: 'BB', factor: { type: 'middle', stars: 3 } },
+        ],
+        greatPositions: [
+          { factor: { type: 'long', stars: 3 } },
+          { factor: { type: 'long', stars: 3 } },
+          { factor: { type: 'long', stars: 3 } },
+          { factor: { type: 'long', stars: 3 } },
+        ],
+        parentCareerDemand: { middle: 4, long: 10 },
+      },
+    });
+    expect(reqs.A?.self).toEqual({ type: 'short', minStars: 1 });
+    expect(reqs.AA?.self).toEqual({ type: 'short', minStars: 1 });
+    expect(reqs.AB?.self).toEqual({ type: 'dirt', minStars: 1 });
+    expect(reqs.B?.self).toEqual({ type: 'short', minStars: 1 });
+  });
+
+  test('finds maximum-probability route for 采珠 短S when pinned short-A grandparents must supply parent route demands', async () => {
+    jest.useFakeTimers();
+    const prevElectron = (window as any).electron;
+    (window as any).electron = {
+      utils: {
+        getUmaDatabase: () =>
+          Promise.resolve({ cards: {}, charas: {}, skills: {} }),
+      },
+      ipcRenderer: {
+        on: () => () => {},
+        sendMessage: () => {},
+      },
+    };
+    try {
+      window.localStorage.setItem(
+        'uma-tools:succession-planner:v1',
+        JSON.stringify({
+          targetId: 1042, // 采珠
+          lineage: {
+            father: 1051, // 西野花
+            paternalA: 1053, // 青竹回忆
+            paternalB: 1010, // 大树快车
+            mother: 1010, // 大树快车
+            maternalA: 0,
+            maternalB: 0,
+          },
+          routes: {
+            paternal: 'short-mile-middle-dirt',
+            maternal: 'mile-middle-dirt',
+          },
+          inheritanceAptitudes: ['short'],
+          inheritanceAptitudeDefaultsMigrated: true,
+          routeMinimumDefaultsMigrated: true,
+        }),
+      );
+      const { getByRole, queryByText, container } = render(
+        React.createElement(SuccessionPlannerPage as React.FC<any>, {
+          embedded: true,
+        }),
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      // Open settings and raise 短距离 probability target to S
+      fireEvent.click(getByRole('button', { name: '设置' }));
+      fireEvent.click(
+        getByRole('button', { name: '修改短距离概率目标等级' }),
+      );
+      const rankButtons = Array.from(
+        document.body.querySelectorAll<HTMLButtonElement>(
+          '.successionInheritanceRankChoices button',
+        ),
+      );
+      expect(rankButtons.length).toBeGreaterThanOrEqual(2);
+      fireEvent.click(rankButtons[rankButtons.length - 1]!);
+      const closeBtn = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="关闭设置"]',
+      );
+      if (closeBtn) fireEvent.click(closeBtn);
+
+      fireEvent.click(
+        getByRole('button', { name: /计算最优种马路线/ }),
+      );
+      for (let step = 0; step < 5; step += 1) {
+        act(() => {
+          jest.runAllTimers();
+        });
+      }
+
+      expect(queryByText('未找到可行的种马路线')).toBeNull();
+      expect(container.textContent).toContain('候选 1');
+      expect(container.textContent).toContain('父系');
+      expect(container.textContent).toContain('母系');
+      // Paternal A/AA/AB and maternal B are all visible and locked while still showing factor requirements
+      const firstResult = container.querySelector('.successionOptimalResult');
+      const cardByCode = new Map(
+        Array.from(firstResult?.querySelectorAll('article') || []).map(
+          (card) => [
+            card.querySelector('header b')?.textContent?.trim() || '',
+            card.textContent?.replace(/\s+/g, ' ').trim() || '',
+          ],
+        ),
+      );
+      expect(cardByCode.get('A')).toContain('西野花');
+      expect(cardByCode.get('A')).toContain('短距离');
+      expect(cardByCode.get('AA')).toContain('青竹回忆');
+      expect(cardByCode.get('AA')).toContain('短距离');
+      expect(cardByCode.get('AB')).toContain('大树快车');
+      expect(cardByCode.get('B')).toContain('大树快车');
+      expect(cardByCode.get('B')).toContain('短距离');
+      const probMatch = firstResult?.textContent?.match(/达成概率\s*(\d+\.\d+)%/);
+      expect(probMatch).toBeTruthy();
+      expect(Number(probMatch?.[1] || 0)).toBeGreaterThan(50);
+    } finally {
+      window.localStorage.removeItem('uma-tools:succession-planner:v1');
+      (window as any).electron = prevElectron;
+      jest.useRealTimers();
+    }
   });
 });
