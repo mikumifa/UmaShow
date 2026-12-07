@@ -107,6 +107,132 @@ function splitParentStars(totalParentStars: number): [number, number] {
   return [first, second];
 }
 
+const BILI_ICON_MAP_STORAGE_KEY = 'bilibiliUma.heroCardIconMap.v1';
+
+let iconMapLoadedFromStorage = false;
+const bilibiliIconKeyToCardId = new Map<string, number>();
+let iconMetaFetchPromise: Promise<void> | null = null;
+
+export function normalizeBilibiliImageUrl(url?: string): string | undefined {
+  const trimmed = String(url || '').trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (trimmed.startsWith('http://')) return `https://${trimmed.slice(7)}`;
+  return trimmed;
+}
+
+function bilibiliIconLookupKeys(url?: string): string[] {
+  const normalized = normalizeBilibiliImageUrl(url);
+  if (!normalized) return [];
+  const keys: string[] = [];
+  try {
+    const parsed = new URL(normalized);
+    const pathname = parsed.pathname.toLowerCase();
+    const withoutResize = pathname.split('@')[0];
+    if (withoutResize) keys.push(withoutResize);
+    const file = withoutResize.split('/').pop() || '';
+    if (file) keys.push(file);
+    const stem = file.replace(/\.[a-z0-9]+$/i, '');
+    if (stem && stem.length >= 12) keys.push(stem);
+  } catch {
+    const clean = normalized.split('?')[0].split('@')[0].toLowerCase();
+    if (clean) keys.push(clean);
+  }
+  return keys;
+}
+
+function loadStoredIconMapOnce() {
+  if (iconMapLoadedFromStorage) return;
+  iconMapLoadedFromStorage = true;
+  try {
+    const raw = localStorage.getItem(BILI_ICON_MAP_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    if (!parsed || typeof parsed !== 'object') return;
+    Object.entries(parsed).forEach(([key, cardId]) => {
+      const id = Number(cardId || 0);
+      if (key && id > 0) bilibiliIconKeyToCardId.set(key, id);
+    });
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function persistIconMap() {
+  try {
+    const record: Record<string, number> = {};
+    bilibiliIconKeyToCardId.forEach((cardId, key) => {
+      if (!key.includes('/')) {
+        record[key] = cardId;
+      }
+    });
+    localStorage.setItem(BILI_ICON_MAP_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function registerBilibiliHeroCardIcons(
+  cards: Array<{ card_id?: number; icon_url?: string }>,
+): boolean {
+  loadStoredIconMapOnce();
+  let changed = false;
+  cards.forEach((card) => {
+    const cardId = Number(card?.card_id || 0);
+    if (!cardId || !card?.icon_url) return;
+    bilibiliIconLookupKeys(card.icon_url).forEach((key) => {
+      if (bilibiliIconKeyToCardId.get(key) !== cardId) {
+        bilibiliIconKeyToCardId.set(key, cardId);
+        changed = true;
+      }
+    });
+  });
+  if (changed) persistIconMap();
+  return changed;
+}
+
+export function resolveBilibiliCardIdFromIconUrl(url?: string): number {
+  loadStoredIconMapOnce();
+  const keys = bilibiliIconLookupKeys(url);
+  for (const key of keys) {
+    const matched = bilibiliIconKeyToCardId.get(key);
+    if (matched) return matched;
+  }
+  const normalized = normalizeBilibiliImageUrl(url) || '';
+  const match = normalized.match(/(?:^|[^0-9])(10\d{4})(?:[^0-9]|$)/);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (UMDB.cards?.[parsed]) return parsed;
+  }
+  return 0;
+}
+
+export async function ensureBilibiliHeroCardIcons(
+  bridge?: ReturnType<typeof getBilibiliUmaBridge>,
+): Promise<boolean> {
+  loadStoredIconMapOnce();
+  if (bilibiliIconKeyToCardId.size >= 40) return false;
+  const targetBridge = bridge ?? getBilibiliUmaBridge();
+  if (!targetBridge?.meta) return false;
+  if (!iconMetaFetchPromise) {
+    iconMetaFetchPromise = targetBridge
+      .meta()
+      .then((meta) => {
+        if (Array.isArray(meta?.heroCards) && meta.heroCards.length > 0) {
+          registerBilibiliHeroCardIcons(meta.heroCards);
+        }
+        return undefined;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        iconMetaFetchPromise = null;
+      });
+  }
+  const before = bilibiliIconKeyToCardId.size;
+  await iconMetaFetchPromise;
+  return bilibiliIconKeyToCardId.size > before;
+}
+
 export type AdaptedBilibiliParent = Dashboard['parents'][number] & {
   biliOrigin: true;
   roleId: string;
@@ -124,6 +250,24 @@ export function adaptBilibiliRecordToDashboardParent(
   const viewerId = Number(roleId) || 0;
   const cardId = Number(record.hero_card?.card_id || 0);
   const charaId = cardId ? Math.floor(cardId / 100) : 0;
+  if (cardId && record.hero_card?.icon_url) {
+    registerBilibiliHeroCardIcons([
+      { card_id: cardId, icon_url: record.hero_card.icon_url },
+    ]);
+  }
+  const rawHero = record.hero_card as BilibiliUmaRecord['hero_card'] & {
+    card_id_f?: number;
+    card_id_m?: number;
+  };
+  const parent1CardId =
+    Number(rawHero?.card_id_f || 0) ||
+    resolveBilibiliCardIdFromIconUrl(record.hero_card?.icon_url_f);
+  const parent2CardId =
+    Number(rawHero?.card_id_m || 0) ||
+    resolveBilibiliCardIdFromIconUrl(record.hero_card?.icon_url_m);
+  const parent1CharaId = parent1CardId ? Math.floor(parent1CardId / 100) : 0;
+  const parent2CharaId = parent2CardId ? Math.floor(parent2CardId / 100) : 0;
+
   const factorsList = Array.isArray(record.hero_card?.factors)
     ? record.hero_card.factors
     : [];
@@ -186,6 +330,14 @@ export function adaptBilibiliRecordToDashboardParent(
     UMDB.cards?.[cardId]?.name ||
     UMDB.charas?.[charaId]?.name ||
     `马娘 ${charaId || cardId}`;
+  const parent1Name =
+    (parent1CardId && UMDB.cards?.[parent1CardId]?.name) ||
+    (parent1CharaId && UMDB.charas?.[parent1CharaId]?.name) ||
+    '父辈 1';
+  const parent2Name =
+    (parent2CardId && UMDB.cards?.[parent2CardId]?.name) ||
+    (parent2CharaId && UMDB.charas?.[parent2CharaId]?.name) ||
+    '父辈 2';
 
   return {
     selection_id: `bili:${roleId}:${cardId}`,
@@ -210,22 +362,22 @@ export function adaptBilibiliRecordToDashboardParent(
     ancestors: [
       {
         position_id: 10,
-        card_id: 0,
-        chara_id: 0,
+        card_id: parent1CardId,
+        chara_id: parent1CharaId,
         race_cloth_id: 0,
-        rarity: 0,
-        name: '父辈 1',
+        rarity: parent1CardId ? 3 : 0,
+        name: parent1Name,
         win_saddle_ids: [],
         factors: parent1Factors,
         factor_summary: buildSummary(parent1Factors),
       },
       {
         position_id: 20,
-        card_id: 0,
-        chara_id: 0,
+        card_id: parent2CardId,
+        chara_id: parent2CharaId,
         race_cloth_id: 0,
-        rarity: 0,
-        name: '父辈 2',
+        rarity: parent2CardId ? 3 : 0,
+        name: parent2Name,
         win_saddle_ids: [],
         factors: parent2Factors,
         factor_summary: buildSummary(parent2Factors),
@@ -234,10 +386,10 @@ export function adaptBilibiliRecordToDashboardParent(
     biliOrigin: true,
     roleId,
     winRaceCount: Number(record.hero_card?.win_race_count || 0),
-    iconUrl: record.hero_card?.icon_url,
+    iconUrl: normalizeBilibiliImageUrl(record.hero_card?.icon_url),
     parentIconUrls: [
-      record.hero_card?.icon_url_f,
-      record.hero_card?.icon_url_m,
+      normalizeBilibiliImageUrl(record.hero_card?.icon_url_f),
+      normalizeBilibiliImageUrl(record.hero_card?.icon_url_m),
     ],
     supportCard: record.support_card,
     biliFactors: factorsList,

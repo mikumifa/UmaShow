@@ -129,13 +129,17 @@ export default function AutoUmaApp() {
             html[data-autouma]:has(
                 .autoResearchNestedView,
                 .autoResearchStandaloneView,
+                .autoResearchHideMobileHeader,
                 .autoResearchLoginSettingsOverlay,
                 .successionPickerOverlay:not(.successionPickerCompactOverlay)
               )
               .autouma-header {
               display: none;
             }
-            html[data-autouma]:has(.autoResearchStandaloneView)
+            html[data-autouma]:has(
+                .autoResearchStandaloneView,
+                .autoResearchHideMobileHeader
+              )
               .autouma-content {
               padding-top: var(--autouma-safe-top);
             }

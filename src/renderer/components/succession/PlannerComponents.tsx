@@ -67,6 +67,7 @@ export const PlannerPortrait = memo(function PlannerPortrait({
           alt={alt}
           className="plannerPortraitImage"
           loading={loading}
+          referrerPolicy="no-referrer"
           draggable={false}
         />
       </span>

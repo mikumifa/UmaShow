@@ -1047,8 +1047,18 @@ export default function WebAutoUma() {
     <div
       className={`autoResearchPage h-full min-h-0 overflow-hidden bg-transparent text-gray-800 ${
         activeTab === 'career' ? 'autoResearchCareerPage' : ''
-      } ${selectedCareerRecords ? 'autoResearchNestedView' : ''} ${
-        !server && !selectedCareerRecords ? 'autoResearchStandaloneView' : ''
+      } ${
+        selectedCareerRecords || (activeTab === 'tools' && activeToolApp)
+          ? 'autoResearchNestedView'
+          : ''
+      } ${
+        !server && !selectedCareerRecords && activeTab !== 'tools'
+          ? 'autoResearchStandaloneView'
+          : ''
+      } ${
+        activeTab === 'tools' && !activeToolApp
+          ? 'autoResearchHideMobileHeader'
+          : ''
       }`}
     >
       <style>

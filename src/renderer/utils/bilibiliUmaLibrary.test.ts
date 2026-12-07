@@ -6,6 +6,8 @@ import {
 import {
   adaptBilibiliRecordToDashboardParent,
   buildBilibiliSearchForPosition,
+  registerBilibiliHeroCardIcons,
+  resolveBilibiliCardIdFromIconUrl,
 } from './bilibiliUmaLibrary';
 import {
   FAVORITE_PARENTS_STORAGE_KEY,
@@ -112,6 +114,44 @@ describe('bilibiliUmaLibrary adapter', () => {
     // Middle total 7 = self 3 + p1 3 + p2 1
     expect(adapted.ancestors[0].factor_summary.distance?.stars).toBe(3);
     expect(adapted.ancestors[1].factor_summary.distance?.stars).toBe(1);
+  });
+
+  test('resolves parent icon_url_f / icon_url_m to local card_id via hero_cards map', () => {
+    registerBilibiliHeroCardIcons([
+      {
+        card_id: 100201,
+        icon_url:
+          'https://i0.hdslb.com/bfs/game/player/tools/uma/abcdef1234567890aaaa.png',
+      },
+      {
+        card_id: 100301,
+        icon_url:
+          'http://i1.hdslb.com/bfs/game/player/tools/uma/fedcba0987654321bbbb.png',
+      },
+    ]);
+    expect(
+      resolveBilibiliCardIdFromIconUrl(
+        'http://i2.hdslb.com/bfs/game/player/tools/uma/abcdef1234567890aaaa.png@120w.webp',
+      ),
+    ).toBe(100201);
+
+    const adapted = adaptBilibiliRecordToDashboardParent({
+      role_id: '904966301279',
+      hero_card: {
+        card_id: 100101,
+        icon_url: 'https://i0.hdslb.com/bfs/game/player/tools/uma/self111111111111.png',
+        icon_url_f:
+          'http://i1.hdslb.com/bfs/game/player/tools/uma/abcdef1234567890aaaa.png',
+        icon_url_m:
+          'https://i0.hdslb.com/bfs/game/player/tools/uma/fedcba0987654321bbbb.png',
+        win_race_count: 26,
+        factors: [],
+      },
+    });
+    expect(adapted.ancestors[0].card_id).toBe(100201);
+    expect(adapted.ancestors[0].chara_id).toBe(1002);
+    expect(adapted.ancestors[1].card_id).toBe(100301);
+    expect(adapted.ancestors[1].chara_id).toBe(1003);
   });
 
   test('builds position search params respecting fixed costume and red factor requirements', () => {

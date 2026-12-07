@@ -94,20 +94,23 @@ export default function ToolsHub({
   if (activeApp) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <header className="mb-4 flex items-center gap-2 border-b border-slate-200/80 pb-2.5">
-          <button
-            type="button"
-            onClick={() => onSelectApp(null)}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-label font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700"
-          >
-            <ChevronLeft size={16} />
-            <span>返回工具</span>
-          </button>
-          <h2 className="text-section font-bold text-slate-900">
-            {APP_TITLES[activeApp]}
-          </h2>
+        <header className="autoResearchEditorToolbar">
+          <div className="autoResearchEditorNav">
+            <button
+              type="button"
+              aria-label="返回工具"
+              onClick={() => onSelectApp(null)}
+              className="autoResearchBackButton"
+            >
+              <ChevronLeft size={20} strokeWidth={2.25} />
+              <span className="autoResearchBackLabel">返回工具</span>
+            </button>
+            <span className="autoResearchEditorTitle">
+              {APP_TITLES[activeApp]}
+            </span>
+          </div>
         </header>
-        <div className="min-h-0 flex-1">
+        <div className="autoResearchToolBody min-h-0 flex-1">
           {activeApp === 'daily' ? dailyContent : null}
           {activeApp === 'succession' ? successionContent : null}
           {activeApp === 'library' ? libraryContent : null}

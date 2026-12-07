@@ -6123,7 +6123,10 @@ export default function AutoResearch() {
   );
 
   const isNestedView = Boolean(
-    selectedCareerRecords || careerSaveOpen || presetEditorOpen,
+    selectedCareerRecords ||
+      careerSaveOpen ||
+      presetEditorOpen ||
+      (activeTab === 'daily' && activeToolApp),
   );
   const isStandaloneView = Boolean(
     !isNestedView &&
@@ -6158,7 +6161,11 @@ export default function AutoResearch() {
     <div
       className={`autoResearchPage h-full min-h-0 overflow-hidden bg-transparent text-gray-800 ${
         isNestedView ? 'autoResearchNestedView' : ''
-      } ${isStandaloneView ? 'autoResearchStandaloneView' : ''}`}
+      } ${isStandaloneView ? 'autoResearchStandaloneView' : ''} ${
+        activeTab === 'daily' && !activeToolApp
+          ? 'autoResearchHideMobileHeader'
+          : ''
+      }`}
     >
       <style>
         {`

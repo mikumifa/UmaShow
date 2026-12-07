@@ -324,7 +324,16 @@
   }
 }
 
+.autoResearchToolBody {
+  padding: 1rem var(--auto-research-gutter, 1rem) 0;
+}
+
 @media (max-width: 639px) {
+  .autoResearchToolBody {
+    padding: 0.75rem calc(0.75rem + var(--autouma-safe-right, 0px)) 0
+      calc(0.75rem + var(--autouma-safe-left, 0px));
+  }
+
   .autoResearchEditorToolbar {
     gap: 6px 8px;
     min-height: 3rem;
