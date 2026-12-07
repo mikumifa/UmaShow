@@ -130,7 +130,7 @@ export default function ParentFactorFilters({
                               key={`self:${stars}`}
                               value={`self:${stars}`}
                             >
-                              本体至少 {stars} 星
+                              本体 ≥{stars}★
                             </option>
                           ))}
                           {Array.from(
@@ -141,7 +141,7 @@ export default function ParentFactorFilters({
                               key={`lineage:${stars}`}
                               value={`lineage:${stars}`}
                             >
-                              至少 {stars} 星
+                              ≥{stars}★
                             </option>
                           ))}
                         </select>

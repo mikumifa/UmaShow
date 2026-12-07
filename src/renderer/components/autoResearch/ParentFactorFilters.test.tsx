@@ -19,13 +19,13 @@ test('each selected factor has an independent self 1–3 / lineage 1–9 star co
   const middle = getByRole('combobox', { name: '中距离星级' });
   const front = getByRole('combobox', { name: '领跑星级' });
   expect(
-    within(middle).getByRole('option', { name: '本体至少 3 星' }),
+    within(middle).getByRole('option', { name: '本体 ≥3★' }),
   ).toBeInTheDocument();
   expect(
-    within(middle).queryByRole('option', { name: '本体至少 4 星' }),
+    within(middle).queryByRole('option', { name: '本体 ≥4★' }),
   ).not.toBeInTheDocument();
   expect(
-    within(middle).getByRole('option', { name: '至少 9 星' }),
+    within(middle).getByRole('option', { name: '≥9★' }),
   ).toBeInTheDocument();
   fireEvent.change(middle, { target: { value: 'lineage:6' } });
   fireEvent.change(front, { target: { value: 'self:2' } });

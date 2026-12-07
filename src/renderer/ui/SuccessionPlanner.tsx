@@ -30,6 +30,7 @@ import successionData from 'renderer/data/succession_data.json';
 import { detailedCommonG1Count } from 'renderer/utils/saddleCompatibility';
 import successionSkillMetaData from 'renderer/data/succession_skill_meta.json';
 import BilibiliLoginModal from 'renderer/components/autoResearch/BilibiliLoginModal';
+import ParentFactorFilters from 'renderer/components/autoResearch/ParentFactorFilters';
 import ScanQueueDialog from 'renderer/components/autoResearch/ScanQueueDialog';
 import useScrollLoadMore from 'renderer/components/autoResearch/useScrollLoadMore';
 import type { Dashboard } from 'renderer/components/autoResearch/types';
@@ -40,12 +41,15 @@ import {
   type AdaptedBilibiliParent,
   adaptBilibiliRecordToDashboardParent,
   type BilibiliUmaAuthInfo,
+  BLUE_GROUP_ID_TO_KEY,
   buildBilibiliSearchForPosition,
   ensureBilibiliHeroCardIcons,
   type ExtraBlueFactorFilter,
   type ExtraRedFactorFilter,
   getBilibiliUmaBridge,
+  GROUP_ID_TO_APTITUDE_KEY,
 } from 'renderer/utils/bilibiliUmaLibrary';
+import type { ParentFactorFilter } from 'renderer/utils/parentFactorFilters';
 import {
   ANDROID_BACK_PRIORITY,
   useAndroidBack,
@@ -2694,6 +2698,37 @@ export function positionMinimumRequirementParts(
   return parts;
 }
 
+export function parentFactorFiltersToExtraSearchFilters(
+  filters: ParentFactorFilter[],
+): {
+  extraRedFilters: ExtraRedFactorFilter[];
+  extraBlueFilters: ExtraBlueFactorFilter[];
+} {
+  const extraRedFilters: ExtraRedFactorFilter[] = [];
+  const extraBlueFilters: ExtraBlueFactorFilter[] = [];
+  filters.forEach((filter) => {
+    const stars = Math.max(1, filter.minimumStars);
+    const redType = GROUP_ID_TO_APTITUDE_KEY[filter.groupId];
+    if (redType) {
+      extraRedFilters.push(
+        filter.scope === 'self'
+          ? { type: redType, minSelfStars: Math.min(3, stars) }
+          : { type: redType, minTotalStars: Math.min(9, stars) },
+      );
+      return;
+    }
+    const blueInfo = BLUE_GROUP_ID_TO_KEY[filter.groupId];
+    if (blueInfo) {
+      extraBlueFilters.push(
+        filter.scope === 'self'
+          ? { type: blueInfo.key, minSelfStars: Math.min(3, stars) }
+          : { type: blueInfo.key, minTotalStars: Math.min(9, stars) },
+      );
+    }
+  });
+  return { extraRedFilters, extraBlueFilters };
+}
+
 export function candidateMatchesExtraFactorFilters(
   candidate: CapturedTrainedUma,
   extraRedFilters: ExtraRedFactorFilter[],
@@ -4460,28 +4495,7 @@ function MatchingCapturedUmaModal({
   const [search, setSearch] = useState('');
   const [onlyFavorite, setOnlyFavorite] = useState(false);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
-  const [selfRedMinStarsOverride, setSelfRedMinStarsOverride] = useState<
-    0 | 2 | 3
-  >(0);
-  const [extraRedFilters, setExtraRedFilters] = useState<
-    ExtraRedFactorFilter[]
-  >([]);
-  const [extraBlueFilters, setExtraBlueFilters] = useState<
-    ExtraBlueFactorFilter[]
-  >([]);
-  const [draftRedType, setDraftRedType] = useState<AptitudeKey>(
-    () =>
-      effectivePositionMinimumRequirement(position).self?.type ||
-      position.factor?.type ||
-      'turf',
-  );
-  const [draftRedScope, setDraftRedScope] = useState<'total' | 'self'>('total');
-  const [draftRedStars, setDraftRedStars] = useState<number>(3);
-  const [draftBlueType, setDraftBlueType] = useState<BlueFactorKey>('speed');
-  const [draftBlueScope, setDraftBlueScope] = useState<'total' | 'self'>(
-    'total',
-  );
-  const [draftBlueStars, setDraftBlueStars] = useState<number>(6);
+  const [factorFilters, setFactorFilters] = useState<ParentFactorFilter[]>([]);
   const [copiedId, setCopiedId] = useState('');
   const [localVisibleCount, setLocalVisibleCount] = useState(
     MATCHING_CAPTURED_LAZY_BATCH,
@@ -4540,86 +4554,25 @@ function MatchingCapturedUmaModal({
     () => effectivePositionMinimumRequirement(position),
     [position],
   );
-  const effectiveExtraRedFilters = useMemo<ExtraRedFactorFilter[]>(() => {
-    const list: ExtraRedFactorFilter[] = [];
-    if (
-      baseMinRequirement.self &&
-      selfRedMinStarsOverride > baseMinRequirement.self.minStars
-    ) {
-      list.push({
-        type: baseMinRequirement.self.type,
-        minSelfStars: selfRedMinStarsOverride,
-      });
-    }
-    return [...list, ...extraRedFilters];
-  }, [baseMinRequirement.self, extraRedFilters, selfRedMinStarsOverride]);
-  const extraFilterKey = useMemo(
-    () =>
-      JSON.stringify({
-        selfRedMinStarsOverride,
-        extraRedFilters,
-        extraBlueFilters,
-      }),
-    [extraBlueFilters, extraRedFilters, selfRedMinStarsOverride],
+  const {
+    extraRedFilters: effectiveExtraRedFilters,
+    extraBlueFilters,
+  } = useMemo(
+    () => parentFactorFiltersToExtraSearchFilters(factorFilters),
+    [factorFilters],
   );
-  const activeExtraFilterCount =
-    (baseMinRequirement.self &&
-    selfRedMinStarsOverride > baseMinRequirement.self.minStars
-      ? 1
-      : 0) +
-    extraRedFilters.length +
-    extraBlueFilters.length;
+  const extraFilterKey = useMemo(
+    () => JSON.stringify(factorFilters),
+    [factorFilters],
+  );
+  const activeExtraFilterCount = factorFilters.length;
 
   useEffect(() => {
     setSelectedBiliRoleIds([]);
   }, [biliFilterFull, position, biliRefreshNonce, extraFilterKey]);
 
-  const addExtraRedFilter = () => {
-    const clampedStars =
-      draftRedScope === 'self'
-        ? Math.min(3, Math.max(1, draftRedStars))
-        : Math.min(9, Math.max(1, draftRedStars));
-    const entry: ExtraRedFactorFilter =
-      draftRedScope === 'self'
-        ? { type: draftRedType, minSelfStars: clampedStars }
-        : { type: draftRedType, minTotalStars: clampedStars };
-    setExtraRedFilters((current) => [
-      ...current.filter(
-        (item) =>
-          !(
-            item.type === entry.type &&
-            Boolean(item.minSelfStars) === Boolean(entry.minSelfStars)
-          ),
-      ),
-      entry,
-    ]);
-  };
-
-  const addExtraBlueFilter = () => {
-    const clampedStars =
-      draftBlueScope === 'self'
-        ? Math.min(3, Math.max(1, draftBlueStars))
-        : Math.min(9, Math.max(1, draftBlueStars));
-    const entry: ExtraBlueFactorFilter =
-      draftBlueScope === 'self'
-        ? { type: draftBlueType, minSelfStars: clampedStars }
-        : { type: draftBlueType, minTotalStars: clampedStars };
-    setExtraBlueFilters((current) => [
-      ...current.filter(
-        (item) =>
-          !(
-            item.type === entry.type &&
-            Boolean(item.minSelfStars) === Boolean(entry.minSelfStars)
-          ),
-      ),
-      entry,
-    ]);
-  };
-
   const resetExtraFilters = () => {
-    setSelfRedMinStarsOverride(0);
-    setExtraRedFilters([]);
-    setExtraBlueFilters([]);
+    setFactorFilters([]);
   };
 
   const openScanAccountPicker = async () => {
@@ -4992,10 +4945,10 @@ function MatchingCapturedUmaModal({
     const minParts = positionMinimumRequirementParts(baseMinRequirement);
     if (minParts.length > 0) {
       parts.push(
-        `最低要求：${minParts.map((part) => `${part.label} ${part.text}`).join(' · ')}`,
+        minParts.map((part) => `${part.label} ${part.text}`).join(' · '),
       );
     } else {
-      parts.push('最低要求：无红因子要求');
+      parts.push('红因子自由');
     }
     return parts.join(' · ');
   }, [baseMinRequirement, position]);
@@ -5179,232 +5132,61 @@ function MatchingCapturedUmaModal({
         {(filterPanelOpen || activeExtraFilterCount > 0) && (
           <div className="flex flex-col gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2 text-caption">
             {filterPanelOpen && (
-              <div className="flex flex-col gap-2">
-                {baseMinRequirement.self &&
-                baseMinRequirement.self.minStars < 3 ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium text-slate-600">
-                      本体 {APTITUDE_LABELS[baseMinRequirement.self.type]}
-                    </span>
-                    {(
-                      [
-                        {
-                          value: 0 as const,
-                          label: `默认(≥${baseMinRequirement.self.minStars}★)`,
-                        },
-                        ...(baseMinRequirement.self.minStars < 2
-                          ? [{ value: 2 as const, label: '≥2★' }]
-                          : []),
-                        { value: 3 as const, label: '3★' },
-                      ]
-                    ).map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setSelfRedMinStarsOverride(opt.value)}
-                        className={`rounded-md border px-2 py-0.5 font-medium transition-colors ${
-                          selfRedMinStarsOverride === opt.value
-                            ? 'border-rose-500 bg-rose-500 text-white'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-rose-300'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-rose-700">红因子</span>
-                  <select
-                    aria-label="选择红因子类型"
-                    value={draftRedType}
-                    onChange={(event) =>
-                      setDraftRedType(event.currentTarget.value as AptitudeKey)
-                    }
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
-                  >
-                    {ALL_APTITUDES.map((key) => (
-                      <option key={key} value={key}>
-                        {APTITUDE_LABELS[key]}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="选择红因子范围"
-                    value={draftRedScope}
-                    onChange={(event) => {
-                      const nextScope = event.currentTarget.value as
-                        | 'total'
-                        | 'self';
-                      setDraftRedScope(nextScope);
-                      if (nextScope === 'self' && draftRedStars > 3) {
-                        setDraftRedStars(3);
-                      }
-                    }}
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
-                  >
-                    <option value="total">总星数</option>
-                    <option value="self">本体</option>
-                  </select>
-                  <select
-                    aria-label="选择红因子最低星数"
-                    value={draftRedStars}
-                    onChange={(event) =>
-                      setDraftRedStars(Number(event.currentTarget.value))
-                    }
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
-                  >
-                    {(draftRedScope === 'self'
-                      ? [1, 2, 3]
-                      : [1, 2, 3, 4, 5, 6, 7, 8, 9]
-                    ).map((star) => (
-                      <option key={star} value={star}>
-                        ≥{star}★
-                      </option>
-                    ))}
-                  </select>
-                  <PlannerButton
-                    size="small"
-                    variant="secondary"
-                    onClick={addExtraRedFilter}
-                  >
-                    <Plus size={12} />
-                    添加
-                  </PlannerButton>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-sky-700">蓝因子</span>
-                  <select
-                    aria-label="选择蓝因子类型"
-                    value={draftBlueType}
-                    onChange={(event) =>
-                      setDraftBlueType(
-                        event.currentTarget.value as BlueFactorKey,
-                      )
-                    }
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
-                  >
-                    {BLUE_FACTOR_KEYS.map((key) => (
-                      <option key={key} value={key}>
-                        {BLUE_FACTOR_LABELS[key]}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="选择蓝因子范围"
-                    value={draftBlueScope}
-                    onChange={(event) => {
-                      const nextScope = event.currentTarget.value as
-                        | 'total'
-                        | 'self';
-                      setDraftBlueScope(nextScope);
-                      if (nextScope === 'self' && draftBlueStars > 3) {
-                        setDraftBlueStars(3);
-                      }
-                    }}
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
-                  >
-                    <option value="total">总星数</option>
-                    <option value="self">本体</option>
-                  </select>
-                  <select
-                    aria-label="选择蓝因子最低星数"
-                    value={draftBlueStars}
-                    onChange={(event) =>
-                      setDraftBlueStars(Number(event.currentTarget.value))
-                    }
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-caption text-slate-700"
-                  >
-                    {(draftBlueScope === 'self'
-                      ? [1, 2, 3]
-                      : [1, 2, 3, 4, 5, 6, 7, 8, 9]
-                    ).map((star) => (
-                      <option key={star} value={star}>
-                        ≥{star}★
-                      </option>
-                    ))}
-                  </select>
-                  <PlannerButton
-                    size="small"
-                    variant="secondary"
-                    onClick={addExtraBlueFilter}
-                  >
-                    <Plus size={12} />
-                    添加
-                  </PlannerButton>
-                </div>
-              </div>
+              <ParentFactorFilters
+                filters={factorFilters}
+                setFilters={setFactorFilters}
+              />
             )}
 
             {activeExtraFilterCount > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                {baseMinRequirement.self &&
-                selfRedMinStarsOverride > baseMinRequirement.self.minStars ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
-                    本体 {APTITUDE_LABELS[baseMinRequirement.self.type]} ≥
-                    {selfRedMinStarsOverride}★
-                    <button
-                      type="button"
-                      aria-label="移除本体红因子筛选"
-                      onClick={() => setSelfRedMinStarsOverride(0)}
-                      className="text-rose-400 hover:text-rose-700"
+                {factorFilters.map((filter) => {
+                  const redType = GROUP_ID_TO_APTITUDE_KEY[filter.groupId];
+                  const blueInfo = BLUE_GROUP_ID_TO_KEY[filter.groupId];
+                  const label = redType
+                    ? APTITUDE_LABELS[redType]
+                    : blueInfo?.name || String(filter.groupId);
+                  const starText =
+                    filter.scope === 'self'
+                      ? `本体 ≥${Math.max(1, filter.minimumStars)}★`
+                      : filter.minimumStars > 0
+                        ? `≥${filter.minimumStars}★`
+                        : '不限星级';
+                  const toneClass = redType
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-sky-200 bg-sky-50 text-sky-700';
+                  const closeClass = redType
+                    ? 'text-rose-400 hover:text-rose-700'
+                    : 'text-sky-400 hover:text-sky-700';
+                  return (
+                    <span
+                      key={filter.groupId}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${toneClass}`}
                     >
-                      <X size={11} />
-                    </button>
-                  </span>
-                ) : null}
-                {extraRedFilters.map((filter, idx) => (
-                  <span
-                    key={`red:${filter.type}:${filter.minSelfStars || 0}:${filter.minTotalStars || 0}:${idx}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700"
-                  >
-                    {filter.minSelfStars
-                      ? `本体 ${APTITUDE_LABELS[filter.type]} ≥${filter.minSelfStars}★`
-                      : `总 ${APTITUDE_LABELS[filter.type]} ≥${filter.minTotalStars}★`}
-                    <button
-                      type="button"
-                      aria-label={`移除红因子 ${APTITUDE_LABELS[filter.type]} 筛选`}
-                      onClick={() =>
-                        setExtraRedFilters((current) =>
-                          current.filter((_, itemIdx) => itemIdx !== idx),
-                        )
-                      }
-                      className="text-rose-400 hover:text-rose-700"
-                    >
-                      <X size={11} />
-                    </button>
-                  </span>
-                ))}
-                {extraBlueFilters.map((filter, idx) => (
-                  <span
-                    key={`blue:${filter.type}:${filter.minSelfStars || 0}:${filter.minTotalStars || 0}:${idx}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-700"
-                  >
-                    {filter.minSelfStars
-                      ? `本体 ${BLUE_FACTOR_LABELS[filter.type]} ≥${filter.minSelfStars}★`
-                      : `总 ${BLUE_FACTOR_LABELS[filter.type]} ≥${filter.minTotalStars}★`}
-                    <button
-                      type="button"
-                      aria-label={`移除蓝因子 ${BLUE_FACTOR_LABELS[filter.type]} 筛选`}
-                      onClick={() =>
-                        setExtraBlueFilters((current) =>
-                          current.filter((_, itemIdx) => itemIdx !== idx),
-                        )
-                      }
-                      className="text-sky-400 hover:text-sky-700"
-                    >
-                      <X size={11} />
-                    </button>
-                  </span>
-                ))}
+                      {label} {starText}
+                      <button
+                        type="button"
+                        aria-label={`移除${label}因子筛选`}
+                        onClick={() =>
+                          setFactorFilters((current) =>
+                            current.filter(
+                              (item) => item.groupId !== filter.groupId,
+                            ),
+                          )
+                        }
+                        className={closeClass}
+                      >
+                        <X size={11} />
+                      </button>
+                    </span>
+                  );
+                })}
                 <button
                   type="button"
                   onClick={resetExtraFilters}
                   className="ml-auto text-caption font-medium text-slate-500 hover:text-indigo-600"
                 >
-                  恢复默认
+                  清空筛选
                 </button>
               </div>
             )}
@@ -6904,8 +6686,6 @@ function CompleteDesignUpstreamRequirements({
       </div>
     );
   }
-  const minReq = effectivePositionMinimumRequirement(position);
-  const minParts = positionMinimumRequirementParts(minReq);
   const minimumDemandTypes = ALL_APTITUDES.filter(
     (type) => (position.minimumDemand?.[type] || 0) > 0,
   );
@@ -6918,87 +6698,80 @@ function CompleteDesignUpstreamRequirements({
   const ancestorOnlyDemandTypes = cumulativeDemandTypes.filter(
     (type) => !(position.minimumDemand?.[type] || 0),
   );
-  if (position.generation !== 1 && position.generation !== 2) return null;
+  if (position.generation !== 2) return null;
 
-  const hasSelfTrainingNote =
-    position.generation === 2 &&
-    (minimumDemandTypes.length > 0 || cumulativeDemandTypes.length > 0);
+  const combinedDemand: FactorDemand = {};
+  ALL_APTITUDES.forEach((type) => {
+    const total =
+      (position.minimumDemand?.[type] || 0) +
+      (position.cumulativeDemand?.[type] || 0);
+    if (total > 0) combinedDemand[type] = total;
+  });
+  const usedSlots = demandSlotCount(combinedDemand);
+  const freeSlots = Math.max(0, MAX_INHERITANCE_SLOTS - usedSlots);
+
+  if (minimumDemandTypes.length === 0 && cumulativeDemandTypes.length === 0) {
+    return (
+      <div className="successionUpstreamRequirements">
+        <em>无需改适性，父辈与祖辈因子自由</em>
+      </div>
+    );
+  }
 
   return (
     <div className="successionUpstreamRequirements">
-      <div>
-        <small>最低要求</small>
-        {minParts.length > 0 ? (
+      {minimumDemandTypes.length > 0 && (
+        <div>
+          <small>改适性需父辈</small>
           <span>
-            {minParts.map((part) => (
-              <b key={`${part.label}:${part.text}`}>
-                {part.label} {part.text}
+            {minimumDemandTypes.map((type) => (
+              <b key={type}>
+                {APTITUDE_LABELS[type]} ≥{position.minimumDemand?.[type]}★
               </b>
             ))}
           </span>
-        ) : (
-          <em>无红因子要求</em>
-        )}
-      </div>
-      {hasSelfTrainingNote && (
-        <>
-          {minimumDemandTypes.length > 0 && (
-            <div>
-              <small>自养需父辈</small>
-              <span>
-                {minimumDemandTypes.map((type) => (
-                  <b key={type}>
-                    {APTITUDE_LABELS[type]} ≥{position.minimumDemand?.[type]}★
-                  </b>
-                ))}
-              </span>
-            </div>
-          )}
-          {minimumDemandTypes.length === 0 &&
-            cumulativeDemandTypes.length > 0 && (
-              <div className="successionCombinedRequirement">
-                <small>自养父辈+祖辈共需</small>
-                <span>
-                  {cumulativeDemandTypes.map((type) => (
-                    <b key={type}>
-                      {APTITUDE_LABELS[type]} ≥
-                      {position.cumulativeDemand?.[type]}★
-                    </b>
-                  ))}
-                </span>
-              </div>
-            )}
-          {minimumDemandTypes.length > 0 &&
-            ancestorOnlyDemandTypes.length > 0 && (
-              <div>
-                <small>自养需祖辈</small>
-                <span>
-                  {ancestorOnlyDemandTypes.map((type) => (
-                    <b key={type}>
-                      {APTITUDE_LABELS[type]} ≥
-                      {position.cumulativeDemand?.[type]}★
-                    </b>
-                  ))}
-                </span>
-              </div>
-            )}
-          {overlappingDemandTypes.length > 0 && (
-            <div className="successionCombinedRequirement">
-              <small>自养父辈+祖辈共需</small>
-              <span>
-                {overlappingDemandTypes.map((type) => (
-                  <b key={type}>
-                    {APTITUDE_LABELS[type]} ≥
-                    {(position.minimumDemand?.[type] || 0) +
-                      (position.cumulativeDemand?.[type] || 0)}
-                    ★
-                  </b>
-                ))}
-              </span>
-            </div>
-          )}
-        </>
+        </div>
       )}
+      {minimumDemandTypes.length === 0 && cumulativeDemandTypes.length > 0 && (
+        <div className="successionCombinedRequirement">
+          <small>改适性共需</small>
+          <span>
+            {cumulativeDemandTypes.map((type) => (
+              <b key={type}>
+                {APTITUDE_LABELS[type]} ≥{position.cumulativeDemand?.[type]}★
+              </b>
+            ))}
+          </span>
+        </div>
+      )}
+      {minimumDemandTypes.length > 0 && ancestorOnlyDemandTypes.length > 0 && (
+        <div>
+          <small>改适性需祖辈</small>
+          <span>
+            {ancestorOnlyDemandTypes.map((type) => (
+              <b key={type}>
+                {APTITUDE_LABELS[type]} ≥{position.cumulativeDemand?.[type]}★
+              </b>
+            ))}
+          </span>
+        </div>
+      )}
+      {overlappingDemandTypes.length > 0 && (
+        <div className="successionCombinedRequirement">
+          <small>改适性共需</small>
+          <span>
+            {overlappingDemandTypes.map((type) => (
+              <b key={type}>
+                {APTITUDE_LABELS[type]} ≥
+                {(position.minimumDemand?.[type] || 0) +
+                  (position.cumulativeDemand?.[type] || 0)}
+                ★
+              </b>
+            ))}
+          </span>
+        </div>
+      )}
+      {freeSlots > 0 && <em>满足后其余 {freeSlots} 槽自由</em>}
     </div>
   );
 }
@@ -7391,12 +7164,10 @@ function PositionAlternativesModal({
       (alt): alt is RankedUmaPositionAlternative =>
         alt.isCurrent && alt.kind === 'uma',
     )?.compatibility ?? position.compatibility;
-  const minReqParts = positionMinimumRequirementParts(
-    effectivePositionMinimumRequirement(position),
-  );
-  const factorTag = minReqParts.length
-    ? `最低要求：${minReqParts.map((part) => `${part.label} ${part.text}`).join(' · ')}`
-    : '最低要求：无红因子要求';
+  const minReqSelf = effectivePositionMinimumRequirement(position).self;
+  const factorTag = minReqSelf
+    ? `${APTITUDE_LABELS[minReqSelf.type]} ≥${minReqSelf.minStars}★`
+    : '红因子自由';
 
   return (
     <>
@@ -7510,8 +7281,10 @@ function PositionAlternativesModal({
                               className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${slotBadgeClass}`}
                             >
                               {alt.trainingSlots === 0
-                                ? '无需改适性'
-                                : `自养需 ${alt.trainingSlots}/6 槽`}
+                                ? '无需改适性 · 全自由'
+                                : alt.trainingSlots < MAX_INHERITANCE_SLOTS
+                                  ? `改适性 ${alt.trainingSlots}/6 槽 · 余${MAX_INHERITANCE_SLOTS - alt.trainingSlots}自由`
+                                  : `改适性 ${alt.trainingSlots}/6 槽`}
                             </span>
                             {alt.inRaceFactorJump ? (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
@@ -7585,29 +7358,38 @@ function PositionAlternativesModal({
                       )}
                       <div className="flex flex-wrap items-center gap-1">
                         <span className="mr-0.5 text-slate-500">
-                          自养改适性
+                          改适性需求
                         </span>
                         {trainingDemandEntries.length > 0 ? (
-                          trainingDemandEntries.map((entry) => (
-                            <span
-                              key={entry.type}
-                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                entry.stars >= 7
-                                  ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
-                                  : 'bg-pink-50 text-pink-700 ring-1 ring-pink-200'
-                              }`}
-                            >
-                              {APTITUDE_LABELS[entry.type]} ≥{entry.stars}★
-                              {entry.lift ? (
-                                <em className="not-italic font-normal opacity-80">
-                                  ({entry.lift})
-                                </em>
-                              ) : null}
-                            </span>
-                          ))
+                          <>
+                            {trainingDemandEntries.map((entry) => (
+                              <span
+                                key={entry.type}
+                                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                  entry.stars >= 7
+                                    ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                                    : 'bg-pink-50 text-pink-700 ring-1 ring-pink-200'
+                                }`}
+                              >
+                                {APTITUDE_LABELS[entry.type]} ≥{entry.stars}★
+                                {entry.lift ? (
+                                  <em className="not-italic font-normal opacity-80">
+                                    ({entry.lift})
+                                  </em>
+                                ) : null}
+                              </span>
+                            ))}
+                            {alt.trainingSlots < MAX_INHERITANCE_SLOTS ? (
+                              <span className="text-[11px] text-slate-500">
+                                满足后余{' '}
+                                {MAX_INHERITANCE_SLOTS - alt.trainingSlots}{' '}
+                                槽自由
+                              </span>
+                            ) : null}
+                          </>
                         ) : (
                           <span className="font-medium text-emerald-700">
-                            无需额外红因子
+                            无需改适性，全部因子自由
                           </span>
                         )}
                       </div>

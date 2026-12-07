@@ -27,6 +27,7 @@ import {
   pendingCapturedParentPairValid,
   pendingParentAptitudeDemandSatisfied,
   parentPairCompatibilityTotal,
+  parentFactorFiltersToExtraSearchFilters,
   positionMinimumRequirementParts,
   probabilityAtLeastOnce,
   selectGreedyPendingBranchCandidate,
@@ -1321,5 +1322,24 @@ describe('computeDesignMinimumRequirements and extra factor filters', () => {
     );
     expect(easySummary.demand).toEqual({});
     expect(easySummary.slots).toBe(0);
+  });
+
+  test('parentFactorFiltersToExtraSearchFilters maps breeding-library filters to red and blue search filters', () => {
+    const converted = parentFactorFiltersToExtraSearchFilters([
+      { groupId: 1, scope: 'lineage', minimumStars: 6 },
+      { groupId: 2, scope: 'self', minimumStars: 3 },
+      { groupId: 12, scope: 'lineage', minimumStars: 0 },
+      { groupId: 33, scope: 'self', minimumStars: 2 },
+    ]);
+    expect(converted).toEqual({
+      extraRedFilters: [
+        { type: 'dirt', minTotalStars: 1 },
+        { type: 'middle', minSelfStars: 2 },
+      ],
+      extraBlueFilters: [
+        { type: 'speed', minTotalStars: 6 },
+        { type: 'stamina', minSelfStars: 3 },
+      ],
+    });
   });
 });
