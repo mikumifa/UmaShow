@@ -28,6 +28,7 @@ import {
   Database,
   Gem,
   History,
+  LayoutGrid,
   ListChecks,
   LogIn,
   LogOut,
@@ -55,6 +56,11 @@ import useFormDraft from 'renderer/components/autoResearch/useFormDraft';
 import useJewelDropQuota from 'renderer/components/autoResearch/useJewelDropQuota';
 import UnsavedChangesDialog from 'renderer/components/autoResearch/UnsavedChangesDialog';
 import DailyTasksTab from 'renderer/components/autoResearch/DailyTasksTab';
+import ToolsHub, {
+  type ToolMiniAppId,
+} from 'renderer/components/autoResearch/ToolsHub';
+import BreedingLibraryApp from 'renderer/components/autoResearch/BreedingLibraryApp';
+import SuccessionPlannerPage from 'renderer/ui/SuccessionPlanner';
 import AutomationControlCard from 'renderer/components/autoResearch/AutomationControlCard';
 import AutoResearchNotice from 'renderer/components/autoResearch/AutoResearchNotice';
 import EditableNumberInput from 'renderer/components/autoResearch/EditableNumberInput';
@@ -158,7 +164,7 @@ import SmsLoginPanel from 'autouma/SmsLoginPanel';
 import { copyText } from 'autouma/clipboard';
 
 const autoResearchTabs = [
-  { id: 'daily' as const, label: '日常', icon: CalendarCheck },
+  { id: 'daily' as const, label: '工具', icon: LayoutGrid },
   { id: 'career' as const, label: '育成', icon: ListChecks },
   { id: 'history' as const, label: '记录', icon: History },
 ];
@@ -634,6 +640,9 @@ function AccountManagementActions({
 export default function AutoResearch() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<AutoResearchTab>('career');
+  const [activeToolApp, setActiveToolApp] = useState<ToolMiniAppId | null>(
+    null,
+  );
   const [serverAddress, setServerAddress] = useState(
     () => localStorage.getItem('autoResearch.server') || DEFAULT_SERVER,
   );
@@ -803,10 +812,7 @@ export default function AutoResearch() {
   const [careerPresetName, setCareerPresetName] = useState('');
   const [careerSaveOpen, setCareerSaveOpen] = useState(false);
   const [newCareerSaveName, setNewCareerSaveName] = useState('');
-  const [newCareerMode, setNewCareerMode] = useState<'online' | 'offline'>(
-    'online',
-  );
-  const [careerMode, setCareerMode] = useState<'online' | 'offline'>('online');
+  const [careerMode, setCareerMode] = useState<'online' | 'offline'>('offline');
   const [offlineSetup, setOfflineSetup] =
     useState<OfflineSingleModeSetup | null>(null);
   const [offlineSetupAccountId, setOfflineSetupAccountId] = useState('');
@@ -958,6 +964,11 @@ export default function AutoResearch() {
         (setting) => setting.account_uid === selectedAccount?.uid,
       ),
     [careerSettings, selectedAccount?.uid],
+  );
+  const offlineAccountCareerSettings = useMemo(
+    () =>
+      accountCareerSettings.filter((setting) => setting.mode === 'offline'),
+    [accountCareerSettings],
   );
   const matchingCareerSettings = useMemo(() => {
     if (!activeCareer?.active) return [];
@@ -1654,20 +1665,27 @@ export default function AutoResearch() {
   );
 
   const loadAccountOptions = useCallback(
-    (accountId: string, refresh = false): Promise<void> => {
+    (
+      accountId: string,
+      refresh = false,
+      options?: { preferLocal?: boolean },
+    ): Promise<void> => {
       if (!accountId) return Promise.resolve();
       const cached = accountOptionsCache.current.get(accountId);
       if (cached && !refresh) {
         applyAccountOptions(accountId, cached);
         return Promise.resolve();
       }
-      const requestKey = `${accountId}:${refresh ? 'refresh' : 'cached'}`;
+      const preferLocal = Boolean(options?.preferLocal);
+      const requestKey = `${accountId}:${refresh ? 'refresh' : 'cached'}:${preferLocal ? 'local' : 'auto'}`;
       const existing = accountOptionsRequests.current.get(requestKey);
       if (existing) return existing;
       const requestVersion =
         overviewRequestVersions.current.get(accountId) || 0;
       const promise = (
-        serverHostedMode && sessionTokens.current.has(accountId)
+        !preferLocal &&
+        serverHostedMode &&
+        sessionTokens.current.has(accountId)
           ? accountRequest<AccountOptionsResponse>(
               accountId,
               refresh ? '/api/account/options/refresh' : '/api/account/options',
@@ -2337,15 +2355,21 @@ export default function AutoResearch() {
   );
 
   const loginLocalAccount = useCallback(
-    async (accountId: string) => {
+    async (accountId: string, options?: { allowDuringHosted?: boolean }) => {
       if (!accountId) return;
       const targetAccount = accountsRef.current.find(
         (account) => account.id === accountId,
       );
-      if (automationHasSchedule(targetAccount?.runtime.automation)) {
+      const hostedTaskActive = automationHasSchedule(
+        targetAccount?.runtime.automation,
+      );
+      if (hostedTaskActive && !options?.allowDuringHosted) {
         setError('当前账号处于服务器托管状态，请先停止托管');
         return;
       }
+      const isHostedLogin = Boolean(
+        hostedTaskActive && options?.allowDuringHosted,
+      );
       if (serverTaskHandoffAccountIdRef.current) {
         setError('正在把本地会话移交给服务器，请等待任务提交完成');
         return;
@@ -2360,33 +2384,37 @@ export default function AutoResearch() {
       const operationId = `local-login-${accountId}-${Date.now()}`;
       const loginId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const startedAt = Date.now();
-      overviewRequestVersions.current.set(
-        accountId,
-        (overviewRequestVersions.current.get(accountId) || 0) + 1,
-      );
-      invalidateOverviewResponses(accountId);
+      if (!isHostedLogin) {
+        overviewRequestVersions.current.set(
+          accountId,
+          (overviewRequestVersions.current.get(accountId) || 0) + 1,
+        );
+        invalidateOverviewResponses(accountId);
+      }
       activeLoginOperation.current = operationId;
       activeConnectionAccountIdRef.current = accountId;
       setSelectedAccountId(accountId);
       setBusy(`login-${accountId}`);
       setError('');
-      setSession(null);
-      setAccounts((current) =>
-        current.map((account) =>
-          runtimeSessionOwner(account.runtime) === 'local'
-            ? {
-                ...account,
-                runtime: {
-                  logged_in: false,
-                  session_owner: 'none',
-                  last_error: '',
-                  automation: emptyAutomation(),
-                  account: null,
-                },
-              }
-            : account,
-        ),
-      );
+      if (!isHostedLogin) {
+        setSession(null);
+        setAccounts((current) =>
+          current.map((account) =>
+            runtimeSessionOwner(account.runtime) === 'local'
+              ? {
+                  ...account,
+                  runtime: {
+                    logged_in: false,
+                    session_owner: 'none',
+                    last_error: '',
+                    automation: emptyAutomation(),
+                    account: null,
+                  },
+                }
+              : account,
+          ),
+        );
+      }
       setLocalAccountSessionStates((current) => ({
         ...Object.fromEntries(
           Object.entries(current).map(([id, state]) => [
@@ -2430,7 +2458,34 @@ export default function AutoResearch() {
         if (activeConnectionAccountIdRef.current === accountId) {
           activeConnectionAccountIdRef.current = '';
         }
-        commitOverviewResponse(accountId, loginResult);
+        if (isHostedLogin) {
+          const freshDashboard = loginResult.dashboard;
+          const localOptions: AccountOptionsResponse['options'] = {
+            umas: freshDashboard.umas,
+            supports: freshDashboard.supports,
+            decks: freshDashboard.decks,
+            parents: freshDashboard.parents,
+            friends: freshDashboard.friends,
+            friend_exclude_ids: freshDashboard.friend_exclude_ids,
+            offline_scenarios: freshDashboard.offline_scenarios,
+          };
+          accountOptionsCache.current.set(accountId, localOptions);
+          if (selectedAccountIdRef.current === accountId) {
+            setSession((current) =>
+              current
+                ? {
+                    ...current,
+                    dashboard: {
+                      ...(current.dashboard || freshDashboard),
+                      ...localOptions,
+                    },
+                  }
+                : loginResult,
+            );
+          }
+        } else {
+          commitOverviewResponse(accountId, loginResult);
+        }
         setLocalAccountSessionStates((current) => ({
           ...Object.fromEntries(
             Object.entries(current).map(([id, state]) => [
@@ -2657,10 +2712,6 @@ export default function AutoResearch() {
 
   const saveDailyTasks = useCallback(
     async (config: DailyTasksConfig) => {
-      if (serverHostedMode) {
-        setError('服务端自动育成正在运行，请停止养马后再修改每日日常');
-        return;
-      }
       if (!selectedAccountId || !selectedAccount) return;
       setBusy('daily-save');
       setError('');
@@ -2680,15 +2731,11 @@ export default function AutoResearch() {
         setBusy('');
       }
     },
-    [selectedAccount, selectedAccountId, serverHostedMode],
+    [selectedAccount, selectedAccountId],
   );
 
   const uploadDailyTasks = useCallback(
     async (config: DailyTasksConfig) => {
-      if (serverHostedMode) {
-        setError('服务端自动育成正在运行，请停止养马后再修改每日日常');
-        return;
-      }
       if (!selectedAccountId || !selectedAccount) return;
       if (!server) {
         setError('上传日常配置前，请先连接自动育成服务器');
@@ -2716,21 +2763,11 @@ export default function AutoResearch() {
         setBusy('');
       }
     },
-    [
-      selectedAccount,
-      selectedAccountId,
-      server,
-      serverHostedMode,
-      uploadDailyConfig,
-    ],
+    [selectedAccount, selectedAccountId, server, uploadDailyConfig],
   );
 
   const runDailyTasks = useCallback(
     async (config: DailyTasksConfig) => {
-      if (serverHostedMode) {
-        setError('服务端自动育成正在运行，请停止养马后再执行每日日常');
-        return;
-      }
       if (!selectedAccountId || !selectedAccount) return;
       setBusy('daily-run');
       setError('');
@@ -2750,7 +2787,7 @@ export default function AutoResearch() {
         setBusy('');
       }
     },
-    [selectedAccount, selectedAccountId, serverHostedMode],
+    [selectedAccount, selectedAccountId],
   );
 
   const connect = useCallback(
@@ -3084,18 +3121,21 @@ export default function AutoResearch() {
   useEffect(() => {
     if (
       !selectedAccountId ||
-      !selectedAccount?.runtime.logged_in ||
-      !['career', 'history'].includes(activeTab)
+      (!selectedAccount?.runtime.logged_in &&
+        localAccountSessionState !== 'ready') ||
+      !['career', 'history', 'daily'].includes(activeTab)
     ) {
       return;
     }
     if (accountOptionsCache.current.has(selectedAccountId)) return;
-    loadAccountOptions(selectedAccountId).catch((caught) =>
-      setError((caught as Error).message),
-    );
+    loadAccountOptions(selectedAccountId, false, {
+      preferLocal:
+        activeTab === 'daily' && localAccountSessionState === 'ready',
+    }).catch((caught) => setError((caught as Error).message));
   }, [
     activeTab,
     loadAccountOptions,
+    localAccountSessionState,
     serverHostedMode,
     selectedAccount?.runtime.logged_in,
     selectedAccountId,
@@ -3119,6 +3159,7 @@ export default function AutoResearch() {
   useEffect(() => {
     setSession(null);
     setBusy('');
+    setActiveToolApp(null);
     setSelectedCareerSettingId('');
     setCareerSettingName('');
     setCareerPresetName('');
@@ -3140,8 +3181,8 @@ export default function AutoResearch() {
   useEffect(() => {
     if (
       activeTab !== 'daily' ||
+      activeToolApp !== 'daily' ||
       !selectedAccountId ||
-      serverHostedMode ||
       localAccountSessionState !== 'ready'
     ) {
       return undefined;
@@ -3153,11 +3194,11 @@ export default function AutoResearch() {
     };
   }, [
     activeTab,
+    activeToolApp,
     loadDailyTasks,
     localAccountSessionState,
     selectedAccountId,
     serverConnectionRevision,
-    serverHostedMode,
   ]);
 
   useEffect(() => {
@@ -4883,6 +4924,9 @@ export default function AutoResearch() {
           setPresetEditorOpen(false);
         }
       }
+      if (tab === 'daily' && activeTab === 'daily') {
+        setActiveToolApp(null);
+      }
       setActiveTab(tab);
       setPresetEditorOpen(false);
       if (target) {
@@ -5297,28 +5341,10 @@ export default function AutoResearch() {
       setError('请先填写新详设名称');
       return;
     }
-    let dedicatedPresetName = '';
-    if (newCareerMode === 'online') {
-      dedicatedPresetName = name;
-      let suffix = 2;
-      const presetNames = new Set(presets.map((preset) => preset.name));
-      while (presetNames.has(dedicatedPresetName)) {
-        dedicatedPresetName = `${name} (${suffix})`;
-        suffix += 1;
-      }
-      const nextPresets = [
-        ...presets,
-        createDefaultPreset(dedicatedPresetName),
-      ];
-      setPresets(nextPresets);
-      setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
-      setPresetName(dedicatedPresetName);
-      setPresetSyncError(false);
-    }
     setSelectedCareerSettingId('');
-    setCareerMode(newCareerMode);
+    setCareerMode('offline');
     setCareerSettingName(name);
-    setCareerPresetName(dedicatedPresetName);
+    setCareerPresetName('');
     setCardId(0);
     setDeckId(0);
     setSupportCardIds([]);
@@ -5333,9 +5359,9 @@ export default function AutoResearch() {
     setOfflineSetup(null);
     setOfflineSetupAccountId('');
     setOfflineScenarioId(
-      goal === 'breeding' && newCareerMode === 'offline'
+      goal === 'breeding'
         ? defaultLocalScenario(dashboard?.offline_scenarios)
-        : goal === 'breeding' ? 0 : 5,
+        : 5,
     );
     setOfflineRunningStyle(0);
     setOfflineRaceDeckNum(0);
@@ -6114,15 +6140,17 @@ export default function AutoResearch() {
     selectedAccount &&
       ((activeTab === 'history' && server && selectedAccountId) ||
         (activeTab === 'daily' &&
-          !serverHostedMode &&
-          localAccountSessionState === 'ready') ||
+          localAccountSessionState === 'ready' &&
+          (activeToolApp === 'daily' || activeToolApp === 'library')) ||
         (activeTab === 'career' && mobileAccountReady)),
   );
   const mobileHeaderRefreshing =
     activeTab === 'history'
       ? busy === 'history'
       : activeTab === 'daily'
-        ? dailyTasksLoading
+        ? activeToolApp === 'library'
+          ? busy === 'options-index'
+          : dailyTasksLoading
         : busy === `refresh-${selectedAccountId}` ||
           busy === `login-${selectedAccountId}`;
 
@@ -7325,7 +7353,7 @@ export default function AutoResearch() {
                 </p>
               ) : null}
               <div className="grid gap-3 sm:grid-cols-2">
-                {accountCareerSettings.map((setting) => {
+                {offlineAccountCareerSettings.map((setting) => {
                   const offline = setting.mode === 'offline';
                   const charaId = Number(String(setting.card_id).slice(0, 4));
                   const umaName =
@@ -7845,8 +7873,14 @@ export default function AutoResearch() {
       <div className="flex h-full min-h-0 w-full flex-col">
         <AppMenuPortal targetId="app-page-title">
           <span>
-            {autoResearchTabs.find((tab) => tab.id === activeTab)?.label ||
-              '自动育成'}
+            {activeTab === 'daily' && activeToolApp
+              ? activeToolApp === 'daily'
+                ? '日常'
+                : activeToolApp === 'succession'
+                  ? '种马设计'
+                  : '种马库'
+              : autoResearchTabs.find((tab) => tab.id === activeTab)?.label ||
+                '自动育成'}
           </span>
         </AppMenuPortal>
 
@@ -7921,6 +7955,17 @@ export default function AutoResearch() {
                         return;
                       }
                       if (activeTab === 'daily') {
+                        if (activeToolApp === 'library') {
+                          setBusy('options-index');
+                          loadAccountOptions(selectedAccountId, true, {
+                            preferLocal: true,
+                          })
+                            .catch((caught) =>
+                              setError((caught as Error).message),
+                            )
+                            .finally(() => setBusy(''));
+                          return;
+                        }
                         loadDailyTasks(selectedAccountId).catch(
                           () => undefined,
                         );
@@ -7945,7 +7990,9 @@ export default function AutoResearch() {
                       activeTab === 'history'
                         ? '刷新记录'
                         : activeTab === 'daily'
-                          ? '刷新日常'
+                          ? activeToolApp === 'library'
+                            ? '刷新种马库'
+                            : '刷新日常'
                           : serverHostedMode
                             ? '刷新账号'
                             : '重新登录账号'
@@ -8452,7 +8499,7 @@ export default function AutoResearch() {
                   </p>
                 </div>
               </section>
-            ) : !['presets', 'history'].includes(activeTab) &&
+            ) : !['presets', 'history', 'daily'].includes(activeTab) &&
               !automationActive &&
               (!dashboard ||
                 (!serverHostedMode && localAccountSessionState !== 'ready')) ? (
@@ -8715,13 +8762,9 @@ export default function AutoResearch() {
                   <CareerTab
                     dashboard={dashboard}
                     careerSaveOpen={careerSaveOpen}
-                    accountCareerSettings={accountCareerSettings}
-                    matchingCareerSettings={matchingCareerSettings}
+                    accountCareerSettings={offlineAccountCareerSettings}
                     applyCareerSetting={(id) =>
                       requestEditorLeave(() => applyCareerSetting(id))
-                    }
-                    editPresetForCareerSetting={(id) =>
-                      requestEditorLeave(() => editPresetForCareerSetting(id))
                     }
                     continueWithSetting={openSavedRunDialog}
                     deleteCareerSetting={deleteCareerSetting}
@@ -8741,8 +8784,6 @@ export default function AutoResearch() {
                     saveCareerSetting={saveCareerSetting}
                     saveAndApplyCareerSetting={saveAndApplyCareerSetting}
                     saveAndRunCareer={saveAndRunCareer}
-                    newCareerMode={newCareerMode}
-                    setNewCareerMode={setNewCareerMode}
                     editCareerPreset={() =>
                       requestEditorLeave(editCareerPreset, 'preset')
                     }
@@ -8862,7 +8903,7 @@ export default function AutoResearch() {
                     activeSetting={activeAutomationSetting}
                     editPreset={editPresetForCareerSetting}
                     canAppendCareerPlan={
-                      Boolean(accountCareerSettings.length) &&
+                      Boolean(offlineAccountCareerSettings.length) &&
                       !appendBlockedByContinuous
                     }
                     openAppendCareerPlan={() => {
@@ -8905,25 +8946,72 @@ export default function AutoResearch() {
                 ) : null}
 
                 {activeTab === 'daily' ? (
-                  <DailyTasksTab
-                    key={selectedAccountId}
-                    overview={dailyTasksOverview}
-                    loading={
-                      dailyTasksLoading ||
-                      localAccountSessionState === 'unknown' ||
+                  <ToolsHub
+                    activeApp={activeToolApp}
+                    onSelectApp={setActiveToolApp}
+                    showDaily
+                    requiresLogin
+                    loggedIn={localAccountSessionState === 'ready'}
+                    loginBusy={
                       localAccountSessionState === 'checking' ||
-                      checkingExistingRuntimeAccountId === selectedAccountId
+                      loginProgress?.accountId === selectedAccount?.id
                     }
-                    loadError={dailyTasksLoadError}
-                    busy={busy}
-                    locked={serverHostedMode}
-                    onRetry={() => {
-                      if (!selectedAccountId) return;
-                      loadDailyTasks(selectedAccountId).catch(() => undefined);
+                    loginDetail={loginProgress?.detail || ''}
+                    serverHostedMode={serverHostedMode}
+                    onLogin={() => {
+                      if (!selectedAccount) return;
+                      loginLocalAccount(selectedAccount.id, {
+                        allowDuringHosted: true,
+                      }).catch(() => undefined);
                     }}
-                    onSave={saveDailyTasks}
-                    onUpload={uploadDailyTasks}
-                    onRun={runDailyTasks}
+                    dailyContent={
+                      <DailyTasksTab
+                        key={selectedAccountId}
+                        overview={dailyTasksOverview}
+                        loading={
+                          dailyTasksLoading ||
+                          localAccountSessionState === 'unknown' ||
+                          localAccountSessionState === 'checking'
+                        }
+                        loadError={dailyTasksLoadError}
+                        busy={busy}
+                        locked={false}
+                        onRetry={() => {
+                          if (!selectedAccountId) return;
+                          loadDailyTasks(selectedAccountId).catch(
+                            () => undefined,
+                          );
+                        }}
+                        onSave={saveDailyTasks}
+                        onUpload={uploadDailyTasks}
+                        onRun={runDailyTasks}
+                      />
+                    }
+                    successionContent={
+                      <SuccessionPlannerPage
+                        embedded
+                        dashboardParents={dashboard?.parents || []}
+                        defaultAccountId={selectedAccountId}
+                      />
+                    }
+                    libraryContent={
+                      <BreedingLibraryApp
+                        parents={dashboard?.parents || []}
+                        accountId={selectedAccountId}
+                        onRefreshParents={() => {
+                          if (!selectedAccountId) return;
+                          setBusy('options-index');
+                          loadAccountOptions(selectedAccountId, true, {
+                            preferLocal: true,
+                          })
+                            .catch((caught) =>
+                              setError((caught as Error).message),
+                            )
+                            .finally(() => setBusy(''));
+                        }}
+                        refreshingParents={busy === 'options-index'}
+                      />
+                    }
                   />
                 ) : null}
 

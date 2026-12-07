@@ -53,8 +53,16 @@ export function onlineScenarioLabel(value: unknown): string {
 export const LAST_ACCOUNT_KEY = 'autoResearch.lastLoggedInAccount';
 
 export function getSharedStorageItem(key: string) {
+  const getUiSetting = window.electron?.autoResearch?.getUiSetting;
+  if (!getUiSetting) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
   try {
-    const value = window.electron.autoResearch.getUiSetting(key);
+    const value = getUiSetting(key);
     if (value === null) {
       localStorage.removeItem(key);
     } else if (value !== localStorage.getItem(key)) {
@@ -69,8 +77,10 @@ export function getSharedStorageItem(key: string) {
 
 export function setSharedStorageItem(key: string, value: string) {
   localStorage.setItem(key, value);
+  const setUiSetting = window.electron?.autoResearch?.setUiSetting;
+  if (!setUiSetting) return;
   try {
-    if (!window.electron.autoResearch.setUiSetting(key, value)) {
+    if (!setUiSetting(key, value)) {
       console.error('Failed to save shared auto research setting');
     }
   } catch (error) {

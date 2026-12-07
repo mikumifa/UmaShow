@@ -45,6 +45,7 @@ import {
   matchesParentFactorFilters,
   ParentFactorFilter,
 } from 'renderer/utils/parentFactorFilters';
+import { useFavoriteParents } from 'renderer/utils/favoriteParents';
 import AppFloatingAction from '../AppFloatingAction';
 import OfflineCareerSettings from './OfflineCareerSettings';
 import { localCatalog } from './catalog';
@@ -55,6 +56,8 @@ import OfflineDesignSettings, {
 import {
   DeckChoiceCard,
   ParentChoiceCard,
+  ParentSourceTabs,
+  type ParentSourceTabValue,
   SupportChoiceCard,
   umaSkinIconPath,
 } from './SelectionCards';
@@ -85,9 +88,7 @@ type CareerTabProps = {
   dashboard: Dashboard;
   careerSaveOpen: boolean;
   accountCareerSettings: CareerSetting[];
-  matchingCareerSettings: CareerSetting[];
   applyCareerSetting: (settingId: string) => void;
-  editPresetForCareerSetting: (settingId: string) => void;
   continueWithSetting: (settingId: string) => void;
   deleteCareerSetting: (settingId: string) => void;
   uploadCareerSetting: (settingId: string) => Promise<void>;
@@ -106,8 +107,6 @@ type CareerTabProps = {
   saveCareerSetting: () => Promise<boolean>;
   saveAndApplyCareerSetting: () => Promise<void>;
   saveAndRunCareer: () => Promise<void>;
-  newCareerMode: 'online' | 'offline';
-  setNewCareerMode: Dispatch<SetStateAction<'online' | 'offline'>>;
   editCareerPreset: () => void;
   closeCareerEditor: () => void;
   presets: Preset[];
@@ -180,7 +179,7 @@ const CHARACTER_BY_ID = new Map(
 const INITIAL_PARENT_PICKER_LIMIT = 48;
 const PARENT_PICKER_BATCH_SIZE = 60;
 
-type ParentPickerSource = 'all' | 'own' | 'rental';
+type ParentPickerSource = ParentSourceTabValue;
 type ParentPickerSort = 'score' | 'compatibility' | 'blue' | 'aptitude';
 type ParentPickerSortDirection = 'desc' | 'asc';
 
@@ -219,9 +218,7 @@ function CareerTab(props: CareerTabProps) {
     dashboard,
     careerSaveOpen,
     accountCareerSettings,
-    matchingCareerSettings,
     applyCareerSetting,
-    editPresetForCareerSetting,
     continueWithSetting,
     deleteCareerSetting,
     uploadCareerSetting,
@@ -242,8 +239,6 @@ function CareerTab(props: CareerTabProps) {
     validationErrors = {},
     saveAndApplyCareerSetting,
     saveAndRunCareer,
-    newCareerMode,
-    setNewCareerMode,
     editCareerPreset,
     closeCareerEditor,
     presets,
@@ -308,6 +303,8 @@ function CareerTab(props: CareerTabProps) {
   const [parentPickerSearch, setParentPickerSearch] = useState('');
   const [parentPickerSource, setParentPickerSource] =
     useState<ParentPickerSource>('all');
+  const { isFavorite: isFavoriteParent, toggleFavorite: toggleFavoriteParent } =
+    useFavoriteParents();
   const [parentPickerFactorFilters, setParentPickerFactorFilters] = useState<
     ParentFactorFilter[]
   >([]);
@@ -405,6 +402,30 @@ function CareerTab(props: CareerTabProps) {
     parentPickerSortDirection,
     parentPickerSource,
   ]);
+  const eligiblePickerParents = useMemo(
+    () =>
+      dashboard.parents.filter(
+        (parent) =>
+          parent.source !== 'rental' ||
+          parent.friend_state === undefined ||
+          [1, 3].includes(parent.friend_state),
+      ),
+    [dashboard.parents],
+  );
+  const parentPickerSourceCounts = useMemo(
+    () => ({
+      all: eligiblePickerParents.length,
+      favorite: eligiblePickerParents.filter((parent) =>
+        isFavoriteParent(parent),
+      ).length,
+      own: eligiblePickerParents.filter((parent) => parent.source === 'own')
+        .length,
+      rental: eligiblePickerParents.filter(
+        (parent) => parent.source === 'rental',
+      ).length,
+    }),
+    [eligiblePickerParents, isFavoriteParent],
+  );
   const { pickerParents, compatibilityBySelectionId } = useMemo(() => {
     const compatibilityMap = new Map<
       string,
@@ -416,15 +437,10 @@ function CareerTab(props: CareerTabProps) {
         compatibilityBySelectionId: compatibilityMap,
       };
     }
-    const filtered = dashboard.parents.filter((parent) => {
-      if (
-        parent.source === 'rental' &&
-        parent.friend_state !== undefined &&
-        ![1, 3].includes(parent.friend_state)
-      ) {
-        return false;
-      }
-      if (
+    const filtered = eligiblePickerParents.filter((parent) => {
+      if (parentPickerSource === 'favorite') {
+        if (!isFavoriteParent(parent)) return false;
+      } else if (
         parentPickerSource !== 'all' &&
         parent.source !== parentPickerSource
       ) {
@@ -489,7 +505,8 @@ function CareerTab(props: CareerTabProps) {
       compatibilityBySelectionId: compatibilityMap,
     };
   }, [
-    dashboard.parents,
+    eligiblePickerParents,
+    isFavoriteParent,
     normalizedParentSearch,
     parentPickerAptitudeFactors,
     parentPickerBlueFactors,
@@ -530,13 +547,17 @@ function CareerTab(props: CareerTabProps) {
       parentPickerSort !== 'score' ||
       parentPickerSortDirection !== 'desc',
   );
+  const visibleCareerSettings = useMemo(
+    () => accountCareerSettings.filter((setting) => setting.mode === 'offline'),
+    [accountCareerSettings],
+  );
   const offlineDetailBlockedByActiveCareer = Boolean(
     careerSaveOpen && careerMode === 'offline' && activeCareer?.active,
   );
   const canCreateCareerSave = Boolean(newCareerSaveName.trim());
   const createCareerSaveFromDialog = () => {
     if (!canCreateCareerSave) return;
-    createCareerSave(newCareerMode === 'offline' ? newCareerGoal : 'breeding');
+    createCareerSave(newCareerGoal);
     setNewCareerDialogOpen(false);
   };
   const careerModeSettings = (
@@ -551,6 +572,8 @@ function CareerTab(props: CareerTabProps) {
           setDesign={setOfflineDesign}
           charaId={selectedUma?.chara_id || 0}
           scenarioId={offlineScenarioId || defaultLocalScenario(offlineScenarios)}
+          parents={dashboard.parents}
+          selectedParents={[selectedParent1, selectedParent2]}
           onLocalChange={(local) => {
             setOfflineDesign((current) => ({ ...current, source: local ? 'custom' : 'api' }));
             if (local && !offlineScenarioId) changeOfflineScenario(defaultLocalScenario(offlineScenarios));
@@ -616,48 +639,9 @@ function CareerTab(props: CareerTabProps) {
         </div>
       </div>
       <div className="mt-5 border-t border-slate-100 pt-4">
-        <h3 className="text-data font-semibold text-slate-800">
-          符合当前育成的养马详设
-        </h3>
-        {matchingCareerSettings.length ? (
-          <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {matchingCareerSettings.map((setting) => (
-              <article
-                key={setting.id}
-                className="rounded-lg border border-slate-200 bg-slate-50/70 p-3"
-              >
-                <strong className="block truncate text-data text-slate-800">
-                  {setting.name}
-                </strong>
-                <span className="mt-0.5 block truncate text-caption text-slate-500">
-                  {setting.preset_name}
-                </span>
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => editPresetForCareerSetting(setting.id)}
-                    className="rounded-md border border-indigo-200 bg-white px-3 py-2 text-caption font-medium text-indigo-700 hover:bg-indigo-50"
-                  >
-                    编辑预设
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => continueWithSetting(setting.id)}
-                    disabled={Boolean(busy)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-caption font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    <Play size={14} />
-                    {busy === `resume-${setting.id}` ? '正在继续…' : '继续育成'}
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <p className="uma-prose mt-3 rounded-lg bg-slate-50 px-3 py-4 text-data text-slate-500">
-            没有找到与当前育成匹配的养马详设。请放弃当前育成后重新选择。
-          </p>
-        )}
+        <p className="uma-prose rounded-lg bg-slate-50 px-3 py-4 text-data text-slate-500">
+          当前存在进行中的普通育成，请先放弃本次育成后再开始离线育成。
+        </p>
       </div>
     </section>
   ) : offlineDetailBlockedByActiveCareer ? (
@@ -736,7 +720,7 @@ function CareerTab(props: CareerTabProps) {
           </button>
         </AppFloatingAction>
         <div className="grid auto-rows-fr gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {accountCareerSettings.map((setting) => {
+          {visibleCareerSettings.map((setting) => {
             const uma = umaById.get(setting.card_id);
             const offline = setting.mode === 'offline';
             const presetExists =
@@ -892,44 +876,25 @@ function CareerTab(props: CareerTabProps) {
               >
                 新建育成设置
               </h2>
-              <div className="grid grid-cols-2 gap-2">
-                {(['online', 'offline'] as const).map((mode) => (
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['breeding', '种马'],
+                    ['jewels', '挂钻'],
+                    ['fans', '刷粉丝'],
+                  ] as const
+                ).map(([goal, label]) => (
                   <button
-                    key={mode}
+                    key={goal}
                     type="button"
-                    onClick={() => setNewCareerMode(mode)}
-                    className={`rounded-md border px-3 py-2 text-data font-medium ${
-                      newCareerMode === mode
-                        ? 'border-indigo-400 bg-indigo-100 text-indigo-900'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                    aria-pressed={newCareerGoal === goal}
+                    onClick={() => setNewCareerGoal(goal)}
+                    className={`rounded-md border px-3 py-2 text-data font-medium ${newCareerGoal === goal ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}
                   >
-                    {mode === 'online' ? '在线自动育成' : '游戏离线育成'}
+                    {label}
                   </button>
                 ))}
               </div>
-
-              {newCareerMode === 'offline' && (
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ['breeding', '种马'],
-                      ['jewels', '挂钻'],
-                      ['fans', '刷粉丝'],
-                    ] as const
-                  ).map(([goal, label]) => (
-                    <button
-                      key={goal}
-                      type="button"
-                      aria-pressed={newCareerGoal === goal}
-                      onClick={() => setNewCareerGoal(goal)}
-                      className={`rounded-md border px-3 py-2 text-data font-medium ${newCareerGoal === goal ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
               <label className="block text-label font-medium text-slate-700">
                 育成设置名称
                 <input
@@ -938,7 +903,7 @@ function CareerTab(props: CareerTabProps) {
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') createCareerSaveFromDialog();
                   }}
-                  placeholder={`例如：URA 育成 ${accountCareerSettings.length + 1}`}
+                  placeholder={`例如：离线育成 ${visibleCareerSettings.length + 1}`}
                   className="mt-1.5 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-data"
                 />
               </label>
@@ -1424,6 +1389,11 @@ function CareerTab(props: CareerTabProps) {
                   searchAriaLabel="搜索已有马娘"
                   onSearchChange={setParentPickerSearch}
                 >
+                  <ParentSourceTabs
+                    value={parentPickerSource}
+                    onChange={setParentPickerSource}
+                    counts={parentPickerSourceCounts}
+                  />
                   <SuccessionPickerFilterSheet
                     title="筛选继承马娘"
                     summary={
@@ -1437,28 +1407,6 @@ function CareerTab(props: CareerTabProps) {
                     }}
                   >
                     <div className="successionCapturedPickerFilters border-b border-slate-200 bg-slate-50/80 px-3 py-2">
-                      <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-2">
-                        <span className="mr-1 text-caption font-semibold text-slate-700">
-                          来源
-                        </span>
-                        {(
-                          [
-                            ['all', '全部'],
-                            ['own', '自己的'],
-                            ['rental', '玩家借用'],
-                          ] as const
-                        ).map(([value, label]) => (
-                          <button
-                            key={value}
-                            type="button"
-                            aria-pressed={parentPickerSource === value}
-                            onClick={() => setParentPickerSource(value)}
-                            className={`rounded-md border px-2.5 py-1 text-caption font-medium transition-colors ${parentPickerSource === value ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200'}`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
                       <ParentFactorFilters
                         filters={parentPickerFactorFilters}
                         setFilters={setParentPickerFactorFilters}
@@ -1544,6 +1492,10 @@ function CareerTab(props: CareerTabProps) {
                                 (parent.source === 'rental' &&
                                   otherParent?.source === 'rental')
                               }
+                              favorite={isFavoriteParent(parent)}
+                              onToggleFavorite={() =>
+                                toggleFavoriteParent(parent, parent)
+                              }
                               compatibility={compatibilityBySelectionId.get(
                                 parent.selection_id,
                               )}
@@ -1569,7 +1521,9 @@ function CareerTab(props: CareerTabProps) {
                     </>
                   ) : (
                     <div className="successionCapturedPickerEmpty">
-                      没有符合当前搜索或筛选条件的已有马娘。
+                      {parentPickerSource === 'favorite'
+                        ? '还没有收藏的种马，可在「工具 → 种马库」或列表卡片上点击收藏。'
+                        : '没有符合当前搜索或筛选条件的已有马娘。'}
                     </div>
                   )}
                 </SuccessionPickerDialog>

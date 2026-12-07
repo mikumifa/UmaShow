@@ -1,5 +1,5 @@
 import { memo, ReactNode, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Star } from 'lucide-react';
 import AssetIcon from 'renderer/components/trainingHistory/AssetIcon';
 import {
   type PlannerFactor,
@@ -202,24 +202,102 @@ function factorDetails(factors: FactorInfo[]): SuccessionFactorDetailFactor[] {
     .sort((left, right) => toneOrder[left.tone] - toneOrder[right.tone]);
 }
 
+export type ParentSourceTabValue = 'all' | 'favorite' | 'own' | 'rental';
+
+export function ParentSourceTabs({
+  value,
+  onChange,
+  counts,
+  className = '',
+}: {
+  value: ParentSourceTabValue;
+  onChange: (next: ParentSourceTabValue) => void;
+  counts?: Partial<Record<ParentSourceTabValue, number>>;
+  className?: string;
+}) {
+  const tabs: Array<{ id: ParentSourceTabValue; label: string }> = [
+    { id: 'all', label: '全部' },
+    { id: 'favorite', label: '收藏' },
+    { id: 'own', label: '自己的' },
+    { id: 'rental', label: '玩家借用' },
+  ];
+  return (
+    <div
+      role="tablist"
+      aria-label="筛选种马来源"
+      className={`flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-3 py-2 ${className}`.trim()}
+    >
+      {tabs.map((tab) => {
+        const active = value === tab.id;
+        const count = counts?.[tab.id];
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(tab.id)}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-caption font-semibold transition-colors ${
+              active
+                ? tab.id === 'favorite'
+                  ? 'border-amber-400 bg-amber-50 text-amber-800'
+                  : 'border-indigo-600 bg-indigo-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-slate-900'
+            }`}
+          >
+            {tab.id === 'favorite' ? (
+              <Star
+                size={12}
+                className={
+                  active ? 'fill-amber-400 text-amber-500' : 'text-amber-500'
+                }
+              />
+            ) : null}
+            <span>{tab.label}</span>
+            {count !== undefined ? (
+              <span
+                className={`tabular-nums text-[11px] ${
+                  active
+                    ? tab.id === 'favorite'
+                      ? 'text-amber-700'
+                      : 'text-white/85'
+                    : 'text-slate-400'
+                }`}
+              >
+                {count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export const ParentChoiceCard = memo(function ParentChoiceCard({
   parent,
   selected,
   disabled,
   compatibility,
+  extra,
   onSelect,
   viewOnly = false,
   heading,
   headingActions,
+  favorite = false,
+  onToggleFavorite,
 }: {
   parent: Dashboard['parents'][number];
   selected: boolean;
   disabled: boolean;
   compatibility?: ParentCompatibilityPreview;
+  extra?: ReactNode;
   onSelect: () => void;
   viewOnly?: boolean;
   heading?: ReactNode;
   headingActions?: ReactNode;
+  favorite?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   const [detailOpen, setDetailOpen] = useState(false);
   const iconPath = umaSkinIconPath(
@@ -228,12 +306,41 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
     parent.race_cloth_id,
   );
   const rental = isRentalParent(parent);
+  const favoriteAction = onToggleFavorite ? (
+    <button
+      type="button"
+      aria-label={favorite ? '取消收藏' : '收藏种马'}
+      title={favorite ? '取消收藏' : '收藏种马'}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggleFavorite();
+      }}
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+        favorite
+          ? 'border-amber-300 bg-amber-50 text-amber-700'
+          : 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:text-amber-600'
+      }`}
+    >
+      <Star
+        size={12}
+        className={favorite ? 'fill-amber-400 text-amber-500' : ''}
+      />
+      {favorite ? '已收藏' : '收藏'}
+    </button>
+  ) : null;
+  const resolvedHeadingActions =
+    headingActions || favoriteAction ? (
+      <span className="inline-flex items-center gap-1.5">
+        {favoriteAction}
+        {headingActions}
+      </span>
+    ) : undefined;
   return (
     <>
       <PlannerLineageCard
         factorFocused
         heading={heading}
-        headingActions={headingActions}
+        headingActions={resolvedHeadingActions}
         member={{
           key: `self:${parent.instance_id}`,
           name: UMDB.cards[parent.card_id]?.name || parent.name,
@@ -281,7 +388,8 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
         onSelect={onSelect}
         onDetails={() => setDetailOpen(true)}
         extra={
-          compatibility ? (
+          extra ??
+          (compatibility ? (
             <span className="successionCapturedCompatibility">
               <span
                 title={parentCompatibilityTitle(compatibility)}
@@ -290,7 +398,7 @@ export const ParentChoiceCard = memo(function ParentChoiceCard({
                 <strong>契合度 {compatibility.total}</strong>
               </span>
             </span>
-          ) : null
+          ) : null)
         }
       />
       {detailOpen ? (

@@ -66,6 +66,8 @@ const electronHandler = {
       };
     },
     checkForUpdates: () => ipcRenderer.invoke('app-shell:check-for-updates'),
+    openExternal: (url: string) =>
+      ipcRenderer.invoke('app-shell:open-external', url),
   },
   monteCarlo: {
     status: () => ipcRenderer.invoke('monte-carlo:status'),
@@ -326,6 +328,19 @@ const electronHandler = {
         );
       };
     },
+  },
+  bilibiliUma: {
+    getAuth: () => ipcRenderer.invoke('bilibili-uma:get-auth'),
+    setCookie: (cookie: string) =>
+      ipcRenderer.invoke('bilibili-uma:set-cookie', cookie),
+    clearAuth: () => ipcRenderer.invoke('bilibili-uma:clear-auth'),
+    qrGenerate: () => ipcRenderer.invoke('bilibili-uma:qr-generate'),
+    qrPoll: (qrcodeKey: string) =>
+      ipcRenderer.invoke('bilibili-uma:qr-poll', qrcodeKey),
+    openLoginWindow: () => ipcRenderer.invoke('bilibili-uma:open-login-window'),
+    search: (query: Record<string, unknown>) =>
+      ipcRenderer.invoke('bilibili-uma:search', query),
+    meta: () => ipcRenderer.invoke('bilibili-uma:meta'),
   },
   packetListener: {
     getPort: () => ipcRenderer.invoke('server:get-port'),

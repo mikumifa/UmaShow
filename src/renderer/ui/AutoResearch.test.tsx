@@ -40,7 +40,13 @@ const options = {
   offline_scenarios: [],
 };
 
-function setup(hosted: boolean, health = true, rememberAccount = true, idleCareer = false) {
+function setup(
+  hosted: boolean,
+  health = true,
+  rememberAccount = true,
+  idleCareer = false,
+  storedCareerSettings?: unknown[],
+) {
   localStorage.clear();
   localStorage.setItem('autoResearch.server', savedServer);
   if (rememberAccount)
@@ -79,10 +85,15 @@ function setup(hosted: boolean, health = true, rememberAccount = true, idleCaree
     loginSession: jest.fn(),
     onCredentialCaptured: jest.fn(() => () => {}),
     onLoginProgress: jest.fn(() => () => {}),
-    getUiSetting: jest.fn((key: string) => idleCareer && key === CAREER_SETTINGS_KEY
-      ? JSON.stringify([{ id: 'offline-save', account_uid: account.uid, name: '离线育成', mode: 'offline',
-          preset_name: '', card_id: 0, deck_id: 0, offline_design: { source: 'custom', raceIds: [] } }])
-      : null),
+    getUiSetting: jest.fn((key: string) => {
+      if (key === CAREER_SETTINGS_KEY && storedCareerSettings) {
+        return JSON.stringify(storedCareerSettings);
+      }
+      return idleCareer && key === CAREER_SETTINGS_KEY
+        ? JSON.stringify([{ id: 'offline-save', account_uid: account.uid, name: '离线育成', mode: 'offline',
+            preset_name: '', card_id: 0, deck_id: 0, offline_design: { source: 'custom', raceIds: [] } }])
+        : null;
+    }),
     setUiSetting: jest.fn().mockReturnValue(true),
   };
   Object.defineProperty(window, 'electron', {
@@ -261,7 +272,8 @@ async function openDaily(config: DailyTasksConfig | null, online = true) {
       success: true, daily_config: remote && { payload: { daily_tasks: remote } },
     }) };
   });
-  fireEvent.click((await screen.findAllByRole('button', { name: '日常' }))[0]);
+  fireEvent.click((await screen.findAllByRole('button', { name: '工具' }))[0]);
+  fireEvent.click(await screen.findByRole('button', { name: /日常/ }));
   const toggle = await screen.findByRole('switch', { name: '养马同时完成日常' });
   return { api, fetchMock, toggle, changeRemote: (next: DailyTasksConfig) => { remote = next; } };
 }
@@ -292,6 +304,44 @@ test.each([true, false])('keeps the saved local daily settings when no cloud con
   expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
+test('hides saved online settings and creates offline career settings directly without mode selection', async () => {
+  const { api } = setup(false, true, true, false, [
+    {
+      id: 'online-save',
+      account_uid: account.uid,
+      name: '旧在线配置',
+      mode: 'online',
+      preset_name: '默认',
+      card_id: 0,
+      deck_id: 0,
+    },
+    {
+      id: 'offline-save',
+      account_uid: account.uid,
+      name: '离线配置',
+      mode: 'offline',
+      preset_name: '',
+      card_id: 0,
+      deck_id: 0,
+      offline_design: { source: 'custom', raceIds: [] },
+    },
+  ]);
+  api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: account.uid });
+  expect(await screen.findByDisplayValue('离线配置')).toBeVisible();
+  expect(screen.queryByDisplayValue('旧在线配置')).toBeNull();
+  fireEvent.click(screen.getAllByRole('button', { name: '新建育成设置' })[0]);
+  expect(screen.queryByRole('button', { name: '在线自动育成' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '游戏离线育成' })).toBeNull();
+  expect(screen.getByRole('button', { name: '种马' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '挂钻' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '刷粉丝' })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('育成设置名称'), {
+    target: { value: '新离线种马' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '新建并进入' }));
+  expect(await screen.findByText('离线育成设置')).toBeVisible();
+});
+
 test('refreshing the cloud configuration keeps unsaved daily edits on screen', async () => {
   const { api, changeRemote } = await openDaily(dailyConfig);
   const race = screen.getByRole('switch', { name: '启用每日竞赛' });
@@ -300,4 +350,77 @@ test('refreshing the cloud configuration keeps unsaved daily edits on screen', a
   fireEvent.click(screen.getAllByRole('button', { name: '刷新' }).at(-1)!);
   await waitFor(() => expect(api.dailyTasksOverview).toHaveBeenCalledTimes(2));
   expect(race).toHaveAttribute('aria-checked', 'false');
+});
+
+test('allows local login into Tools hub and Daily tasks even during active server hosting', async () => {
+  const { api } = setup(true);
+  api.loginSession.mockResolvedValue({
+    success: true,
+    runtime: { logged_in: true, session_owner: 'local' },
+    dashboard: {
+      ...options,
+      account: {
+        tp: { current: 50, max: 100 },
+        carrots: { total: 1000 },
+        gold: 5000,
+        clocks: 10,
+        energy_drinks: 2,
+      },
+    },
+  });
+
+  await waitFor(() =>
+    expect(screen.queryAllByText('服务器托管').length).toBeGreaterThan(0),
+  );
+
+  fireEvent.click((await screen.findAllByRole('button', { name: '工具' }))[0]);
+  expect(await screen.findByText('进入工具前请先登录')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '登录本地账号' }));
+
+  const confirmButton = await screen.findByRole('button', {
+    name: /确认登录|继续登录/,
+  });
+  fireEvent.click(confirmButton);
+
+  await waitFor(() => expect(api.loginSession).toHaveBeenCalledTimes(1));
+  expect(await screen.findByRole('button', { name: /日常/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /种马设计/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /种马库/ })).toBeInTheDocument();
+  expect(screen.queryAllByText('服务器托管').length).toBeGreaterThan(0);
+
+  fireEvent.click(screen.getByRole('button', { name: /日常/ }));
+  const toggle = await screen.findByRole('switch', { name: '养马同时完成日常' });
+  expect(toggle).not.toBeDisabled();
+  expect(api.dailyTasksOverview).toHaveBeenCalled();
+});
+
+test('allows local login into Tools hub even when server is offline', async () => {
+  const { api } = setup(false, false);
+  api.loginSession.mockResolvedValue({
+    success: true,
+    runtime: { logged_in: true, session_owner: 'local' },
+    dashboard: {
+      ...options,
+      account: {
+        tp: { current: 50, max: 100 },
+        carrots: { total: 1000 },
+        gold: 5000,
+        clocks: 10,
+        energy_drinks: 2,
+      },
+    },
+  });
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent('服务器不可达'),
+  );
+
+  fireEvent.click((await screen.findAllByRole('button', { name: '工具' }))[0]);
+  fireEvent.click(await screen.findByRole('button', { name: '登录本地账号' }));
+  const confirmButton = await screen.findByRole('button', {
+    name: /确认登录|继续登录/,
+  });
+  fireEvent.click(confirmButton);
+
+  await waitFor(() => expect(api.loginSession).toHaveBeenCalledTimes(1));
+  expect(await screen.findByRole('button', { name: /种马库/ })).toBeInTheDocument();
 });

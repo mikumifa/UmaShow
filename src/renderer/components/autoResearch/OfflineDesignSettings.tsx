@@ -1,7 +1,6 @@
 /* eslint-disable jsx-a11y/label-has-associated-control */
 import { Dispatch, ReactNode, SetStateAction, useEffect, useMemo, useState } from 'react';
 import { WandSparkles } from 'lucide-react';
-import { JEWELS_PER_RACE_DROP } from 'renderer/utils/raceJewelModel';
 import { designSaddleSchedule } from 'renderer/utils/saddleSchedule';
 import type { PlanningAptitudes, ScheduleResult } from 'renderer/utils/raceScheduleOptimizer';
 import {
@@ -25,6 +24,7 @@ import {
   recommendOfflineLineages,
   OfflineDesign,
 } from 'renderer/utils/offlineCareerDesign';
+import BreedingScheduleDialog from './BreedingScheduleDialog';
 import { Dashboard, RaceOption } from './types';
 import RaceSchedulePicker from './RaceSchedulePicker';
 import Toggle from './Toggle';
@@ -62,17 +62,22 @@ export function OfflineCustomSchedule({
   charaId,
   scenarioId,
   aptitudes,
+  parents = [],
+  selectedParents = [],
   onApplySchedule,
   onLocalChange,
   disabled = false,
 }: Pick<Props, 'design' | 'setDesign' | 'charaId'> & {
   scenarioId: number;
   aptitudes?: PlanningAptitudes;
+  parents?: Dashboard['parents'];
+  selectedParents?: Array<Dashboard['parents'][number] | undefined>;
   onApplySchedule?: () => void;
   onLocalChange?: (local: boolean) => void;
   disabled?: boolean;
 }) {
   const [designError, setDesignError] = useState('');
+  const [designModalOpen, setDesignModalOpen] = useState(false);
   const calendar = useMemo(
     () => buildPlanningCalendar(charaId, scenarioId || 5, design.routeId),
     [charaId, scenarioId, design.routeId],
@@ -83,19 +88,23 @@ export function OfflineCustomSchedule({
   const supported = PLANNING_SCENARIOS.some(
     (scenario) => scenario.id === scenarioId,
   );
-  const designSchedule = () => {
+  const applyReferenceSchedule = (referenceHorses: Dashboard['parents']) => {
     if (!ranks || !supported) return;
     try {
       const { raceIds } = designSaddleSchedule(
         calendar,
         ranks,
         design.fixedIds,
+        false,
+        referenceHorses.map((horse) => horse.win_saddle_ids),
       );
       setDesign((current) => ({ ...current, source: 'custom', raceIds }));
       onApplySchedule?.();
       setDesignError('');
+      setDesignModalOpen(false);
     } catch (caught) {
       setDesignError((caught as Error).message);
+      setDesignModalOpen(false);
     }
   };
   const options = useMemo<RaceOption[]>(
@@ -145,7 +154,10 @@ export function OfflineCustomSchedule({
           {design.goal === 'breeding' && (
             <PlannerButton
               size="small"
-              onClick={designSchedule}
+              onClick={() => {
+                setDesignError('');
+                setDesignModalOpen(true);
+              }}
               disabled={disabled || !charaId || !supported || !ranks}
             >
               <WandSparkles size={15} /> 一键设置
@@ -186,18 +198,50 @@ export function OfflineCustomSchedule({
           </p>
         )
       )}
+      {design.goal === 'breeding' && (
+        <BreedingScheduleDialog
+          open={designModalOpen}
+          onClose={() => setDesignModalOpen(false)}
+          parents={parents}
+          selectedParents={selectedParents}
+          onSelectParents={(horses) => applyReferenceSchedule(horses)}
+          onSelectReferenceHorse={(horse) => applyReferenceSchedule([horse])}
+        />
+      )}
     </>
   );
 }
 
-function ScheduleYield({ schedule }: { schedule: ScheduleResult }) {
+function ScheduleYield({
+  schedule,
+  goal,
+}: {
+  schedule: ScheduleResult;
+  goal: OfflineDesign['goal'];
+}) {
   return (
-    <>
-      <span>期望粉丝 {Math.round(schedule.expectedFans).toLocaleString('zh-CN')}</span>
-      <span title={`期望掉落 ${schedule.expectedDrops.toFixed(2)} 次，每次 ${JEWELS_PER_RACE_DROP} 钻`}>
-        期望钻石 {(schedule.expectedDrops * JEWELS_PER_RACE_DROP).toFixed(2)}
-      </span>
-    </>
+    <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 sm:max-w-sm">
+      <div>
+        <dt className="text-caption text-slate-500">期望粉丝</dt>
+        <dd
+          className={`text-data font-semibold tabular-nums ${
+            goal === 'fans' ? 'text-indigo-700' : 'text-slate-900'
+          }`}
+        >
+          {Math.round(schedule.expectedFans).toLocaleString('zh-CN')}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-caption text-slate-500">期望掉钻次数</dt>
+        <dd
+          className={`text-data font-semibold tabular-nums ${
+            goal === 'jewels' ? 'text-indigo-700' : 'text-slate-900'
+          }`}
+        >
+          {schedule.expectedDrops.toFixed(2)} 次
+        </dd>
+      </div>
+    </dl>
   );
 }
 
@@ -303,6 +347,7 @@ export default function OfflineDesignSettings({
           <PlannerButton
             onClick={oneClick}
             disabled={!character || !!busy || designing}
+            className="w-full justify-center sm:w-auto"
           >
             <WandSparkles size={15} />
             {designing ? '设计中…' : '一键设计'}
@@ -315,21 +360,46 @@ export default function OfflineDesignSettings({
         </p>
       )}
       {result && (
-        <div role="status" className="space-y-1 text-label">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <strong>{result.best ? '已填入种马与赛程' : '赛程已生成 · 待补齐两位自有种马'}</strong>
-            <span>{result.schedule.raceCount + result.schedule.automaticRaces.length} 场</span>
-            {result.best && <ScheduleYield schedule={result.schedule} />}
+        <div
+          role="status"
+          className="space-y-3 rounded-lg border border-slate-200/80 bg-white p-3 text-label"
+        >
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <strong className="text-data text-slate-900">
+                {result.best
+                  ? '已填入种马与赛程'
+                  : '赛程已生成 · 待补齐两位自有种马'}
+              </strong>
+              <span className="shrink-0 text-caption font-medium tabular-nums text-slate-500">
+                {result.schedule.raceCount + result.schedule.automaticRaces.length} 场
+              </span>
+            </div>
+            {result.best && (
+              <ScheduleYield schedule={result.schedule} goal={design.goal} />
+            )}
           </div>
           {result.theoretical && (
-            <>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <strong>理论最优</strong>
-                <ScheduleYield schedule={result.theoretical.schedule} />
+            <div className="space-y-2.5 border-t border-slate-200/80 pt-2.5">
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <strong className="text-data text-slate-900">理论最优</strong>
+                  <span className="shrink-0 text-caption font-medium tabular-nums text-slate-500">
+                    {result.theoretical.schedule.raceCount +
+                      result.theoretical.schedule.automaticRaces.length}{' '}
+                    场
+                  </span>
+                </div>
+                <ScheduleYield
+                  schedule={result.theoretical.schedule}
+                  goal={design.goal}
+                />
               </div>
               {result.theoretical.demands.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>所需红因子（两侧谱系合计）</span>
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2.5">
+                  <span className="shrink-0 text-caption font-medium text-slate-600">
+                    所需红因子
+                  </span>
                   <PlannerFactorList
                     compact
                     factors={result.theoretical.demands.map(({ key, label, stars }) => ({
@@ -338,11 +408,13 @@ export default function OfflineDesignSettings({
                   />
                 </div>
               ) : (
-                <span>初始适应性已满足，无需额外红因子。</span>
+                <p className="text-caption text-slate-500">
+                  初始适应性已满足，无需额外红因子。
+                </p>
               )}
               {!result.best && result.theoretical.demands.length > 0 && (
-                <details>
-                  <summary className="cursor-pointer text-rose-700">
+                <details className="pt-0.5">
+                  <summary className="cursor-pointer text-caption font-medium text-rose-700">
                     查看两侧因子分配
                   </summary>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -381,7 +453,7 @@ export default function OfflineDesignSettings({
                   </div>
                 </details>
               )}
-            </>
+            </div>
           )}
         </div>
       )}

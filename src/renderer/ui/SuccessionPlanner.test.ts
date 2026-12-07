@@ -1009,4 +1009,44 @@ describe('normalizeSuccessionIndex', () => {
     expect(detailedCommonG1Count([], [2, 3], [1, 2, 3])).toBeUndefined();
     expect(detailedCommonG1Count([1, 2], [2, 3], [])).toBeUndefined();
   });
+
+  test('matches any costume when candidate position has no fixed cardId and restricts costume when cardId is set', () => {
+    const [candidate] = normalizeSuccessionIndex({
+      receivedAt: '2026-01-01T00:00:00.000Z',
+      viewerId: 1,
+      data: {
+        trained_chara: [
+          trainedUma(10, 100102, 3203, [
+            { position_id: 10, card_id: 100201, factor_info_array: [{ factor_id: 3203 }] },
+            { position_id: 20, card_id: 100301, factor_info_array: [{ factor_id: 3202 }] },
+          ]),
+        ],
+      },
+    });
+    expect(candidate).toBeDefined();
+    expect(candidate.cardId).toBe(100102);
+
+    const basePosition = {
+      uma: { id: 1001, name: '特别周', aptitudes: {} as any, relationTypes: [] },
+      factor: { type: 'mile' as const, stars: 3 as const },
+      minimumDemand: { mile: 4 },
+    };
+
+    // No costume specified -> alt costume 100102 matches freely
+    expect(capturedUmaMatchesGeneratedCandidate(candidate, basePosition)).toBe(true);
+    // Costume fixed to 100101 -> alt costume 100102 does NOT match
+    expect(
+      capturedUmaMatchesGeneratedCandidate(candidate, {
+        ...basePosition,
+        cardId: 100101,
+      }),
+    ).toBe(false);
+    // Costume fixed to 100102 -> matches
+    expect(
+      capturedUmaMatchesGeneratedCandidate(candidate, {
+        ...basePosition,
+        cardId: 100102,
+      }),
+    ).toBe(true);
+  });
 });

@@ -24,6 +24,7 @@ import handleAutoResearchDailyTasks from './handle/AutoResearchDailyTasks';
 import handleAutoResearchIdleSingleMode from './handle/AutoResearchIdleSingleMode';
 import { handleSuccessionIndex } from './handle/SuccessionIndex';
 import { handleSuccessionPlayerScan } from './handle/SuccessionPlayerScan';
+import { handleBilibiliUmaLibrary } from './handle/BilibiliUmaLibrary';
 import handlePracticeRaceSimulation from './handle/PracticeRaceSimulation';
 import handleStoryDetail from './handle/StoryDetail';
 import handleMonteCarlo from './handle/MonteCarlo';
@@ -166,6 +167,14 @@ handleAutoResearchDailyTasks(ipcMain);
 handleAutoResearchIdleSingleMode(ipcMain);
 handleSuccessionIndex(ipcMain);
 handleSuccessionPlayerScan(ipcMain);
+handleBilibiliUmaLibrary(ipcMain);
+ipcMain.handle('app-shell:open-external', async (_event, url: string) => {
+  if (/^(https?:|bilibili:)/i.test(String(url || '').trim())) {
+    await shell.openExternal(url);
+    return true;
+  }
+  return false;
+});
 handlePracticeRaceSimulation(ipcMain);
 handleStoryDetail(ipcMain);
 handleMonteCarlo(ipcMain);

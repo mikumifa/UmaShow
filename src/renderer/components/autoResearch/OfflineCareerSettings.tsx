@@ -52,9 +52,12 @@ import SkillSelector, {
 import {
   isRentalParent,
   ParentChoiceCard,
+  ParentSourceTabs,
+  type ParentSourceTabValue,
   RentalParentBadge,
   umaSkinIconPath,
 } from './SelectionCards';
+import { useFavoriteParents } from 'renderer/utils/favoriteParents';
 import {
   Dashboard,
   OfflineFactorSelection,
@@ -129,7 +132,7 @@ const APTITUDE_FACTOR_GROUP_IDS = new Set(
   APTITUDE_FACTORS.map((factor) => factor.factor_group_id),
 );
 
-type LineageSourceFilter = 'all' | 'own' | 'rental';
+type LineageSourceFilter = ParentSourceTabValue;
 type LineageSort = 'score' | 'blue' | 'aptitude';
 type LineageSortDirection = 'desc' | 'asc';
 
@@ -281,6 +284,8 @@ function OfflineCareerSettings({
     useState(false);
   const [specificLineageSource, setSpecificLineageSource] =
     useState<LineageSourceFilter>('all');
+  const { isFavorite: isFavoriteParent, toggleFavorite: toggleFavoriteParent } =
+    useFavoriteParents();
   const [specificLineageFactorFilters, setSpecificLineageFactorFilters] =
     useState<ParentFactorFilter[]>([]);
   const specificLineageBlueFactors = specificLineageFactorFilters
@@ -515,18 +520,37 @@ function OfflineCareerSettings({
     specificLineageSortDirection,
     specificLineageSource,
   ]);
+  const eligibleLineageParents = useMemo(
+    () =>
+      parents.filter(
+        (parent) =>
+          parent.source !== 'rental' ||
+          parent.friend_state === undefined ||
+          [1, 3].includes(parent.friend_state),
+      ),
+    [parents],
+  );
+  const specificLineageSourceCounts = useMemo(
+    () => ({
+      all: eligibleLineageParents.length,
+      favorite: eligibleLineageParents.filter((parent) =>
+        isFavoriteParent(parent),
+      ).length,
+      own: eligibleLineageParents.filter((parent) => parent.source === 'own')
+        .length,
+      rental: eligibleLineageParents.filter(
+        (parent) => parent.source === 'rental',
+      ).length,
+    }),
+    [eligibleLineageParents, isFavoriteParent],
+  );
   const filteredLineageParents = useMemo(() => {
     if (!specificLineagePickerOpen) return [];
-    return parents
+    return eligibleLineageParents
       .filter((parent) => {
-        if (
-          parent.source === 'rental' &&
-          parent.friend_state !== undefined &&
-          ![1, 3].includes(parent.friend_state)
-        ) {
-          return false;
-        }
-        if (
+        if (specificLineageSource === 'favorite') {
+          if (!isFavoriteParent(parent)) return false;
+        } else if (
           specificLineageSource !== 'all' &&
           parent.source !== specificLineageSource
         ) {
@@ -577,8 +601,9 @@ function OfflineCareerSettings({
         );
       });
   }, [
+    eligibleLineageParents,
+    isFavoriteParent,
     normalizedSpecificLineageSearch,
-    parents,
     specificLineageAptitudeFactors,
     specificLineageBlueFactors,
     specificLineageFactorFilters,
@@ -1652,6 +1677,11 @@ function OfflineCareerSettings({
           onSearchChange={setSpecificLineageSearch}
           meta={<span>找到 {filteredLineageParents.length} 个已有实例</span>}
         >
+          <ParentSourceTabs
+            value={specificLineageSource}
+            onChange={setSpecificLineageSource}
+            counts={specificLineageSourceCounts}
+          />
           <SuccessionPickerFilterSheet
             title="筛选已有马娘"
             summary={specificLineageHasFilters ? '已启用筛选' : '全部已有马娘'}
@@ -1663,28 +1693,6 @@ function OfflineCareerSettings({
             }}
           >
             <div className="successionCapturedPickerFilters border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-2">
-                <span className="mr-1 text-caption font-semibold text-slate-700">
-                  来源
-                </span>
-                {(
-                  [
-                    ['all', '全部'],
-                    ['own', '自己的'],
-                    ['rental', '玩家借用'],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={specificLineageSource === value}
-                    onClick={() => setSpecificLineageSource(value)}
-                    className={`rounded-md border px-2.5 py-1 text-caption font-medium transition-colors ${specificLineageSource === value ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200'}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
               <ParentFactorFilters
                 filters={specificLineageFactorFilters}
                 setFilters={setSpecificLineageFactorFilters}
@@ -1754,6 +1762,10 @@ function OfflineCareerSettings({
                       parent.selection_id
                     }
                     disabled={false}
+                    favorite={isFavoriteParent(parent)}
+                    onToggleFavorite={() =>
+                      toggleFavoriteParent(parent, parent)
+                    }
                     onSelect={() => {
                       updateFactorSelection({
                         lineage: {
@@ -1776,7 +1788,9 @@ function OfflineCareerSettings({
             </>
           ) : (
             <div className="successionCapturedPickerEmpty">
-              {emptyLineageParentMessage}
+              {specificLineageSource === 'favorite'
+                ? '还没有收藏的种马，可在「工具 → 种马库」或列表卡片上点击收藏。'
+                : emptyLineageParentMessage}
             </div>
           )}
         </SuccessionPickerDialog>

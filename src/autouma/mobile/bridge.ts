@@ -12,7 +12,20 @@ import {
   prepare as prepareIdleSingleMode,
   saveRaceDeck as saveIdleSingleModeRaceDeck,
 } from 'main/handle/AutoResearchIdleSingleMode';
-import type { SuccessionGameProgress } from 'main/handle/SuccessionGameClient';
+import {
+  parseSuccessionPlayerIds,
+  type SuccessionGameProgress,
+} from 'main/handle/SuccessionGameClient';
+import {
+  type BilibiliHttpTransport,
+  type BilibiliUmaAuthInfo,
+  type BilibiliUmaSearchParams,
+  fetchBilibiliUmaMeta,
+  generateBilibiliQr,
+  normalizeBilibiliCookie,
+  pollBilibiliQr,
+  searchBilibiliUmaCards,
+} from 'main/handle/BilibiliUmaProtocol';
 import {
   BilibiliSmsChallenge,
   BilibiliSmsTransport,
@@ -52,7 +65,131 @@ type UnknownRecord = Record<string, any>;
 const loginProgressListeners = new Set<
   (progress: { loginId: string } & SuccessionGameProgress) => void
 >();
+const scanProgressListeners = new Set<
+  (progress: SuccessionGameProgress) => void
+>();
 const bilibiliSmsChallenges = new Map<string, BilibiliSmsChallenge>();
+
+const MOBILE_SCANNED_PLAYERS_KEY = 'autouma.succession.scannedPlayers.v1';
+const MOBILE_BILIBILI_AUTH_KEY = 'autouma.bilibiliUma.auth.v1';
+let mobileScanRunning = false;
+let mobileLastScanStartedAt = 0;
+
+type MobileStoredSuccessionPlayer = {
+  viewerId: string;
+  name: string;
+  fetchedAt: string;
+  userInfo: Record<string, any>;
+  practicePartner: Record<string, any>;
+};
+
+function readMobileScannedPlayers(): MobileStoredSuccessionPlayer[] {
+  try {
+    const raw = localStorage.getItem(MOBILE_SCANNED_PLAYERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as {
+      players?: MobileStoredSuccessionPlayer[];
+    };
+    return Array.isArray(parsed?.players) ? parsed.players : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeMobileScannedPlayers(players: MobileStoredSuccessionPlayer[]) {
+  localStorage.setItem(
+    MOBILE_SCANNED_PLAYERS_KEY,
+    JSON.stringify({ version: 1, players }),
+  );
+}
+
+function mergeMobileScannedPlayers(
+  current: MobileStoredSuccessionPlayer[],
+  incoming: MobileStoredSuccessionPlayer[],
+) {
+  const byViewerId = new Map(current.map((item) => [item.viewerId, item]));
+  incoming.forEach((item) => byViewerId.set(item.viewerId, item));
+  return [...byViewerId.values()].sort((left, right) =>
+    right.fetchedAt.localeCompare(left.fetchedAt),
+  );
+}
+
+type StoredMobileBiliAuth = {
+  cookie: string;
+  dedeUserId: string;
+  updatedAt: string;
+};
+
+function readMobileBiliAuth(): StoredMobileBiliAuth | null {
+  try {
+    const raw = localStorage.getItem(MOBILE_BILIBILI_AUTH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredMobileBiliAuth>;
+    if (parsed?.cookie && parsed.cookie.includes('SESSDATA=')) {
+      return {
+        cookie: parsed.cookie,
+        dedeUserId: String(parsed.dedeUserId || ''),
+        updatedAt: String(parsed.updatedAt || new Date().toISOString()),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeMobileBiliAuth(
+  cookie: string,
+  dedeUserId: string,
+): StoredMobileBiliAuth {
+  const next: StoredMobileBiliAuth = {
+    cookie,
+    dedeUserId,
+    updatedAt: new Date().toISOString(),
+  };
+  localStorage.setItem(MOBILE_BILIBILI_AUTH_KEY, JSON.stringify(next));
+  return next;
+}
+
+function toMobileBiliAuthInfo(
+  auth: StoredMobileBiliAuth | null,
+): BilibiliUmaAuthInfo {
+  if (!auth?.cookie) {
+    return { loggedIn: false, dedeUserId: '', updatedAt: '' };
+  }
+  return {
+    loggedIn: true,
+    dedeUserId: auth.dedeUserId,
+    updatedAt: auth.updatedAt,
+  };
+}
+
+const mobileBilibiliTransport: BilibiliHttpTransport = async (url, request) => {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error(
+      '纯 Web 浏览器受跨域限制，请在桌面端或手机 App 中使用 B 站种马库登录与在线搜索',
+    );
+  }
+  const response = await CapacitorHttp.request({
+    url,
+    method: request.method,
+    headers: request.headers,
+    data: request.body,
+    responseType: 'text',
+    connectTimeout: request.timeoutMs ?? 15_000,
+    readTimeout: request.timeoutMs ?? 15_000,
+  });
+  const text =
+    typeof response.data === 'string'
+      ? response.data
+      : JSON.stringify(response.data ?? {});
+  return {
+    ok: response.status >= 200 && response.status < 300,
+    status: response.status,
+    text,
+    headers: response.headers as Record<string, string | string[] | undefined>,
+  };
+};
 
 const bilibiliSmsTransport: BilibiliSmsTransport = async (url, body) => {
   const response = await CapacitorHttp.request({
@@ -234,6 +371,14 @@ function installBridge() {
       close: async () => false,
       onMaximizedChanged: () => () => undefined,
       checkForUpdates: async () => null,
+      openExternal: async (url: string) => {
+        if (/^bilibili:/i.test(url)) {
+          window.location.href = url;
+          return true;
+        }
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return true;
+      },
     },
     trainingHistory: {
       list: listMobileTrainingHistory,
@@ -349,6 +494,205 @@ function installBridge() {
       },
       importUsersDb: importMobileUsersDb,
       onCredentialCaptured: () => () => undefined,
+    },
+    successionPlayerScan: {
+      list: async () => readMobileScannedPlayers(),
+      clear: async () => {
+        if (mobileScanRunning) throw new Error('请等待当前玩家扫描完成');
+        writeMobileScannedPlayers([]);
+        return [];
+      },
+      importPlayers: async (payload: unknown) => {
+        if (mobileScanRunning) throw new Error('请等待当前玩家扫描完成');
+        const source = Array.isArray(payload)
+          ? payload
+          : (payload as { players?: unknown } | null)?.players;
+        if (!Array.isArray(source)) {
+          throw new Error('导入文件不是有效的种马数据');
+        }
+        const imported: MobileStoredSuccessionPlayer[] = source.flatMap(
+          (item) => {
+            if (!item || typeof item !== 'object') return [];
+            const record = item as Record<string, any>;
+            const viewerId = String(
+              record.viewerId ?? record.userInfo?.viewer_id ?? '',
+            ).trim();
+            if (
+              !/^\d{6,16}$/.test(viewerId) ||
+              !record.practicePartner ||
+              typeof record.practicePartner !== 'object'
+            ) {
+              return [];
+            }
+            return [
+              {
+                viewerId,
+                name: String(
+                  record.name || record.userInfo?.name || `玩家 ${viewerId}`,
+                ),
+                fetchedAt: String(
+                  record.fetchedAt || new Date().toISOString(),
+                ),
+                userInfo:
+                  record.userInfo && typeof record.userInfo === 'object'
+                    ? record.userInfo
+                    : { viewer_id: Number(viewerId) },
+                practicePartner: record.practicePartner,
+              },
+            ];
+          },
+        );
+        const players = mergeMobileScannedPlayers(
+          readMobileScannedPlayers(),
+          imported,
+        );
+        writeMobileScannedPlayers(players);
+        return { players, importedCount: imported.length };
+      },
+      scan: async (
+        accountId: string,
+        rawPlayerIds: string,
+        updateExisting = true,
+      ) => {
+        requireNativeGameAccess();
+        if (mobileScanRunning) throw new Error('已有玩家扫描任务正在运行');
+        const playerIds = parseSuccessionPlayerIds(rawPlayerIds);
+        if (!playerIds.length) throw new Error('请至少填写一个有效的玩家 ID');
+        const currentPlayers = readMobileScannedPlayers();
+        const existingSet = new Set(currentPlayers.map((item) => item.viewerId));
+        const pending = updateExisting
+          ? playerIds
+          : playerIds.filter((id) => !existingSet.has(id));
+        const skipped = updateExisting
+          ? []
+          : playerIds.filter((id) => existingSet.has(id));
+        if (!pending.length) {
+          return { players: currentPlayers, added: [], errors: [], skipped };
+        }
+        mobileScanRunning = true;
+        const emitProgress = (progress: SuccessionGameProgress) => {
+          scanProgressListeners.forEach((listener) => listener(progress));
+        };
+        const added: MobileStoredSuccessionPlayer[] = [];
+        const errors: Array<{ viewerId: string; message: string }> = [];
+        try {
+          if (!getMobileGameSession(accountId)) {
+            await loginMobileGameClient(accountId, emitProgress);
+          }
+          const result = await withAutoResearchLocalGameClient(
+            accountId,
+            async (client) => {
+              for (let index = 0; index < pending.length; index += 1) {
+                const viewerId = pending[index];
+                const waitMs = 500 - (Date.now() - mobileLastScanStartedAt);
+                if (waitMs > 0) {
+                  // eslint-disable-next-line no-await-in-loop
+                  await new Promise((resolve) => {
+                    window.setTimeout(resolve, waitMs);
+                  });
+                }
+                mobileLastScanStartedAt = Date.now();
+                emitProgress({
+                  stage: 'scan',
+                  detail: `正在扫描玩家 ${viewerId}`,
+                  viewerId,
+                  current: index + 1,
+                  total: pending.length,
+                });
+                try {
+                  // eslint-disable-next-line no-await-in-loop
+                  const found = await client.searchPlayer(viewerId);
+                  added.push({
+                    viewerId,
+                    name: String(found.userInfo?.name || `玩家 ${viewerId}`),
+                    fetchedAt: new Date().toISOString(),
+                    userInfo: found.userInfo,
+                    practicePartner: found.practicePartner,
+                  });
+                } catch (caught) {
+                  errors.push({
+                    viewerId,
+                    message: (caught as Error).message,
+                  });
+                }
+              }
+              const players = mergeMobileScannedPlayers(
+                readMobileScannedPlayers(),
+                added,
+              );
+              writeMobileScannedPlayers(players);
+              return { players, added, errors, skipped };
+            },
+          );
+          return result;
+        } finally {
+          mobileScanRunning = false;
+        }
+      },
+      onProgress: (callback: (progress: SuccessionGameProgress) => void) => {
+        scanProgressListeners.add(callback);
+        return () => {
+          scanProgressListeners.delete(callback);
+        };
+      },
+    },
+    bilibiliUma: {
+      getAuth: async () => toMobileBiliAuthInfo(readMobileBiliAuth()),
+      setCookie: async (rawCookie: string) => {
+        const { cookie, dedeUserId } = normalizeBilibiliCookie(rawCookie);
+        if (!cookie || !cookie.includes('SESSDATA=')) {
+          throw new Error('Cookie 中缺少 SESSDATA，请粘贴完整的 B 站登录 Cookie');
+        }
+        return toMobileBiliAuthInfo(writeMobileBiliAuth(cookie, dedeUserId));
+      },
+      clearAuth: async () => {
+        localStorage.removeItem(MOBILE_BILIBILI_AUTH_KEY);
+        return toMobileBiliAuthInfo(null);
+      },
+      qrGenerate: async () => generateBilibiliQr(mobileBilibiliTransport),
+      qrPoll: async (qrcodeKey: string) => {
+        const result = await pollBilibiliQr(mobileBilibiliTransport, qrcodeKey);
+        if (result.status === 'confirmed' && result.cookie) {
+          const saved = writeMobileBiliAuth(
+            result.cookie,
+            result.dedeUserId || '',
+          );
+          return {
+            status: result.status,
+            message: result.message,
+            auth: toMobileBiliAuthInfo(saved),
+          };
+        }
+        return { status: result.status, message: result.message };
+      },
+      openLoginWindow: async () => {
+        throw new Error('手机端请点击「跳转浏览器 / B 站确认登录」或扫码登录');
+      },
+      search: async (query: BilibiliUmaSearchParams) => {
+        const auth = readMobileBiliAuth();
+        return searchBilibiliUmaCards(
+          mobileBilibiliTransport,
+          auth?.cookie || '',
+          query || {},
+        );
+      },
+      meta: async () => {
+        const auth = readMobileBiliAuth();
+        return fetchBilibiliUmaMeta(
+          mobileBilibiliTransport,
+          auth?.cookie || '',
+        );
+      },
+    },
+    packetListener: {
+      getPort: async () => 0,
+      getSuccessionIndex: async () => null,
+      onSuccessionIndex: () => () => undefined,
+      onLog: () => () => undefined,
+      onGameEvent: () => () => undefined,
+      onCharInfo: () => () => undefined,
+      onNew: () => () => undefined,
+      openRaceFolder: () => undefined,
     },
   };
   window.electron = bridge as unknown as ElectronHandler;

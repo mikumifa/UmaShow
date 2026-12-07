@@ -14,6 +14,7 @@ import {
   Database,
   Gem,
   History,
+  LayoutGrid,
   ListChecks,
   MessageSquare,
   PencilLine,
@@ -35,6 +36,11 @@ import {
   offlineSkillRequest,
 } from 'renderer/components/autoResearch/offlineCareerSkills';
 import HistoryTab from 'renderer/components/autoResearch/HistoryTab';
+import ToolsHub, {
+  type ToolMiniAppId,
+} from 'renderer/components/autoResearch/ToolsHub';
+import BreedingLibraryApp from 'renderer/components/autoResearch/BreedingLibraryApp';
+import SuccessionPlannerPage from 'renderer/ui/SuccessionPlanner';
 import {
   HistoryPage,
   TrackingPage,
@@ -75,7 +81,7 @@ import { copyText } from './clipboard';
 const SERVER_KEY = 'autouma.web.server';
 const ACCOUNT_KEY = 'autouma.web.accountId';
 
-type WebTab = 'career' | 'history';
+type WebTab = 'tools' | 'career' | 'history';
 type CareerHistoryResponse = {
   success: boolean;
   reports: CareerSessionRecord[];
@@ -262,6 +268,9 @@ function buildScheduleItem(
 
 export default function WebAutoUma() {
   const [activeTab, setActiveTab] = useState<WebTab>('career');
+  const [activeToolApp, setActiveToolApp] = useState<ToolMiniAppId | null>(
+    null,
+  );
   const [serverAddress, setServerAddress] = useState(
     () => localStorage.getItem(SERVER_KEY) || 'http://127.0.0.1:18765',
   );
@@ -946,10 +955,10 @@ export default function WebAutoUma() {
   const careerTabProps = {
     dashboard,
     careerSaveOpen: false,
-    accountCareerSettings: careerSettings,
-    matchingCareerSettings: [],
+    accountCareerSettings: careerSettings.filter(
+      (setting) => setting.mode === 'offline',
+    ),
     applyCareerSetting: noop,
-    editPresetForCareerSetting: noop,
     continueWithSetting: openRunDialog,
     deleteCareerSetting: noop,
     uploadCareerSetting: noopAsync,
@@ -968,8 +977,6 @@ export default function WebAutoUma() {
     saveCareerSetting: async () => false,
     saveAndApplyCareerSetting: noopAsync,
     saveAndRunCareer: noopAsync,
-    newCareerMode: 'online',
-    setNewCareerMode: noop,
     editCareerPreset: noop,
     closeCareerEditor: noop,
     presets,
@@ -1003,7 +1010,7 @@ export default function WebAutoUma() {
     refreshOptionsIndex: noopAsync,
     renameCareerSetting: noop,
     selectedAccountId: connectedUid,
-    careerMode: 'online',
+    careerMode: 'offline',
     offlineSetup: null,
     offlineScenarios: [],
     offlineScenarioId: 0,
@@ -1024,9 +1031,17 @@ export default function WebAutoUma() {
   } as ComponentProps<typeof CareerTab>;
 
   const tabs = [
+    { id: 'tools' as const, label: '工具', icon: LayoutGrid },
     { id: 'career' as const, label: '育成', icon: Settings2 },
     { id: 'history' as const, label: '养马记录', icon: History },
   ];
+
+  const selectTab = (tabId: WebTab) => {
+    if (tabId === 'tools' && activeTab === 'tools') {
+      setActiveToolApp(null);
+    }
+    setActiveTab(tabId);
+  };
 
   return (
     <div
@@ -1099,7 +1114,7 @@ export default function WebAutoUma() {
             }
             html[data-autouma] .autoResearchMobileTabs {
               position: relative; z-index: 30; flex-shrink: 0;
-              display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+              display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
               min-height: calc(4rem + var(--autouma-safe-bottom));
               padding: .375rem calc(.5rem + var(--autouma-safe-right))
                 calc(.375rem + var(--autouma-safe-bottom))
@@ -1122,7 +1137,15 @@ export default function WebAutoUma() {
       </style>
 
       <AppMenuPortal targetId="app-page-title">
-        <span>{tabs.find((tab) => tab.id === activeTab)?.label || '育成'}</span>
+        <span>
+          {activeTab === 'tools' && activeToolApp
+            ? activeToolApp === 'succession'
+              ? '种马设计'
+              : activeToolApp === 'library'
+                ? '种马库'
+                : '工具'
+            : tabs.find((tab) => tab.id === activeTab)?.label || '育成'}
+        </span>
       </AppMenuPortal>
 
       <AppMenuPortal>
@@ -1178,7 +1201,7 @@ export default function WebAutoUma() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => selectTab(tab.id)}
                   aria-current={activeTab === tab.id ? 'page' : undefined}
                   className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-ui ${
                     activeTab === tab.id
@@ -1207,7 +1230,28 @@ export default function WebAutoUma() {
 
       <div className="mx-auto flex h-full min-h-0 max-w-none flex-col">
         <div className="autoResearchContentGrid min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {!server ? (
+          {activeTab === 'tools' ? (
+            <ToolsHub
+              activeApp={activeToolApp}
+              onSelectApp={setActiveToolApp}
+              showDaily={false}
+              requiresLogin={false}
+              loggedIn
+              successionContent={
+                <SuccessionPlannerPage
+                  embedded
+                  dashboardParents={dashboard.parents || []}
+                  defaultAccountId={connectedUid}
+                />
+              }
+              libraryContent={
+                <BreedingLibraryApp
+                  parents={dashboard.parents || []}
+                  accountId={connectedUid}
+                />
+              }
+            />
+          ) : !server ? (
             <section className="flex min-h-full flex-col items-center justify-center p-8 text-center">
               <Users size={42} className="text-slate-300" />
               <h2 className="mt-4 font-bold text-slate-800">
@@ -1346,7 +1390,7 @@ export default function WebAutoUma() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => selectTab(tab.id)}
                 aria-current={activeTab === tab.id ? 'page' : undefined}
                 className="autoResearchMobileTab"
               >

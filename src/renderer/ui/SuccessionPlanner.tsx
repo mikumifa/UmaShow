@@ -11,21 +11,34 @@ import {
 import { createPortal } from 'react-dom';
 import {
   Check,
-  Download,
+  Globe,
   GripVertical,
+  LogIn,
   Plus,
   RefreshCw,
   Settings,
+  Star,
   Trash2,
-  Upload,
 } from 'lucide-react';
 
 import successionData from 'renderer/data/succession_data.json';
 import { detailedCommonG1Count } from 'renderer/utils/saddleCompatibility';
 import successionSkillMetaData from 'renderer/data/succession_skill_meta.json';
+import BilibiliLoginModal from 'renderer/components/autoResearch/BilibiliLoginModal';
+import ScanQueueDialog from 'renderer/components/autoResearch/ScanQueueDialog';
+import type { Dashboard } from 'renderer/components/autoResearch/types';
 import SkillSelector, {
   type AutoResearchSkill,
 } from 'renderer/components/autoResearch/SkillSelector';
+import {
+  type AdaptedBilibiliParent,
+  adaptBilibiliRecordToDashboardParent,
+  type BilibiliUmaAuthInfo,
+  buildBilibiliSearchForPosition,
+  getBilibiliUmaBridge,
+} from 'renderer/utils/bilibiliUmaLibrary';
+import { useFavoriteParents } from 'renderer/utils/favoriteParents';
+import { useSuccessionScanQueue } from 'renderer/utils/successionScanQueue';
 import {
   SuccessionFactorDetailModal,
   type SuccessionFactorDetailFactor,
@@ -1119,6 +1132,65 @@ function capturedMember(
 
 const FOLLOWED_FRIEND_STATES = new Set([1, 3]);
 const MANUAL_SUCCESSION_PLAYER_FLAG = '__uma_show_manual_succession_player';
+
+export function dashboardParentsToCapturedUmas(
+  parents: Dashboard['parents'] = [],
+): CapturedTrainedUma[] {
+  const result: CapturedTrainedUma[] = [];
+  const seen = new Set<string>();
+  for (const parent of parents) {
+    if (
+      parent.source === 'rental' &&
+      parent.friend_state !== undefined &&
+      !FOLLOWED_FRIEND_STATES.has(Number(parent.friend_state))
+    ) {
+      continue;
+    }
+    const self = capturedMember({
+      trained_chara_id: parent.instance_id,
+      card_id: parent.card_id,
+      chara_id: parent.chara_id,
+      rarity: parent.rarity,
+      race_cloth_id: parent.race_cloth_id,
+      factors: parent.factors,
+      win_saddle_id_array: parent.win_saddle_ids,
+    });
+    if (!self) continue;
+    const ancestorMembers = (parent.ancestors || [])
+      .slice(0, 2)
+      .map((ancestor) =>
+        capturedMember({
+          trained_chara_id: 0,
+          card_id: ancestor.card_id,
+          chara_id: ancestor.chara_id,
+          rarity: ancestor.rarity,
+          race_cloth_id: ancestor.race_cloth_id,
+          factors: ancestor.factors,
+          win_saddle_id_array: ancestor.win_saddle_ids,
+        }),
+      );
+    if (!ancestorMembers[0] || !ancestorMembers[1]) continue;
+    const selectionId =
+      parent.selection_id ||
+      `${parent.source}:${parent.viewer_id || 0}:${parent.instance_id}`;
+    if (seen.has(selectionId)) continue;
+    seen.add(selectionId);
+    result.push({
+      ...self,
+      selectionId,
+      source: parent.source,
+      viewerId: Number(parent.viewer_id || 0),
+      ownerName:
+        parent.source === 'own'
+          ? '自己'
+          : parent.owner_name || '其他玩家',
+      rankScore: Number(parent.rank_score || 0),
+      parents: [ancestorMembers[0], ancestorMembers[1]],
+      lineageFactors: [ancestorMembers[0].factor, ancestorMembers[1].factor],
+    });
+  }
+  return result;
+}
 
 export function normalizeSuccessionIndex(
   snapshot: SuccessionIndexSnapshot | null,
@@ -2238,9 +2310,13 @@ export function pendingParentAptitudeDemandSatisfied(
 
 export function capturedUmaMatchesGeneratedCandidate(
   candidate: CapturedTrainedUma,
-  position: Pick<CompleteDesignPosition, 'uma' | 'factor' | 'minimumDemand'>,
+  position: Pick<
+    CompleteDesignPosition,
+    'uma' | 'cardId' | 'factor' | 'minimumDemand'
+  >,
 ) {
   if (!position.uma || candidate.umaId !== position.uma.id) return false;
+  if (position.cardId && candidate.cardId !== position.cardId) return false;
   if (
     !position.factor.free &&
     !position.factor.unconstrained &&
@@ -3366,14 +3442,14 @@ function CompleteDesignPositionPortrait({
 }: {
   position: CompleteDesignPosition;
 }) {
-  const defaultCardId = position.uma
-    ? defaultDressCardIdForUma(position.uma.id)
-    : undefined;
-  const path = position.cardId
-    ? umaSkinIconPath(position.cardId, position.rarity, position.raceClothId)
-    : defaultCardId
-      ? plannedDressIconPath(defaultCardId)
-      : undefined;
+  if (!position.cardId) {
+    return <UmaPortrait uma={position.uma} />;
+  }
+  const path = umaSkinIconPath(
+    position.cardId,
+    position.rarity,
+    position.raceClothId,
+  );
   return path ? (
     <PlannerPortrait
       path={path}
@@ -3587,18 +3663,34 @@ function CapturedUmaPickerModal({
   onClose: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const [sourceTab, setSourceTab] = useState<
+    'all' | 'favorite' | 'own' | 'rental'
+  >('all');
   const [candidatePage, setCandidatePage] = useState(0);
   const [detailCandidate, setDetailCandidate] = useState<CapturedTrainedUma>();
+  const { isFavorite, toggleFavorite } = useFavoriteParents();
   const keyword = search.trim().toLowerCase();
   const excluded = new Set(exclude);
-  const visible = candidates.filter((candidate) => {
+  const eligible = candidates.filter((candidate) => {
     if (candidate.umaId !== plannedUmaId) return false;
     const memberIds = [
       candidate.umaId,
       candidate.parents[0].umaId,
       candidate.parents[1].umaId,
     ];
-    if (memberIds.some((id) => excluded.has(id))) return false;
+    return !memberIds.some((id) => excluded.has(id));
+  });
+  const tabCounts = {
+    all: eligible.length,
+    favorite: eligible.filter((candidate) => isFavorite(candidate)).length,
+    own: eligible.filter((candidate) => candidate.source === 'own').length,
+    rental: eligible.filter((candidate) => candidate.source === 'rental')
+      .length,
+  };
+  const visible = eligible.filter((candidate) => {
+    if (sourceTab === 'favorite' && !isFavorite(candidate)) return false;
+    if (sourceTab === 'own' && candidate.source !== 'own') return false;
+    if (sourceTab === 'rental' && candidate.source !== 'rental') return false;
     if (!keyword) return true;
     return [
       candidate.name,
@@ -3631,7 +3723,7 @@ function CapturedUmaPickerModal({
 
   useEffect(() => {
     setCandidatePage(0);
-  }, [keyword, plannedUmaId, candidates]);
+  }, [keyword, plannedUmaId, candidates, sourceTab]);
 
   useEffect(() => {
     setCandidatePage((current) => Math.min(current, pageCount - 1));
@@ -3661,6 +3753,29 @@ function CapturedUmaPickerModal({
         </span>
       }
     >
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            ['all', `全部 (${tabCounts.all})`],
+            ['favorite', `★ 收藏 (${tabCounts.favorite})`],
+            ['own', `自己的 (${tabCounts.own})`],
+            ['rental', `玩家借用 (${tabCounts.rental})`],
+          ] as const
+        ).map(([tabKey, label]) => (
+          <button
+            key={tabKey}
+            type="button"
+            onClick={() => setSourceTab(tabKey)}
+            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+              sourceTab === tabKey
+                ? 'border-indigo-600 bg-indigo-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {pagedVisible.length ? (
         <>
           <div className="successionCapturedPickerPagination">
@@ -3686,9 +3801,32 @@ function CapturedUmaPickerModal({
             {pagedVisible.map((candidate) => {
               const dressName = UMDB.cards[candidate.cardId]?.name;
               const previews = compatibilityPreviews(candidate);
+              const fav = isFavorite(candidate);
               return (
                 <PlannerLineageCard
                   key={candidate.selectionId}
+                  headingActions={
+                    <button
+                      type="button"
+                      aria-label={fav ? '取消收藏' : '收藏种马'}
+                      title={fav ? '取消收藏' : '收藏种马'}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleFavorite(candidate);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                        fav
+                          ? 'border-amber-300 bg-amber-50 text-amber-700'
+                          : 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:text-amber-600'
+                      }`}
+                    >
+                      <Star
+                        size={12}
+                        className={fav ? 'fill-amber-400 text-amber-500' : ''}
+                      />
+                      {fav ? '已收藏' : '收藏'}
+                    </button>
+                  }
                   member={{
                     key: candidate.selectionId,
                     name: dressName || candidate.name,
@@ -3756,9 +3894,11 @@ function CapturedUmaPickerModal({
         </>
       ) : (
         <div className="successionCapturedPickerEmpty">
-          {candidates.length
-            ? '没有符合当前角色及血统排除条件的已有马娘。'
-            : '尚未捕获 load/index 或 pre_single_mode。请保持 UmaShow 监听开启，然后在游戏中进入育成准备或重新登录。'}
+          {sourceTab === 'favorite'
+            ? '当前角色下还没有收藏的已有马娘。'
+            : candidates.length
+              ? '没有符合当前角色及血统排除条件的已有马娘。'
+              : '尚未捕获 load/index 或 pre_single_mode。请保持 UmaShow 监听开启，然后在游戏中进入育成准备或重新登录。'}
         </div>
       )}
       {detailCandidate ? (
@@ -3772,19 +3912,56 @@ function CapturedUmaPickerModal({
   );
 }
 
+function bilibiliAdaptedFactorTone(
+  type: AdaptedBilibiliParent['biliFactors'][number]['type'],
+): PlannerFactor['tone'] {
+  if (type === 1) return 'stat';
+  if (type === 2) return 'aptitude';
+  if (type === 3) return 'unique';
+  if (type === 6) return 'race';
+  if (type === 5) return 'skill';
+  return 'white';
+}
+
 function MatchingCapturedUmaModal({
   matches,
+  position,
+  defaultAccountId,
   onClose,
 }: {
   matches: RankedCapturedMatch[];
+  position: CompleteDesignPosition;
+  defaultAccountId?: string;
   onClose: () => void;
 }) {
+  const [sourceTab, setSourceTab] = useState<'local' | 'bili'>(() =>
+    matches.length > 0 ? 'local' : 'bili',
+  );
   const [search, setSearch] = useState('');
-  const [copiedViewerId, setCopiedViewerId] = useState(0);
+  const [onlyFavorite, setOnlyFavorite] = useState(false);
+  const [copiedId, setCopiedId] = useState('');
+  const [queuedId, setQueuedId] = useState('');
   const [candidatePage, setCandidatePage] = useState(0);
   const [detailCandidate, setDetailCandidate] = useState<CapturedTrainedUma>();
+  const { isFavorite, toggleFavorite } = useFavoriteParents();
+  const scanQueue = useSuccessionScanQueue();
+
+  // Bilibili online search state
+  const biliBridge = getBilibiliUmaBridge();
+  const [biliAuth, setBiliAuth] = useState<BilibiliUmaAuthInfo | null>(null);
+  const [biliLoginOpen, setBiliLoginOpen] = useState(false);
+  const [biliLoading, setBiliLoading] = useState(false);
+  const [biliError, setBiliError] = useState('');
+  const [biliPage, setBiliPage] = useState(1);
+  const [biliHasMore, setBiliHasMore] = useState(false);
+  const [biliTotal, setBiliTotal] = useState(0);
+  const [biliFilterFull, setBiliFilterFull] = useState(true);
+  const [biliItems, setBiliItems] = useState<AdaptedBilibiliParent[]>([]);
+  const [biliRefreshNonce, setBiliRefreshNonce] = useState(0);
+
   const keyword = search.trim().toLowerCase();
   const visible = matches.filter(({ candidate }) => {
+    if (onlyFavorite && !isFavorite(candidate)) return false;
     if (!keyword) return true;
     return [
       candidate.name,
@@ -3816,23 +3993,154 @@ function MatchingCapturedUmaModal({
     (candidatePage + 1) * MATCHING_CAPTURED_PAGE_SIZE,
   );
 
+  const visibleBiliItems = useMemo(() => {
+    if (!keyword) return biliItems;
+    return biliItems.filter((item) =>
+      [
+        item.roleId,
+        item.name,
+        UMDB.cards[item.card_id]?.name,
+        ...item.biliFactors.map((factor) => factor.name),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(keyword),
+    );
+  }, [biliItems, keyword]);
+
   useEffect(() => {
     setCandidatePage(0);
-  }, [keyword, matches]);
+  }, [keyword, matches, onlyFavorite]);
 
   useEffect(() => {
     setCandidatePage((current) => Math.min(current, pageCount - 1));
   }, [pageCount]);
 
   useEffect(() => {
+    if (sourceTab !== 'bili' || !biliBridge) return;
+    let active = true;
+    biliBridge
+      .getAuth()
+      .then((info) => {
+        if (active) setBiliAuth(info);
+      })
+      .catch(() => {
+        if (active)
+          setBiliAuth({ loggedIn: false, dedeUserId: '', updatedAt: '' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [sourceTab, biliBridge]);
+
+  useEffect(() => {
+    if (sourceTab !== 'bili' || !biliBridge || !biliAuth?.loggedIn) return;
+    if (!position.uma) return;
+    let active = true;
+    setBiliLoading(true);
+    setBiliError('');
+    const params = buildBilibiliSearchForPosition({
+      umaId: position.uma.id,
+      fixedCardId: position.cardId,
+      factor: position.factor,
+      minimumDemand: position.minimumDemand,
+      filterFollowReachLimit: biliFilterFull ? 1 : 0,
+      pageNum: biliPage,
+      pageSize: 20,
+    });
+    biliBridge
+      .search(params)
+      .then((res) => {
+        if (!active) return;
+        const adapted = (res.records || []).map(
+          adaptBilibiliRecordToDashboardParent,
+        );
+        setBiliItems(adapted);
+        setBiliHasMore(Boolean(res.hasNextPage));
+        setBiliTotal(Number(res.total || adapted.length));
+      })
+      .catch((error) => {
+        if (!active) return;
+        setBiliError((error as Error).message || '查询 B 站种马库失败');
+        setBiliItems([]);
+      })
+      .finally(() => {
+        if (active) setBiliLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    sourceTab,
+    biliBridge,
+    biliAuth?.loggedIn,
+    position,
+    biliFilterFull,
+    biliPage,
+    biliRefreshNonce,
+  ]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (detailCandidate) setDetailCandidate(undefined);
+      if (biliLoginOpen) setBiliLoginOpen(false);
+      else if (detailCandidate) setDetailCandidate(undefined);
       else onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [detailCandidate, onClose]);
+  }, [biliLoginOpen, detailCandidate, onClose]);
+
+  const handleCopyId = async (id: string) => {
+    try {
+      await copyText(id);
+      setCopiedId(id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === id ? '' : current));
+      }, 1400);
+    } catch {
+      setCopiedId('');
+    }
+  };
+
+  const handleEnqueueBili = (roleId: string) => {
+    const accountId =
+      defaultAccountId ||
+      localStorage.getItem('succession.playerScan.account') ||
+      '';
+    if (!accountId) {
+      setBiliError('请先在“增加马娘 / 搜刮队列”中选择一个游戏账号后再入队');
+      return;
+    }
+    scanQueue.enqueue(accountId, roleId, true);
+    setQueuedId(roleId);
+    window.setTimeout(() => {
+      setQueuedId((current) => (current === roleId ? '' : current));
+    }, 1600);
+  };
+
+  const positionFactorSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (position.uma) parts.push(position.uma.name);
+    if (position.cardId && UMDB.cards[position.cardId]?.name) {
+      parts.push(`限定衣装 ${UMDB.cards[position.cardId].name}`);
+    }
+    if (
+      position.factor &&
+      !position.factor.free &&
+      !position.factor.unconstrained
+    ) {
+      parts.push(`本体 ${APTITUDE_LABELS[position.factor.type]}`);
+    }
+    const demandParts = Object.entries(position.minimumDemand || {})
+      .filter(([, stars]) => Number(stars || 0) > 0)
+      .map(
+        ([key, stars]) =>
+          `父辈 ${APTITUDE_LABELS[key as AptitudeKey]}≥${stars}★`,
+      );
+    parts.push(...demandParts);
+    return parts.join(' · ');
+  }, [position]);
 
   return (
     <div className="successionPickerOverlay" onMouseDown={onClose}>
@@ -3846,6 +4154,11 @@ function MatchingCapturedUmaModal({
         <header className="successionPickerHeader">
           <div>
             <h3>满足条件的已育成马娘</h3>
+            {positionFactorSummary ? (
+              <p className="mt-0.5 text-xs text-slate-500">
+                {positionFactorSummary}
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -3855,139 +4168,425 @@ function MatchingCapturedUmaModal({
             ×
           </button>
         </header>
+
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSourceTab('local')}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                sourceTab === 'local'
+                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300'
+              }`}
+            >
+              本地种马库 ({matches.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab('bili')}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                sourceTab === 'bili'
+                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300'
+              }`}
+            >
+              <Globe size={13} />
+              B站种马库 (game.bilibili.com)
+            </button>
+          </div>
+          {sourceTab === 'local' ? (
+            <button
+              type="button"
+              onClick={() => setOnlyFavorite((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                onlyFavorite
+                  ? 'border-amber-400 bg-amber-50 text-amber-800'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-amber-300'
+              }`}
+            >
+              <Star
+                size={12}
+                className={onlyFavorite ? 'fill-amber-400 text-amber-500' : ''}
+              />
+              仅看收藏
+            </button>
+          ) : biliAuth?.loggedIn ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-1 text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={biliFilterFull}
+                  onChange={(event) => {
+                    setBiliFilterFull(event.currentTarget.checked);
+                    setBiliPage(1);
+                  }}
+                />
+                过滤关注已满
+              </label>
+              <button
+                type="button"
+                disabled={biliLoading}
+                onClick={() => setBiliRefreshNonce((n) => n + 1)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={12}
+                  className={biliLoading ? 'animate-spin' : ''}
+                />
+                刷新
+              </button>
+              <button
+                type="button"
+                onClick={() => setBiliLoginOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                {biliAuth.dedeUserId
+                  ? `UID ${biliAuth.dedeUserId}`
+                  : 'B站已登录'}{' '}
+                · 切换
+              </button>
+            </div>
+          ) : null}
+        </div>
+
         <div className="successionPickerToolbar">
           <label className="successionPickerSearch">
             <input
               autoFocus
               value={search}
-              placeholder="搜索马娘、因子、玩家或玩家 ID"
+              placeholder={
+                sourceTab === 'local'
+                  ? '搜索马娘、因子、玩家或玩家 ID'
+                  : '筛选本页结果：玩家 ID、衣装或因子名'
+              }
               onChange={(event) => setSearch(event.currentTarget.value)}
             />
           </label>
           <div className="successionPickerMeta">
-            找到 {visible.length} 匹
-            {visible.length > MAX_CAPTURED_PICKER_CANDIDATES
-              ? `，分页显示前 ${MAX_CAPTURED_PICKER_CANDIDATES} 匹`
-              : ''}
+            {sourceTab === 'local' ? (
+              <>
+                找到 {visible.length} 匹
+                {visible.length > MAX_CAPTURED_PICKER_CANDIDATES
+                  ? `，分页显示前 ${MAX_CAPTURED_PICKER_CANDIDATES} 匹`
+                  : ''}
+              </>
+            ) : biliAuth?.loggedIn ? (
+              <>
+                第 {biliPage} 页 · 本页 {visibleBiliItems.length} 匹
+                {biliTotal > 0 ? `（共约 ${biliTotal} 匹）` : ''}
+              </>
+            ) : (
+              '需登录 B 站账号'
+            )}
           </div>
         </div>
-        {pagedVisible.length ? (
+
+        {sourceTab === 'local' ? (
+          pagedVisible.length ? (
+            <>
+              <div className="successionCapturedPickerPagination">
+                <button
+                  type="button"
+                  disabled={candidatePage === 0}
+                  onClick={() => setCandidatePage((current) => current - 1)}
+                >
+                  上一页
+                </button>
+                <strong>
+                  {candidatePage + 1} / {pageCount}
+                </strong>
+                <button
+                  type="button"
+                  disabled={candidatePage >= pageCount - 1}
+                  onClick={() => setCandidatePage((current) => current + 1)}
+                >
+                  下一页
+                </button>
+              </div>
+              <div className="successionCapturedPickerGrid">
+                {pagedVisible.map(({ candidate, score }) => {
+                  const dressName = UMDB.cards[candidate.cardId]?.name;
+                  const fav = isFavorite(candidate);
+                  const viewerKey = String(candidate.viewerId || '');
+                  return (
+                    <article
+                      className="successionCapturedPickerCard"
+                      key={candidate.selectionId}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setDetailCandidate(candidate)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setDetailCandidate(candidate);
+                        }
+                      }}
+                    >
+                      <div className="successionCapturedPickerSelf">
+                        <CapturedMemberPortrait member={candidate} />
+                        <div className="successionCapturedIdentity">
+                          <strong>{dressName || candidate.name}</strong>
+                          <span>
+                            {dressName && dressName !== candidate.name
+                              ? `${candidate.name} · `
+                              : ''}
+                            {candidate.source === 'own'
+                              ? '自己的马娘'
+                              : `借用 · ${candidate.ownerName}`}
+                            {candidate.rankScore
+                              ? ` · 评分 ${candidate.rankScore}`
+                              : ''}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={fav ? '取消收藏' : '收藏种马'}
+                          title={fav ? '取消收藏' : '收藏种马'}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleFavorite(candidate);
+                          }}
+                          className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                            fav
+                              ? 'border-amber-300 bg-amber-50 text-amber-700'
+                              : 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:text-amber-600'
+                          }`}
+                        >
+                          <Star
+                            size={12}
+                            className={
+                              fav ? 'fill-amber-400 text-amber-500' : ''
+                            }
+                          />
+                          {fav ? '已收藏' : '收藏'}
+                        </button>
+                      </div>
+                      <div className="successionCapturedMatchFactorRow">
+                        <CapturedMemberDetails member={candidate} />
+                        <span
+                          className="successionCapturedMatchProbability"
+                          title={`共同 G1 ${score.g1Count} 场，当前位置相性 ${score.compatibility}，按 ${candidate.factor.stars}★ 红因子计算两次继承判定`}
+                        >
+                          <small>当前位置继承概率</small>
+                          <strong>
+                            {(score.probability * 100).toFixed(2)}%
+                          </strong>
+                          <em>共同 G1 {score.g1Count} 场</em>
+                        </span>
+                        {candidate.source === 'rental' && candidate.viewerId ? (
+                          <button
+                            type="button"
+                            className="successionCandidateCopyViewerId"
+                            title={`${candidate.ownerName} · 玩家 ID ${candidate.viewerId}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleCopyId(viewerKey);
+                            }}
+                          >
+                            {copiedId === viewerKey ? '已复制' : '复制 ID'}
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="successionCapturedPickerParents">
+                        {candidate.parents.map((parent, index) => (
+                          <section
+                            key={`${candidate.selectionId}:${parent.trainedCharaId}:${parent.umaId}:${index}`}
+                          >
+                            <div className="successionCapturedParentHeader">
+                              <CapturedMemberPortrait member={parent} />
+                              <span>
+                                <small>父辈 {index + 1}</small>
+                                <strong>
+                                  {UMDB.cards[parent.cardId]?.name ||
+                                    parent.name}
+                                </strong>
+                              </span>
+                            </div>
+                            <CapturedMemberDetails member={parent} />
+                          </section>
+                        ))}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="successionCapturedPickerEmpty">
+              {onlyFavorite
+                ? '本地匹配结果中没有已收藏的马娘。'
+                : '本地种马库中暂无满足全部条件的已育成马娘，可切换至「B站种马库」在线搜索。'}
+            </div>
+          )
+        ) : !biliBridge ? (
+          <div className="successionCapturedPickerEmpty">
+            当前环境不支持直接查询 B 站种马库，请在桌面端或手机端使用。
+          </div>
+        ) : !biliAuth?.loggedIn ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center">
+            <Globe size={28} className="text-indigo-600" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-slate-800">
+                登录 B 站以在线搜索 game.bilibili.com/tool/pd
+              </p>
+              <p className="text-xs text-slate-500">
+                系统会自动按照当前位置的角色、红因子与父辈要求检索全服种马，并支持一键复制玩家
+                ID 或加入搜刮队列。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBiliLoginOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <LogIn size={14} />
+              登录 B 站种马库
+            </button>
+          </div>
+        ) : (
           <>
+            {biliError ? (
+              <div className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {biliError}
+              </div>
+            ) : null}
             <div className="successionCapturedPickerPagination">
               <button
                 type="button"
-                disabled={candidatePage === 0}
-                onClick={() => setCandidatePage((current) => current - 1)}
+                disabled={biliLoading || biliPage <= 1}
+                onClick={() => setBiliPage((p) => Math.max(1, p - 1))}
               >
                 上一页
               </button>
-              <strong>
-                {candidatePage + 1} / {pageCount}
-              </strong>
+              <strong>第 {biliPage} 页</strong>
               <button
                 type="button"
-                disabled={candidatePage >= pageCount - 1}
-                onClick={() => setCandidatePage((current) => current + 1)}
+                disabled={biliLoading || !biliHasMore}
+                onClick={() => setBiliPage((p) => p + 1)}
               >
                 下一页
               </button>
             </div>
-            <div className="successionCapturedPickerGrid">
-              {pagedVisible.map(({ candidate, score }) => {
-                const dressName = UMDB.cards[candidate.cardId]?.name;
-                return (
-                  <article
-                    className="successionCapturedPickerCard"
-                    key={candidate.selectionId}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setDetailCandidate(candidate)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        setDetailCandidate(candidate);
-                      }
-                    }}
-                  >
-                    <div className="successionCapturedPickerSelf">
-                      <CapturedMemberPortrait member={candidate} />
-                      <div className="successionCapturedIdentity">
-                        <strong>{dressName || candidate.name}</strong>
-                        <span>
-                          {dressName && dressName !== candidate.name
-                            ? `${candidate.name} · `
-                            : ''}
-                          {candidate.source === 'own'
-                            ? '自己的马娘'
-                            : `借用 · ${candidate.ownerName}`}
-                          {candidate.rankScore
-                            ? ` · 评分 ${candidate.rankScore}`
-                            : ''}
-                        </span>
+            {biliLoading ? (
+              <div className="successionCapturedPickerEmpty">
+                正在向 B 站种马库查询符合条件的马娘…
+              </div>
+            ) : visibleBiliItems.length ? (
+              <div className="successionCapturedPickerGrid">
+                {visibleBiliItems.map((item) => {
+                  const fav = isFavorite(item);
+                  const dressName = UMDB.cards[item.card_id]?.name || item.name;
+                  const factors: PlannerFactor[] = item.biliFactors.map(
+                    (factor) => ({
+                      id: `${item.selection_id}:${factor.factor_id}:${factor.num}`,
+                      name:
+                        factor.total_rarity > factor.rarity
+                          ? `${factor.name}(总${factor.total_rarity}★)`
+                          : factor.name,
+                      stars: factor.rarity > 0 ? factor.rarity : undefined,
+                      tone: bilibiliAdaptedFactorTone(factor.type),
+                      title: `${factor.name} · 本体 ${factor.rarity}★ / 合计 ${factor.total_rarity}★`,
+                    }),
+                  );
+                  const localIconPath = item.card_id
+                    ? umaSkinIconPath(item.card_id, 3, 0) ||
+                      horseIconPath(item.card_id, 3, 0)
+                    : '';
+                  return (
+                    <article
+                      className="successionCapturedPickerCard"
+                      key={item.selection_id}
+                    >
+                      <div className="successionCapturedPickerSelf">
+                        {localIconPath ? (
+                          <PlannerPortrait
+                            path={localIconPath}
+                            alt={dressName}
+                            size="medium"
+                          />
+                        ) : (
+                          <PlannerPortrait
+                            src={item.iconUrl}
+                            alt={dressName}
+                            size="medium"
+                          />
+                        )}
+                        <div className="successionCapturedIdentity">
+                          <strong>{dressName}</strong>
+                          <span className="tabular-nums">
+                            玩家 ID {item.roleId}
+                            {item.winRaceCount
+                              ? ` · 胜鞍 ${item.winRaceCount}`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            className="successionCandidateCopyViewerId"
+                            title={`复制玩家 ID ${item.roleId}`}
+                            onClick={() => handleCopyId(item.roleId)}
+                          >
+                            {copiedId === item.roleId ? '已复制' : '复制 ID'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEnqueueBili(item.roleId)}
+                            className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                          >
+                            {queuedId === item.roleId ? '已入队' : '加入搜刮'}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={fav ? '取消收藏' : '收藏种马'}
+                            onClick={() => toggleFavorite(item, item)}
+                            className={`inline-flex items-center rounded-md border p-1 transition ${
+                              fav
+                                ? 'border-amber-300 bg-amber-50 text-amber-600'
+                                : 'border-slate-200 bg-white text-slate-400 hover:border-amber-300 hover:text-amber-500'
+                            }`}
+                          >
+                            <Star
+                              size={13}
+                              className={
+                                fav ? 'fill-amber-400 text-amber-500' : ''
+                              }
+                            />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="successionCapturedMatchFactorRow">
-                      <CapturedMemberDetails member={candidate} />
-                      <span
-                        className="successionCapturedMatchProbability"
-                        title={`共同 G1 ${score.g1Count} 场，当前位置相性 ${score.compatibility}，按 ${candidate.factor.stars}★ 红因子计算两次继承判定`}
-                      >
-                        <small>当前位置继承概率</small>
-                        <strong>{(score.probability * 100).toFixed(2)}%</strong>
-                        <em>共同 G1 {score.g1Count} 场</em>
-                      </span>
-                      {candidate.source === 'rental' && candidate.viewerId ? (
-                        <button
-                          type="button"
-                          className="successionCandidateCopyViewerId"
-                          title={`${candidate.ownerName} · 玩家 ID ${candidate.viewerId}`}
-                          onClick={async (event) => {
-                            event.stopPropagation();
-                            try {
-                              await copyText(String(candidate.viewerId));
-                              setCopiedViewerId(candidate.viewerId);
-                              window.setTimeout(
-                                () => setCopiedViewerId(0),
-                                1400,
-                              );
-                            } catch {
-                              setCopiedViewerId(0);
-                            }
-                          }}
-                        >
-                          {copiedViewerId === candidate.viewerId
-                            ? '已复制'
-                            : '复制 ID'}
-                        </button>
+
+                      {item.parentIconUrls?.some(Boolean) ? (
+                        <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-500">
+                          <span>父辈</span>
+                          {item.parentIconUrls.map((url, idx) =>
+                            url ? (
+                              <img
+                                key={`${item.selection_id}:p:${idx}`}
+                                src={url}
+                                alt={`父辈 ${idx + 1}`}
+                                className="h-7 w-7 rounded-md border border-slate-200 object-cover"
+                                loading="lazy"
+                              />
+                            ) : null,
+                          )}
+                        </div>
                       ) : null}
-                    </div>
-                    <div className="successionCapturedPickerParents">
-                      {candidate.parents.map((parent, index) => (
-                        <section
-                          key={`${candidate.selectionId}:${parent.trainedCharaId}:${parent.umaId}:${index}`}
-                        >
-                          <div className="successionCapturedParentHeader">
-                            <CapturedMemberPortrait member={parent} />
-                            <span>
-                              <small>父辈 {index + 1}</small>
-                              <strong>
-                                {UMDB.cards[parent.cardId]?.name || parent.name}
-                              </strong>
-                            </span>
-                          </div>
-                          <CapturedMemberDetails member={parent} />
-                        </section>
-                      ))}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+
+                      <div className="mt-2">
+                        <PlannerFactorList factors={factors} compact />
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="successionCapturedPickerEmpty">
+                B 站种马库中没有查询到符合当前条件的种马，可尝试取消「过滤关注已满」或放宽条件。
+              </div>
+            )}
           </>
-        ) : (
-          <div className="successionCapturedPickerEmpty">
-            没有符合搜索条件的已育成马娘。
-          </div>
         )}
       </section>
       {detailCandidate ? (
@@ -3996,6 +4595,15 @@ function MatchingCapturedUmaModal({
           onClose={() => setDetailCandidate(undefined)}
         />
       ) : null}
+      <BilibiliLoginModal
+        open={biliLoginOpen}
+        onClose={() => setBiliLoginOpen(false)}
+        onLoggedIn={(info) => {
+          setBiliAuth(info);
+          setBiliPage(1);
+          setBiliRefreshNonce((n) => n + 1);
+        }}
+      />
     </div>
   );
 }
@@ -5209,6 +5817,7 @@ function CompleteDesignCandidateIdentity({
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  defaultAccountId,
   onExcludeUma,
   onExcludeCapturedUma,
 }: {
@@ -5221,6 +5830,7 @@ function CompleteDesignCandidateIdentity({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  defaultAccountId?: string;
   onExcludeUma: (umaId: number) => void;
   onExcludeCapturedUma: (selectionId: string) => void;
 }) {
@@ -5251,8 +5861,7 @@ function CompleteDesignCandidateIdentity({
         (candidate) => candidate.selectionId === position.capturedSelectionId,
       )
     : undefined;
-  const portraitCandidate =
-    capturedCandidate || matchingCapturedUmas[0]?.candidate;
+  const portraitCandidate = capturedCandidate;
   const blacklistButton = (
     <button
       type="button"
@@ -5347,11 +5956,10 @@ function CompleteDesignCandidateIdentity({
                 <button
                   type="button"
                   className="successionCandidateViewCaptured"
-                  disabled={!matchingCapturedUmas.length}
                   title={
                     matchingCapturedUmas.length
-                      ? `查看满足${position.uma.name}及因子条件的已育成马娘`
-                      : '导入数据中没有满足全部条件的马娘'
+                      ? `查看满足${position.uma.name}及因子条件的已育成马娘（支持本地种马库与 B 站种马库）`
+                      : '本地暂无匹配，点击可在 B 站种马库在线搜索'
                   }
                   onClick={(event) => {
                     event.stopPropagation();
@@ -5376,6 +5984,8 @@ function CompleteDesignCandidateIdentity({
       {matchingModalOpen && (
         <MatchingCapturedUmaModal
           matches={matchingCapturedUmas}
+          position={position}
+          defaultAccountId={defaultAccountId}
           onClose={() => setMatchingModalOpen(false)}
         />
       )}
@@ -5395,6 +6005,7 @@ function CompleteDesignPositionCard({
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  defaultAccountId,
   onExcludeUma,
   onExcludeCapturedUma,
 }: {
@@ -5407,6 +6018,7 @@ function CompleteDesignPositionCard({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  defaultAccountId?: string;
   onExcludeUma: (umaId: number) => void;
   onExcludeCapturedUma: (selectionId: string) => void;
 }) {
@@ -5483,6 +6095,7 @@ function CompleteDesignPositionCard({
                 capturedUmas={capturedUmas}
                 showCapturedMatches={showCapturedMatches}
                 capturedMatchScore={capturedMatchScore}
+                defaultAccountId={defaultAccountId}
                 onExcludeUma={onExcludeUma}
                 onExcludeCapturedUma={onExcludeCapturedUma}
               />
@@ -5496,6 +6109,7 @@ function CompleteDesignPositionCard({
           capturedUmas={capturedUmas}
           showCapturedMatches={showCapturedMatches}
           capturedMatchScore={capturedMatchScore}
+          defaultAccountId={defaultAccountId}
           onExcludeUma={onExcludeUma}
           onExcludeCapturedUma={onExcludeCapturedUma}
         />
@@ -5510,6 +6124,7 @@ function CompleteDesignBranchTree({
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  defaultAccountId,
   onExcludeUma,
   onExcludeCapturedUma,
 }: {
@@ -5522,6 +6137,7 @@ function CompleteDesignBranchTree({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  defaultAccountId?: string;
   onExcludeUma: (umaId: number) => void;
   onExcludeCapturedUma: (selectionId: string) => void;
 }) {
@@ -5553,6 +6169,7 @@ function CompleteDesignBranchTree({
             capturedUmas={capturedUmas}
             showCapturedMatches={showCapturedMatches}
             capturedMatchScore={capturedMatchScore}
+            defaultAccountId={defaultAccountId}
             onExcludeUma={onExcludeUma}
             onExcludeCapturedUma={onExcludeCapturedUma}
           />
@@ -5569,6 +6186,7 @@ function CompleteDesignBranchTree({
                 capturedUmas={capturedUmas}
                 showCapturedMatches={showCapturedMatches}
                 capturedMatchScore={capturedMatchScore}
+                defaultAccountId={defaultAccountId}
                 onExcludeUma={onExcludeUma}
                 onExcludeCapturedUma={onExcludeCapturedUma}
               />
@@ -5613,6 +6231,7 @@ function CompleteDesignResult({
   capturedUmas,
   showCapturedMatches,
   capturedMatchScore,
+  defaultAccountId,
   onExcludeUma,
   onExcludeCapturedUma,
 }: {
@@ -5628,6 +6247,7 @@ function CompleteDesignResult({
     position: CompleteDesignPosition,
     design: CompleteFactorDesign,
   ) => CapturedMatchScore;
+  defaultAccountId?: string;
   onExcludeUma: (umaId: number) => void;
   onExcludeCapturedUma: (selectionId: string) => void;
 }) {
@@ -5678,6 +6298,7 @@ function CompleteDesignResult({
               capturedUmas={capturedUmas}
               showCapturedMatches={showCapturedMatches}
               capturedMatchScore={capturedMatchScore}
+              defaultAccountId={defaultAccountId}
               onExcludeUma={onExcludeUma}
               onExcludeCapturedUma={onExcludeCapturedUma}
               key={branch}
@@ -5897,10 +6518,12 @@ function SuccessionPlanner({
   capturedUmas: allCapturedUmas,
   successionG1SaddleIds,
   successionFactorMeta,
+  defaultAccountId,
 }: {
   capturedUmas: CapturedTrainedUma[];
   successionG1SaddleIds: number[];
   successionFactorMeta: Record<number, SuccessionFactorMeta>;
+  defaultAccountId?: string;
 }) {
   const [initialSettings] = useState(loadStoredSuccessionSettings);
   const [targetId, setTargetId] = useState(initialSettings.targetId);
@@ -11285,6 +11908,7 @@ function SuccessionPlanner({
                     capturedUmas={capturedUmas}
                     showCapturedMatches={capturedReuseMode === 'off'}
                     capturedMatchScore={capturedMatchScore}
+                    defaultAccountId={defaultAccountId}
                     onExcludeUma={toggleExcludedUma}
                     onExcludeCapturedUma={toggleExcludedCapturedUma}
                     key={
@@ -11313,57 +11937,52 @@ function SuccessionPlanner({
   );
 }
 
-export default function SuccessionPlannerPage() {
+export type SuccessionPlannerPageProps = {
+  embedded?: boolean;
+  dashboardParents?: Dashboard['parents'];
+  defaultAccountId?: string;
+};
+
+export default function SuccessionPlannerPage({
+  embedded = false,
+  dashboardParents = [],
+  defaultAccountId = '',
+}: SuccessionPlannerPageProps = {}) {
   const [snapshot, setSnapshot] = useState<SuccessionIndexSnapshot | null>(
     null,
   );
-  const [scannedPlayers, setScannedPlayers] = useState<
-    StoredSuccessionPlayer[]
-  >([]);
-  const [scanAccounts, setScanAccounts] = useState<SuccessionScanAccount[]>([]);
-  const [selectedScanAccountId, setSelectedScanAccountId] = useState(
-    () => localStorage.getItem('succession.playerScan.account') || '',
-  );
+  const scanQueue = useSuccessionScanQueue();
   const [playerScanOpen, setPlayerScanOpen] = useState(false);
-  const [playerIdsText, setPlayerIdsText] = useState('');
-  const [updateExistingPlayers, setUpdateExistingPlayers] = useState(
-    () =>
-      localStorage.getItem('succession.playerScan.updateExisting') !== 'false',
-  );
-  const scannedImportInputRef = useRef<HTMLInputElement>(null);
-  const [scanProgress, setScanProgress] =
-    useState<SuccessionScanProgress | null>(null);
-  const [scanBusy, setScanBusy] = useState(false);
-  const [scanError, setScanError] = useState('');
-  const [scanResult, setScanResult] = useState('');
   const [successionG1SaddleIds, setSuccessionG1SaddleIds] = useState<number[]>(
     [],
   );
   const [successionFactorMeta, setSuccessionFactorMeta] = useState<
     Record<number, SuccessionFactorMeta>
   >({});
+
   const effectiveSnapshot = useMemo(
-    () => mergeScannedSuccessionPlayers(snapshot, scannedPlayers),
-    [snapshot, scannedPlayers],
+    () =>
+      mergeScannedSuccessionPlayers(
+        snapshot,
+        scanQueue.players as StoredSuccessionPlayer[],
+      ),
+    [snapshot, scanQueue.players],
   );
-  const capturedUmas = useMemo(
-    () => normalizeSuccessionIndex(effectiveSnapshot),
-    [effectiveSnapshot],
-  );
-  const loadScanAccounts = async () => {
-    const accounts =
-      (await window.electron.autoResearch.accounts()) as SuccessionScanAccount[];
-    setScanAccounts(accounts);
-    setSelectedScanAccountId((current) => {
-      const selected = accounts.some((account) => account.id === current)
-        ? current
-        : accounts[0]?.id || '';
-      if (selected)
-        localStorage.setItem('succession.playerScan.account', selected);
-      return selected;
-    });
-    return accounts;
-  };
+
+  const capturedUmas = useMemo(() => {
+    const fromSnapshot = normalizeSuccessionIndex(effectiveSnapshot);
+    const fromDashboard = dashboardParentsToCapturedUmas(dashboardParents);
+    if (!fromDashboard.length) return fromSnapshot;
+    if (!fromSnapshot.length) return fromDashboard;
+    const merged = new Map<string, CapturedTrainedUma>();
+    fromDashboard.forEach((row) => merged.set(row.selectionId, row));
+    fromSnapshot.forEach((row) => merged.set(row.selectionId, row));
+    return [...merged.values()].sort(
+      (left, right) =>
+        (left.source === right.source ? 0 : left.source === 'own' ? -1 : 1) ||
+        right.rankScore - left.rankScore,
+    );
+  }, [effectiveSnapshot, dashboardParents]);
 
   useEffect(() => {
     loadUMDB()
@@ -11372,350 +11991,78 @@ export default function SuccessionPlannerPage() {
         setSuccessionFactorMeta({ ...UMDB.successionFactorMeta });
       })
       .catch(() => undefined);
-    window.electron.packetListener
-      .getSuccessionIndex()
+    scanQueue.refreshPlayers().catch(() => undefined);
+    const packetListener = window.electron?.packetListener;
+    packetListener
+      ?.getSuccessionIndex?.()
       .then((value) => setSnapshot(value as SuccessionIndexSnapshot | null))
       .catch(() => undefined);
-    window.electron.successionPlayerScan
-      .list()
-      .then((value) => setScannedPlayers(value as StoredSuccessionPlayer[]))
-      .catch(() => undefined);
-    loadScanAccounts().catch(() => undefined);
-    return window.electron.packetListener.onSuccessionIndex((value) => {
+    const unsubscribe = packetListener?.onSuccessionIndex?.((value) => {
       setSnapshot(value as SuccessionIndexSnapshot);
     });
+    return () => {
+      unsubscribe?.();
+    };
   }, []);
 
-  useEffect(
-    () =>
-      window.electron.successionPlayerScan.onProgress((progress) => {
-        setScanProgress(progress as SuccessionScanProgress);
-      }),
-    [],
+  const hasData = Boolean(effectiveSnapshot || dashboardParents.length > 0);
+  const activeQueueCount = scanQueue.pendingCount;
+  const canScanPlayers = Boolean(window.electron?.successionPlayerScan);
+
+  const statusControls = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span
+        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-semibold ${
+          hasData
+            ? 'bg-emerald-100 text-emerald-700'
+            : 'bg-amber-100 text-amber-700'
+        }`}
+      >
+        {hasData ? `已载入 ${capturedUmas.length} 匹` : '等待数据'}
+      </span>
+      {canScanPlayers ? (
+        <button
+          type="button"
+          className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          onClick={() => setPlayerScanOpen(true)}
+        >
+          <Plus size={14} />
+          增加马娘
+          {activeQueueCount > 0 ? (
+            <span className="ml-0.5 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+              {activeQueueCount}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
+    </div>
   );
 
-  const scanPlayerIds = async (
-    rawPlayerIds: string,
-    updateExisting = updateExistingPlayers,
-  ) => {
-    if (!selectedScanAccountId) {
-      setScanError('请先选择一个账号');
-      return;
-    }
-    if (!rawPlayerIds.trim()) {
-      setScanError('请粘贴至少一个玩家 ID');
-      return;
-    }
-    setScanBusy(true);
-    setScanError('');
-    setScanResult('');
-    setScanProgress({ stage: 'login', detail: '正在准备所选账号' });
-    try {
-      const result = (await window.electron.successionPlayerScan.scan(
-        selectedScanAccountId,
-        rawPlayerIds,
-        updateExisting,
-      )) as {
-        players: StoredSuccessionPlayer[];
-        added: StoredSuccessionPlayer[];
-        errors: Array<{ viewerId: string; message: string }>;
-        skipped: string[];
-      };
-      setScannedPlayers(result.players);
-      setScanResult(
-        `成功载入 ${result.added.length} 位玩家的代表马娘${result.skipped.length ? `，跳过已有 ${result.skipped.length} 位` : ''}${result.errors.length ? `，失败 ${result.errors.length} 位` : ''}`,
-      );
-    } catch (error) {
-      setScanError((error as Error).message);
-    } finally {
-      setScanBusy(false);
-    }
-  };
-
-  const startPlayerScan = () => scanPlayerIds(playerIdsText);
-
-  const refreshAllScannedPlayers = () =>
-    scanPlayerIds(
-      scannedPlayers.map((player) => player.viewerId).join('\n'),
-      true,
-    );
-
-  const clearScannedPlayers = async () => {
-    if (
-      !window.confirm(
-        `确定删除全部 ${scannedPlayers.length} 位玩家的已爬取数据吗？`,
-      )
-    )
-      return;
-    setScanError('');
-    try {
-      const players =
-        (await window.electron.successionPlayerScan.clear()) as StoredSuccessionPlayer[];
-      setScannedPlayers(players);
-      setScanResult('已删除全部爬取数据');
-    } catch (error) {
-      setScanError((error as Error).message);
-    }
-  };
-
-  const exportScannedPlayers = () => {
-    const blob = new Blob(
-      [
-        JSON.stringify(
-          {
-            version: 1,
-            exportedAt: new Date().toISOString(),
-            players: scannedPlayers,
-          },
-          null,
-          2,
-        ),
-      ],
-      { type: 'application/json;charset=utf-8' },
-    );
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `umashow-succession-players-${new Date()
-      .toISOString()
-      .slice(0, 10)}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const importScannedPlayers = async (file: File) => {
-    setScanError('');
-    setScanResult('');
-    try {
-      const payload = JSON.parse(await file.text());
-      const result = (await window.electron.successionPlayerScan.importPlayers(
-        payload,
-      )) as {
-        players: StoredSuccessionPlayer[];
-        importedCount: number;
-      };
-      setScannedPlayers(result.players);
-      setScanResult(
-        `已导入 ${result.importedCount} 位玩家，当前共 ${result.players.length} 位`,
-      );
-    } catch (error) {
-      setScanError(`导入失败：${(error as Error).message}`);
-    }
-  };
-
   return (
-    <main className="successionPlannerPage">
-      <AppMenuPortal>
-        <div className="flex items-center gap-1.5">
-          <span
-            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-semibold ${
-              effectiveSnapshot
-                ? 'bg-emerald-100 text-emerald-700'
-                : 'bg-amber-100 text-amber-700'
-            }`}
-          >
-            {effectiveSnapshot
-              ? `已载入 ${capturedUmas.length} 匹`
-              : '等待数据'}
+    <main
+      className={`successionPlannerPage${embedded ? ' successionPlannerEmbedded' : ''}`}
+    >
+      {embedded ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+          <span className="text-xs font-medium text-slate-500">
+            已自动合并账号种马与本地爬取数据
           </span>
-          <button
-            type="button"
-            className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
-            onClick={() => setPlayerScanOpen(true)}
-          >
-            <Plus size={15} />
-            增加马娘
-          </button>
+          {statusControls}
         </div>
-      </AppMenuPortal>
+      ) : (
+        <AppMenuPortal>{statusControls}</AppMenuPortal>
+      )}
       <SuccessionPlanner
         capturedUmas={capturedUmas}
         successionG1SaddleIds={successionG1SaddleIds}
         successionFactorMeta={successionFactorMeta}
+        defaultAccountId={defaultAccountId}
       />
-      {playerScanOpen && (
-        <div
-          className="successionPickerOverlay"
-          onMouseDown={() => {
-            if (!scanBusy) setPlayerScanOpen(false);
-          }}
-        >
-          <section
-            className="successionPickerDialog successionPlayerScanDialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label="增加更多马娘"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <header className="successionPickerHeader">
-              <div>
-                <h3>增加更多马娘</h3>
-              </div>
-              <button
-                type="button"
-                className="successionPickerClose"
-                aria-label="关闭"
-                disabled={scanBusy}
-                onClick={() => setPlayerScanOpen(false)}
-              >
-                ×
-              </button>
-            </header>
-
-            <div className="successionPlayerScanBody">
-              <section className="successionPlayerScanLogin">
-                <div className="successionPlayerScanSectionTitle">
-                  <strong>选择账号</strong>
-                  <span>账号请在AutoUma中添加</span>
-                </div>
-                {scanAccounts.length ? (
-                  <div className="successionPlayerScanAccounts">
-                    {scanAccounts.map((account) => (
-                      <button
-                        type="button"
-                        key={account.id}
-                        className={
-                          selectedScanAccountId === account.id ? 'selected' : ''
-                        }
-                        disabled={scanBusy}
-                        onClick={() => {
-                          setSelectedScanAccountId(account.id);
-                          localStorage.setItem(
-                            'succession.playerScan.account',
-                            account.id,
-                          );
-                        }}
-                      >
-                        <strong>{account.label || `UID ${account.uid}`}</strong>
-                        <span>
-                          {account.uid} · {account.accessKeyPreview}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="successionPlayerScanEmpty">
-                    还没有可用账号，请先前往自动育成页面添加账号。
-                  </p>
-                )}
-              </section>
-
-              <section className="successionPlayerScanTargets">
-                <div className="successionPlayerScanSectionTitle">
-                  <strong>玩家 ID</strong>
-                  <span>不限数量，按 0.5 秒间隔依次请求</span>
-                </div>
-                <textarea
-                  value={playerIdsText}
-                  disabled={scanBusy}
-                  autoFocus
-                  placeholder={'245749415802\n426751416382\n196682775987'}
-                  onChange={(event) => setPlayerIdsText(event.target.value)}
-                />
-                {scanProgress && (
-                  <div className="successionPlayerScanProgress">
-                    <strong>{scanProgress.detail}</strong>
-                    {scanProgress.total ? (
-                      <span>
-                        {scanProgress.current || 0}/{scanProgress.total}
-                      </span>
-                    ) : null}
-                  </div>
-                )}
-                {scanResult && (
-                  <div className="successionPlayerScanMessage success">
-                    {scanResult}
-                  </div>
-                )}
-                {scanError && (
-                  <div className="successionPlayerScanMessage error">
-                    {scanError}
-                  </div>
-                )}
-              </section>
-
-              {scannedPlayers.length > 0 && (
-                <section className="successionPlayerScanSaved">
-                  <div className="successionPlayerScanSectionTitle">
-                    <div>
-                      <strong>已持久化 {scannedPlayers.length} 位玩家</strong>
-                    </div>
-                    <div className="successionPlayerScanSavedToolbar">
-                      <button
-                        type="button"
-                        disabled={scanBusy || !selectedScanAccountId}
-                        onClick={refreshAllScannedPlayers}
-                      >
-                        <RefreshCw size={12} />
-                        全部刷新
-                      </button>
-                      <button type="button" onClick={exportScannedPlayers}>
-                        <Download size={12} />
-                        导出 JSON
-                      </button>
-                      <button
-                        type="button"
-                        disabled={scanBusy}
-                        onClick={() => scannedImportInputRef.current?.click()}
-                      >
-                        <Upload size={12} />
-                        导入 JSON
-                      </button>
-                      <input
-                        ref={scannedImportInputRef}
-                        type="file"
-                        accept="application/json,.json"
-                        hidden
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          if (file) importScannedPlayers(file);
-                          event.target.value = '';
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="danger"
-                        disabled={scanBusy}
-                        onClick={clearScannedPlayers}
-                      >
-                        <Trash2 size={12} />
-                        全部删除
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              )}
-            </div>
-
-            <footer className="successionPlayerScanFooter">
-              <label className="successionPlayerScanUpdateToggle">
-                <input
-                  type="checkbox"
-                  checked={updateExistingPlayers}
-                  disabled={scanBusy}
-                  onChange={(event) => {
-                    const checked = event.target.checked;
-                    setUpdateExistingPlayers(checked);
-                    localStorage.setItem(
-                      'succession.playerScan.updateExisting',
-                      String(checked),
-                    );
-                  }}
-                />
-                <i aria-hidden="true" />
-                <span>是否在扫描到已有玩家时候更新数据（关闭则跳过）</span>
-              </label>
-              <button
-                type="button"
-                disabled={scanBusy || !selectedScanAccountId}
-                onClick={startPlayerScan}
-              >
-                {scanBusy ? '正在扫描…' : '开始扫描'}
-              </button>
-            </footer>
-          </section>
-        </div>
-      )}
+      <ScanQueueDialog
+        open={playerScanOpen}
+        onClose={() => setPlayerScanOpen(false)}
+        defaultAccountId={defaultAccountId}
+      />
     </main>
   );
 }

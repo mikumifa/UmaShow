@@ -1,6 +1,9 @@
 import { buildPlanningCalendar, PLANNER_CATALOG } from './racePlannerCatalog';
 import type { PlanningRace } from './raceScheduleOptimizer';
-import { designSaddleSchedule } from './saddleSchedule';
+import {
+  countReferenceG1Saddles,
+  designSaddleSchedule,
+} from './saddleSchedule';
 
 const ranks = { turf: 7, dirt: 1, short: 7, mile: 7, middle: 5, long: 7 };
 function race(
@@ -116,4 +119,45 @@ test('two Arc career goals award distinct medals even though they match the same
     raceIds: [],
     expectedSaddles: 2,
   });
+});
+
+test('reference saddle lists skip unmatched G1s and prefer saddles shared by both parents', () => {
+  const plan = calendar([
+    race(30, 1, 10),
+    race(30, 2, 11),
+    race(36, 3, 12),
+  ]);
+  const both = designSaddleSchedule(plan, { ...ranks, middle: 7 }, [], false, [
+    [10, 11],
+    [11],
+  ]);
+  expect(both.raceIds).toEqual([2]);
+  expect(both.expectedSaddles).toBeCloseTo(2);
+
+  const single = designSaddleSchedule(plan, { ...ranks, middle: 7 }, [], false, [
+    [10],
+  ]);
+  expect(single.raceIds).toEqual([1]);
+  expect(single.expectedSaddles).toBeCloseTo(1);
+});
+
+test('reference saddle matching resolves saddle groups and rejects empty matches', () => {
+  const plan = buildPlanningCalendar(1001, 6);
+  const goals = plan.races.filter(
+    (r) =>
+      r.isCareerGoal &&
+      r.saddleId &&
+      PLANNER_CATALOG.saddleGroups[r.saddleId] === 168,
+  );
+  const fixed = Object.fromEntries(goals.map((r) => [r.turn, [r.id]]));
+  expect(
+    designSaddleSchedule(calendar(goals, fixed), ranks, [], false, [[185]]),
+  ).toEqual({
+    raceIds: [],
+    expectedSaddles: 2,
+  });
+  expect(countReferenceG1Saddles([185, 186, 0])).toBe(1);
+  expect(() =>
+    designSaddleSchedule(calendar([race(30, 1, 10)]), ranks, [], false, [[99999]]),
+  ).toThrow('参考马娘没有可匹配的 G1 胜鞍记录');
 });

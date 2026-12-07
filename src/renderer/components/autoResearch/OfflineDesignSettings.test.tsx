@@ -76,9 +76,13 @@ test.each([true, false])(
     expect(runDesign.mock.calls[0][2]).toEqual([own1, own2]);
     expect(runDesign.mock.calls[0][3]).toBe(80);
     const summary = within(getByRole('status'));
-    expect(summary.getByText('期望粉丝 200')).toBeTruthy();
-    expect(summary.getByText('期望钻石 0.50')).toBeTruthy();
+    expect(summary.getByText('200')).toBeTruthy();
+    expect(summary.getByText('0.10 次')).toBeTruthy();
+    expect(summary.getAllByText('期望掉钻次数').length).toBe(hasPair ? 2 : 1);
+    expect(summary.getByText('所需红因子')).toBeTruthy();
+    expect(summary.queryByText(/两侧谱系/)).toBeNull();
     expect(summary.getByText('4★')).toBeTruthy();
-    expect(Boolean(summary.queryByText('期望钻石 0.25'))).toBe(hasPair);
+    expect(Boolean(summary.queryByText('0.05 次'))).toBe(hasPair);
+    expect(summary.queryByText(/期望钻石/)).toBeNull();
   },
 );

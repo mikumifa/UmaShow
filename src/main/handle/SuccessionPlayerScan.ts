@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { app, IpcMain } from 'electron';
 import {
+  getAutoResearchLocalGameClientSession,
   loginAutoResearchLocalGameClient,
   withAutoResearchLocalGameClient,
 } from './AutoResearchLocalGameClient';
@@ -122,6 +123,7 @@ export function normalizeImportedSuccessionPlayers(
 }
 
 let scanRunning = false;
+let lastGlobalScanStartedAt = 0;
 
 export function handleSuccessionPlayerScan(ipcMain: IpcMain) {
   ipcMain.handle('succession-player-scan:list', () => readPlayers());
@@ -167,17 +169,18 @@ export function handleSuccessionPlayerScan(ipcMain: IpcMain) {
       const added: StoredSuccessionPlayer[] = [];
       const errors: Array<{ viewerId: string; message: string }> = [];
       try {
-        await loginAutoResearchLocalGameClient(accountId, {
-          credentialRefreshSource: '玩家扫描登录刷新',
-          onProgress: progress,
-        });
+        if (!getAutoResearchLocalGameClientSession(accountId)) {
+          await loginAutoResearchLocalGameClient(accountId, {
+            credentialRefreshSource: '玩家扫描登录刷新',
+            onProgress: progress,
+          });
+        }
         const result = await withAutoResearchLocalGameClient(
           accountId,
           async (client) => {
-            let lastScanStartedAt = 0;
             for (let index = 0; index < pending.length; index += 1) {
               const viewerId = pending[index];
-              const waitMs = 500 - (Date.now() - lastScanStartedAt);
+              const waitMs = 500 - (Date.now() - lastGlobalScanStartedAt);
               if (waitMs > 0) {
                 // 玩家搜索固定按至少 0.5 秒的间隔顺序请求。
                 // eslint-disable-next-line no-await-in-loop
@@ -185,7 +188,7 @@ export function handleSuccessionPlayerScan(ipcMain: IpcMain) {
                   setTimeout(resolve, waitMs);
                 });
               }
-              lastScanStartedAt = Date.now();
+              lastGlobalScanStartedAt = Date.now();
               progress({
                 stage: 'scan',
                 detail: `正在扫描玩家 ${viewerId}`,

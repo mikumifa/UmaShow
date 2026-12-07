@@ -1,4 +1,7 @@
-import type { buildPlanningCalendar } from './racePlannerCatalog';
+import {
+  PLANNER_CATALOG,
+  type buildPlanningCalendar,
+} from './racePlannerCatalog';
 import {
   raceWinProbability,
   type PlanningAptitudes,
@@ -10,7 +13,12 @@ type Calendar = Pick<
   ReturnType<typeof buildPlanningCalendar>,
   'races' | 'fixedRaces' | 'blockedTurns' | 'errors'
 >;
-type Entry = { id: number; saddleId: number; probabilities: number[] };
+type Entry = {
+  id: number;
+  saddleId: number;
+  weight: number;
+  probabilities: number[];
+};
 type Slot = {
   turn: number;
   required: boolean;
@@ -18,7 +26,35 @@ type Slot = {
   entries: Entry[];
 };
 
-function raceEntry(race: PlanningRace, aptitudes: PlanningAptitudes): Entry {
+export function saddleGroupId(saddleId: number): number {
+  return PLANNER_CATALOG.saddleGroups[saddleId] ?? saddleId;
+}
+
+const G1_SADDLE_GROUPS = new Set(
+  Object.values(PLANNER_CATALOG.programs)
+    .map((program) => program.saddleId)
+    .filter((id): id is number => Boolean(id))
+    .map(saddleGroupId),
+);
+
+/** Count distinct G1 saddle groups recorded on a trained horse. */
+export function countReferenceG1Saddles(
+  winSaddleIds?: readonly number[],
+): number {
+  const groups = new Set<number>();
+  for (const id of winSaddleIds || []) {
+    if (!id) continue;
+    const group = saddleGroupId(id);
+    if (G1_SADDLE_GROUPS.has(group)) groups.add(group);
+  }
+  return groups.size;
+}
+
+function raceEntry(
+  race: PlanningRace,
+  aptitudes: PlanningAptitudes,
+  weight: number,
+): Entry {
   const probabilities = Array.from({ length: 6 }, (_, i) => {
     const rate = raceWinProbability(
       race,
@@ -29,7 +65,12 @@ function raceEntry(race: PlanningRace, aptitudes: PlanningAptitudes): Entry {
     if (rate === null) throw new Error(`缺少「${race.name}」的离线胜率`);
     return rate;
   });
-  return { id: race.id, saddleId: race.saddleId || 0, probabilities };
+  return {
+    id: race.id,
+    saddleId: weight > 0 ? race.saddleId || 0 : 0,
+    weight,
+    probabilities,
+  };
 }
 
 // Consecutive turns share a streak. Occurrences of a saddle share the
@@ -76,7 +117,7 @@ function solveComponent(slots: Slot[]) {
       Math.max(
         0,
         ...slots[i].entries.map((entry) =>
-          entry.saddleId ? entry.probabilities[0] : 0,
+          entry.saddleId ? entry.weight * entry.probabilities[0] : 0,
         ),
       );
   }
@@ -96,15 +137,21 @@ function solveComponent(slots: Slot[]) {
     const { turn, entries, required, careerGoal } = slots[i];
     const nextStreak =
       i > 0 && turn === slots[i - 1].turn + 1 ? streak + 1 : 1;
-    for (const { id, saddleId, probabilities } of entries) {
+    for (const { id, saddleId, weight, probabilities } of entries) {
       const probability = probabilities[Math.min(nextStreak, probabilities.length) - 1];
       const miss = failure.get(saddleId) ?? 1;
       const gain = saddleId ? miss * probability : 0;
-      if (!required && gain === 0) continue;
+      const weightedGain = gain * weight;
+      if (!required && weightedGain === 0) continue;
       if (saddleId) failure.set(saddleId, miss - gain);
       if (!careerGoal) selected.push(id);
       // Equal rewards and start counts favor shorter runs across both years.
-      visit(i + 1, nextStreak, score + gain, streakCost + nextStreak - 1);
+      visit(
+        i + 1,
+        nextStreak,
+        score + weightedGain,
+        streakCost + nextStreak - 1,
+      );
       if (!careerGoal) selected.pop();
       if (saddleId) failure.set(saddleId, miss);
     }
@@ -114,14 +161,39 @@ function solveComponent(slots: Slot[]) {
   return best;
 }
 
-/** Maximize the sum of P(at least one win) over distinct G1 saddle IDs. */
+/**
+ * Maximize the weighted sum of P(at least one win) over distinct G1 saddle IDs.
+ * When `referenceSaddleLists` is given, each G1 saddle is weighted by how many
+ * reference horses share its saddle group; G1s with weight 0 are skipped unless
+ * required as a career goal or manually fixed race.
+ */
 export function designSaddleSchedule(
   calendar: Calendar,
   aptitudes: PlanningAptitudes,
   fixedExtraIds: readonly number[] = [],
   onlyFixed = false,
+  referenceSaddleLists?: readonly (readonly number[] | undefined)[],
 ) {
   if (calendar.errors.length) throw new Error(calendar.errors[0]);
+  const referenceGroups = referenceSaddleLists?.map((list) => {
+    const groups = new Set<number>();
+    for (const id of list || []) {
+      if (!id) continue;
+      const group = saddleGroupId(id);
+      if (group) groups.add(group);
+    }
+    return groups;
+  });
+  const saddleWeight = (saddleId?: number) => {
+    if (!saddleId) return 0;
+    if (!referenceGroups) return 1;
+    const group = saddleGroupId(saddleId);
+    let weight = 0;
+    for (const groups of referenceGroups) {
+      if (groups.has(group)) weight += 1;
+    }
+    return weight;
+  };
   const byId = new Map(calendar.races.map((race) => [race.id, race]));
   const locked = new Map<number, number>();
   for (const id of fixedExtraIds) {
@@ -137,6 +209,7 @@ export function designSaddleSchedule(
     locked.set(race.turn, id);
   }
   const slots = new Map<number, Slot>();
+  let hasMatchedReference = false;
   for (const race of calendar.races) {
     const goals = calendar.fixedRaces[race.turn];
     const fixed = locked.get(race.turn);
@@ -147,7 +220,9 @@ export function designSaddleSchedule(
     )
       continue;
     if (fixed && race.id !== fixed) continue;
-    if (!goals && !fixed && (onlyFixed || !race.saddleId)) continue;
+    const weight = saddleWeight(race.saddleId);
+    if (weight > 0) hasMatchedReference = true;
+    if (!goals && !fixed && (onlyFixed || !weight)) continue;
     let slot = slots.get(race.turn);
     if (!slot) {
       slot = {
@@ -158,7 +233,10 @@ export function designSaddleSchedule(
       };
       slots.set(race.turn, slot);
     }
-    slot.entries.push(raceEntry(race, aptitudes));
+    slot.entries.push(raceEntry(race, aptitudes, weight));
+  }
+  if (referenceGroups && !hasMatchedReference) {
+    throw new Error('参考马娘没有可匹配的 G1 胜鞍记录');
   }
   // A goal can have several game-assigned venue variants. Their IDs are
   // interchangeable only for this conservative estimate: assume overlapping
@@ -181,13 +259,15 @@ export function designSaddleSchedule(
       entry.saddleId = variantReward.get(entry.saddleId) ?? entry.saddleId;
     if (!slot.careerGoal || slot.entries.length < 2) continue;
     const first = slot.entries[0];
+    const sameSaddle = slot.entries.every(
+      (entry) => entry.saddleId === first.saddleId,
+    );
     slot.entries = [
       {
         ...first,
-        saddleId: slot.entries.every(
-          (entry) => entry.saddleId === first.saddleId,
-        )
-          ? first.saddleId
+        saddleId: sameSaddle ? first.saddleId : 0,
+        weight: sameSaddle
+          ? Math.min(...slot.entries.map((entry) => entry.weight))
           : 0,
         probabilities: first.probabilities.map((_, i) =>
           Math.min(...slot.entries.map((entry) => entry.probabilities[i])),
