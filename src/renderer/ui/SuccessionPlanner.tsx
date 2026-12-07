@@ -4047,6 +4047,44 @@ function MatchingCapturedUmaModal({
   const [biliFilterFull, setBiliFilterFull] = useState(true);
   const [biliItems, setBiliItems] = useState<AdaptedBilibiliParent[]>([]);
   const [biliRefreshNonce, setBiliRefreshNonce] = useState(0);
+  const [biliBatchEnqueuing, setBiliBatchEnqueuing] = useState(false);
+  const [biliBatchNotice, setBiliBatchNotice] = useState('');
+  const [scanAccountPickerMode, setScanAccountPickerMode] = useState<
+    null | { kind: 'all' } | { kind: 'single'; roleId: string }
+  >(null);
+  const [scanAccounts, setScanAccounts] = useState<SuccessionScanAccount[]>([]);
+  const [scanAccountsLoading, setScanAccountsLoading] = useState(false);
+  const [scanUpdateExisting, setScanUpdateExisting] = useState(
+    () =>
+      localStorage.getItem('succession.playerScan.updateExisting') !== 'false',
+  );
+  const biliBatchCancelledRef = useRef(false);
+
+  useEffect(() => {
+    biliBatchCancelledRef.current = false;
+    return () => {
+      biliBatchCancelledRef.current = true;
+    };
+  }, []);
+
+  const openScanAccountPicker = async (
+    mode: { kind: 'all' } | { kind: 'single'; roleId: string },
+  ) => {
+    setBiliError('');
+    setScanAccountPickerMode(mode);
+    setScanAccountsLoading(true);
+    try {
+      const list =
+        (await window.electron?.autoResearch?.accounts?.()) as
+          | SuccessionScanAccount[]
+          | undefined;
+      setScanAccounts(Array.isArray(list) ? list : []);
+    } catch {
+      setScanAccounts([]);
+    } finally {
+      setScanAccountsLoading(false);
+    }
+  };
 
   const keyword = search.trim().toLowerCase();
   const visible = matches.filter(({ candidate }) => {
@@ -4184,20 +4222,104 @@ function MatchingCapturedUmaModal({
     }
   };
 
-  const handleEnqueueBili = (roleId: string) => {
+  const handleEnqueueBili = async (roleId: string, accountOverride?: string) => {
     const accountId =
+      accountOverride ||
       defaultAccountId ||
       localStorage.getItem('succession.playerScan.account') ||
       '';
     if (!accountId) {
-      setBiliError('请先在“增加马娘”中选择一个游戏账号');
+      await openScanAccountPicker({ kind: 'single', roleId });
       return;
     }
-    scanQueue.enqueue(accountId, roleId, true);
+    scanQueue.enqueue(accountId, roleId, scanUpdateExisting);
     setQueuedId(roleId);
     window.setTimeout(() => {
       setQueuedId((current) => (current === roleId ? '' : current));
     }, 1600);
+  };
+
+  const handleEnqueueAllBili = async (accountId: string) => {
+    if (biliBatchEnqueuing || !biliBridge || !position.uma || !accountId)
+      return;
+    localStorage.setItem('succession.playerScan.account', accountId);
+    setBiliBatchEnqueuing(true);
+    setBiliError('');
+    setBiliBatchNotice('');
+
+    let totalAdded = 0;
+    const seenRoleIds = new Set<string>();
+    const enqueueIds = (ids: string[]) => {
+      const fresh = ids.filter((id) => id && !seenRoleIds.has(id));
+      fresh.forEach((id) => seenRoleIds.add(id));
+      if (!fresh.length) return;
+      const { addedCount } = scanQueue.enqueue(
+        accountId,
+        fresh.join('\n'),
+        scanUpdateExisting,
+      );
+      totalAdded += addedCount;
+    };
+
+    try {
+      enqueueIds(visibleBiliItems.map((item) => item.roleId));
+
+      // When not filtered by a local page keyword and more pages exist, fetch
+      // remaining Bilibili pages sequentially and enqueue incrementally.
+      const maxPages = 25;
+      if (!keyword && (biliHasMore || biliPage > 1)) {
+        const estimatedPages = Math.min(
+          maxPages,
+          Math.max(biliPage, Math.ceil(biliTotal / 20) || maxPages),
+        );
+        for (let page = 1; page <= maxPages; page += 1) {
+          if (biliBatchCancelledRef.current) break;
+          if (page === biliPage) {
+            if (!biliHasMore) break;
+            continue;
+          }
+          setBiliBatchNotice(
+            `正在拉取第 ${page}/${estimatedPages} 页（已入队 ${totalAdded} 位）…`,
+          );
+          const res = await biliBridge.search(
+            buildBilibiliSearchForPosition({
+              umaId: position.uma.id,
+              fixedCardId: position.cardId,
+              factor: position.factor,
+              minimumDemand: position.minimumDemand,
+              filterFollowReachLimit: biliFilterFull ? 1 : 0,
+              pageNum: page,
+              pageSize: 20,
+            }),
+          );
+          if (biliBatchCancelledRef.current) break;
+          const pageIds = (res.records || [])
+            .map((rec: { role_id?: string | number }) =>
+              String(rec.role_id || '').trim(),
+            )
+            .filter(Boolean);
+          enqueueIds(pageIds);
+          if (!res.hasNextPage) break;
+          await new Promise((resolve) => window.setTimeout(resolve, 250));
+        }
+      }
+
+      if (!biliBatchCancelledRef.current) {
+        setBiliBatchNotice(
+          totalAdded > 0
+            ? `已加入搜刮队列 ${totalAdded} 位`
+            : '当前结果均已在搜刮队列中',
+        );
+      }
+    } catch (error) {
+      if (!biliBatchCancelledRef.current) {
+        setBiliError((error as Error).message || '批量拉取失败');
+      }
+    } finally {
+      if (!biliBatchCancelledRef.current) {
+        setBiliBatchEnqueuing(false);
+      }
+    }
   };
 
   const positionFactorSummary = useMemo(() => {
@@ -4231,7 +4353,8 @@ function MatchingCapturedUmaModal({
         description={positionFactorSummary || undefined}
         onClose={onClose}
         onEscape={() => {
-          if (biliLoginOpen) setBiliLoginOpen(false);
+          if (scanAccountPickerMode) setScanAccountPickerMode(null);
+          else if (biliLoginOpen) setBiliLoginOpen(false);
           else if (detailBiliItem) setDetailBiliItem(undefined);
           else if (detailCandidate) setDetailCandidate(undefined);
           else onClose();
@@ -4330,10 +4453,25 @@ function MatchingCapturedUmaModal({
                 />
                 <span>过滤满关注</span>
               </label>
+              {window.electron?.successionPlayerScan ? (
+                <PlannerButton
+                  size="small"
+                  variant="primary"
+                  disabled={
+                    biliLoading ||
+                    biliBatchEnqueuing ||
+                    !visibleBiliItems.length
+                  }
+                  onClick={() => openScanAccountPicker({ kind: 'all' })}
+                >
+                  <Plus size={12} />
+                  {biliBatchEnqueuing ? '拉取中…' : '全部搜刮'}
+                </PlannerButton>
+              ) : null}
               <PlannerButton
                 size="small"
                 variant="secondary"
-                disabled={biliLoading}
+                disabled={biliLoading || biliBatchEnqueuing}
                 onClick={() => setBiliRefreshNonce((n) => n + 1)}
               >
                 <RefreshCw
@@ -4502,6 +4640,16 @@ function MatchingCapturedUmaModal({
             {biliError ? (
               <div className="mx-3 mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                 {biliError}
+              </div>
+            ) : null}
+            {biliBatchNotice ? (
+              <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                <span className="tabular-nums">{biliBatchNotice}</span>
+                {scanQueue.pendingCount > 0 ? (
+                  <span className="shrink-0 font-semibold tabular-nums">
+                    队列剩余 {scanQueue.pendingCount}
+                  </span>
+                ) : null}
               </div>
             ) : null}
             <div className="successionCapturedPickerPagination">
@@ -4711,6 +4859,97 @@ function MatchingCapturedUmaModal({
           ]}
           onClose={() => setDetailBiliItem(undefined)}
         />
+      ) : null}
+      {scanAccountPickerMode ? (
+        <SuccessionPickerDialog
+          ariaLabel="选择搜刮账号"
+          title="选择搜刮账号"
+          onClose={() => setScanAccountPickerMode(null)}
+          overlayClassName="successionPickerCompactOverlay plannerElevatedOverlay"
+          dialogClassName="max-w-md"
+          footer={
+            <div className="flex w-full items-center justify-between gap-2">
+              <label className="flex cursor-pointer items-center gap-1.5 text-caption text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={scanUpdateExisting}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setScanUpdateExisting(checked);
+                    localStorage.setItem(
+                      'succession.playerScan.updateExisting',
+                      String(checked),
+                    );
+                  }}
+                />
+                <span>更新已有玩家</span>
+              </label>
+              <PlannerButton
+                size="small"
+                variant="secondary"
+                onClick={() => setScanAccountPickerMode(null)}
+              >
+                取消
+              </PlannerButton>
+            </div>
+          }
+        >
+          <div className="space-y-2 p-4">
+            {scanAccountsLoading ? (
+              <div className="py-6 text-center text-caption text-slate-500">
+                正在读取账号…
+              </div>
+            ) : scanAccounts.length ? (
+              scanAccounts.map((account) => {
+                const currentPreferred =
+                  defaultAccountId ||
+                  localStorage.getItem('succession.playerScan.account') ||
+                  '';
+                const active = currentPreferred === account.id;
+                return (
+                  <button
+                    key={account.id}
+                    type="button"
+                    onClick={() => {
+                      const mode = scanAccountPickerMode;
+                      setScanAccountPickerMode(null);
+                      localStorage.setItem(
+                        'succession.playerScan.account',
+                        account.id,
+                      );
+                      if (mode.kind === 'all') {
+                        handleEnqueueAllBili(account.id);
+                      } else {
+                        handleEnqueueBili(mode.roleId, account.id);
+                      }
+                    }}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                      active
+                        ? 'border-indigo-400 bg-indigo-50/70 text-indigo-900'
+                        : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <strong className="block truncate text-data font-semibold">
+                        {account.label || `UID ${account.uid}`}
+                      </strong>
+                      <span className="font-mono text-caption text-slate-500 tabular-nums">
+                        UID {account.uid}
+                      </span>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-indigo-600 px-2.5 py-1 text-caption font-semibold text-white">
+                      开始搜刮
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="py-6 text-center text-caption text-slate-500">
+                暂无可用账号，请先添加账号
+              </div>
+            )}
+          </div>
+        </SuccessionPickerDialog>
       ) : null}
       <BilibiliLoginModal
         open={biliLoginOpen}
