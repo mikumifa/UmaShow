@@ -424,3 +424,68 @@ test('allows local login into Tools hub even when server is offline', async () =
   await waitFor(() => expect(api.loginSession).toHaveBeenCalledTimes(1));
   expect(await screen.findByRole('button', { name: /种马库/ })).toBeInTheDocument();
 });
+
+test('does not display a cloud sync success toast when uploading a career setting', async () => {
+  if (typeof globalThis.structuredClone !== 'function') {
+    globalThis.structuredClone = <T,>(value: T): T =>
+      JSON.parse(JSON.stringify(value));
+  }
+  const { api, fetchMock } = setup(false, true, true, false, [
+    {
+      id: 'offline-sync-test',
+      account_uid: account.uid,
+      name: '祖辈西野花',
+      mode: 'offline',
+      preset_name: '',
+      card_id: 0,
+      deck_id: 1,
+      offline_scenario_id: 1,
+      offline_race_deck_num: 1,
+      offline_design: { source: 'slot', raceIds: [] },
+    },
+  ]);
+  api.loginSession.mockResolvedValue({
+    success: true,
+    runtime: { logged_in: true, session_owner: 'local' },
+    dashboard: {
+      ...options,
+      account: {
+        tp: { current: 50, max: 100 },
+        carrots: { total: 1000 },
+        gold: 5000,
+        clocks: 10,
+        energy_drinks: 2,
+      },
+    },
+  });
+  const baseFetch = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/account/configuration/career/upsert')) {
+      return { ok: true, json: async () => ({ success: true, config: { config_id: 'offline-sync-test' } }) };
+    }
+    if (url.endsWith('/api/account/configuration/query')) {
+      return { ok: true, json: async () => ({ success: true, career_configs: [] }) };
+    }
+    return baseFetch ? baseFetch(input, init) : { ok: true, json: async () => ({ success: true }) };
+  });
+
+  fireEvent.click(await screen.findByRole('button', { name: '重新登录账号' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /确认登录|继续登录/ }),
+  );
+  expect(await screen.findByDisplayValue('祖辈西野花')).toBeVisible();
+  const uploadButton = screen.getByTitle('上传到云端详设库');
+  fireEvent.click(uploadButton);
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).endsWith('/api/account/configuration/career/upsert'),
+      ),
+    ).toBe(true),
+  );
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/同步到云端|已上传到云端|已保存并同步/),
+  ).not.toBeInTheDocument();
+});

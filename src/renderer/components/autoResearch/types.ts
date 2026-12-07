@@ -19,7 +19,13 @@ export type RunnerStats = {
   skill_point?: number;
 };
 
-export type ScheduleGoal = 'single' | 'continuous' | 'count' | 'jewel_drops';
+export type ScheduleGoal =
+  | 'single'
+  | 'continuous'
+  | 'count'
+  | 'jewel_drops'
+  | 'rental_exhausted'
+  | 'jewel_full';
 
 export type CareerRunQueueGoal = ScheduleGoal;
 
@@ -28,6 +34,9 @@ export type CareerRunQueueItem = {
   career_setting_id: string;
   goal: CareerRunQueueGoal;
   target: number;
+  cadence?: 'once' | 'daily';
+  start_time?: string;
+  end_time?: string;
 };
 
 export type ScheduleItem = {
@@ -37,6 +46,9 @@ export type ScheduleItem = {
   career_mode: 'online' | 'offline';
   goal: ScheduleGoal;
   target: number;
+  cadence?: 'once' | 'daily';
+  start_time?: string;
+  end_time?: string;
   max_steps: number;
   burn_clocks: boolean;
   clock_use_limit?: number;
@@ -140,6 +152,7 @@ export type AutomationObservation = {
     id: string;
     completed_runs: number;
     jewel_drops: number;
+    rental_exhausted?: boolean;
     active: boolean;
   }>;
   wake_at: string;
@@ -746,7 +759,8 @@ export type RunMode = ScheduleGoal | 'queue';
 export type PendingRun =
   | { type: 'current' }
   | { type: 'saved'; settingId: string }
-  | { type: 'append'; settingId: string };
+  | { type: 'append'; settingId: string }
+  | { type: 'edit'; itemId?: string };
 
 export type OfflineSingleModeRace = {
   year: number;

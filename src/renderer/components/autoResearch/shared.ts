@@ -1,5 +1,6 @@
 import { UMDB } from 'renderer/utils/umdb';
 import {
+  AutomationObservation,
   CareerSetting,
   CloudCareerConfig,
   LoginProgress,
@@ -8,6 +9,9 @@ import {
   Preset,
   RaceOption,
   RunMode,
+  ScheduleGoal,
+  ScheduleIntent,
+  ScheduleItem,
   SessionAccount,
   SkillLearningSetting,
   SkillSelectionEntry,
@@ -552,15 +556,161 @@ export function describeRunnerAction(value?: string) {
   return action;
 }
 
+export const DAILY_JEWEL_DROP_LIMIT = 20;
+
 export function runModeLabel(mode?: RunMode) {
   const labels: Record<RunMode, string> = {
     single: '单次运行',
     continuous: '持续运行',
     count: '运行指定次数',
     jewel_drops: '宝石掉落目标',
+    rental_exhausted: '直到借马用完',
+    jewel_full: '直到刷满钻石',
     queue: '详设队列',
   };
   return labels[mode || 'single'];
+}
+
+export function isScheduledDateTimeValue(value?: string) {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(value || '').trim());
+}
+
+export function effectiveItemCadence(
+  item?: Pick<ScheduleItem, 'cadence'>,
+  schedule?: Pick<ScheduleIntent, 'cadence'> | null,
+): 'once' | 'daily' {
+  if (item?.cadence === 'daily' || item?.cadence === 'once') {
+    return item.cadence;
+  }
+  return schedule?.cadence === 'daily' ? 'daily' : 'once';
+}
+
+export function effectiveItemStartTime(
+  item?: Pick<ScheduleItem, 'cadence' | 'start_time'>,
+  schedule?: Pick<ScheduleIntent, 'cadence' | 'start_time'> | null,
+): string {
+  if (item?.start_time) return item.start_time;
+  const itemCadence = effectiveItemCadence(item, schedule);
+  if (schedule && itemCadence === schedule.cadence && schedule.start_time) {
+    return schedule.start_time;
+  }
+  return '05:00';
+}
+
+export function effectiveItemEndTime(
+  item?: Pick<ScheduleItem, 'cadence' | 'end_time'>,
+  schedule?: Pick<ScheduleIntent, 'cadence' | 'end_time'> | null,
+): string {
+  if (item?.end_time) return item.end_time;
+  const itemCadence = effectiveItemCadence(item, schedule);
+  if (schedule && itemCadence === schedule.cadence && schedule.end_time) {
+    return schedule.end_time;
+  }
+  return '05:00';
+}
+
+export function careerSettingUsesRental(setting?: CareerSetting | null) {
+  if (!setting) return false;
+  return (
+    parentViewerIdFromSelection(setting.parent_key_1) > 0 ||
+    parentViewerIdFromSelection(setting.parent_key_2) > 0
+  );
+}
+
+export function scheduleItemUsesRental(item?: ScheduleItem | null) {
+  if (!item?.request) return false;
+  if (
+    Number(item.request.parent_1_viewer_id || 0) > 0 ||
+    Number(item.request.parent_2_viewer_id || 0) > 0
+  ) {
+    return true;
+  }
+  const config = item.request.career_config as CareerSetting | undefined;
+  return careerSettingUsesRental(config);
+}
+
+export function formatScheduledDateTimeLabel(value?: string) {
+  if (!isScheduledDateTimeValue(value)) return '';
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return String(value || '');
+  return date.toLocaleString('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+export function formatEndsAtLabel(value?: string) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (sameDay) {
+    return date.toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
+  return date.toLocaleString('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+export function formatScheduleItemGoalProgress(
+  item: Pick<ScheduleItem, 'goal' | 'target'>,
+  progress?: AutomationObservation['item_progress'][number],
+  cadence: 'once' | 'daily' = 'once',
+  rental?: SessionAccount['rental_succession'],
+) {
+  const daily = cadence === 'daily';
+  switch (item.goal) {
+    case 'single':
+      return '单次';
+    case 'continuous':
+      return '持续';
+    case 'count':
+      return `${daily ? '今日' : '累计'} ${progress?.completed_runs || 0}/${item.target} 次`;
+    case 'jewel_drops':
+      return `${progress?.jewel_drops || 0}/${item.target} 钻`;
+    case 'jewel_full':
+      return `刷满 ${progress?.jewel_drops || 0}/${DAILY_JEWEL_DROP_LIMIT} 钻`;
+    case 'rental_exhausted':
+      if (progress?.rental_exhausted) return '借马已用完';
+      if (rental?.known) {
+        return `借马剩 ${rental.remaining}/${rental.max}`;
+      }
+      return '直到借马用完';
+    default:
+      return runModeLabel(item.goal as ScheduleGoal);
+  }
+}
+
+export function formatScheduleItemWindowSummary(
+  item: Pick<ScheduleItem, 'cadence' | 'start_time' | 'end_time'>,
+  schedule?: Pick<ScheduleIntent, 'cadence' | 'start_time' | 'end_time'> | null,
+) {
+  const cadence = effectiveItemCadence(item, schedule);
+  const startTime = effectiveItemStartTime(item, schedule);
+  const endTime = effectiveItemEndTime(item, schedule);
+  if (cadence === 'daily') {
+    return `每日 ${formatDailyJewelScheduleWindow(startTime, endTime)}`;
+  }
+  if (isScheduledDateTimeValue(startTime)) {
+    return `定时 ${formatScheduledDateTimeLabel(startTime)}`;
+  }
+  return '单次';
 }
 
 export function formatDailyJewelScheduleWindow(start?: string, end?: string) {

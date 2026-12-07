@@ -238,9 +238,13 @@ const taskPlanSummary = (record?: CareerSessionRecord) => {
         ? `完成 ${target} 次育成`
         : runMode === 'jewel_drops'
           ? `获得 ${target} 次宝石掉落`
-          : runMode === 'mixed'
-            ? '混合计划'
-            : '单次育成';
+          : runMode === 'rental_exhausted'
+            ? '直到借马用完'
+            : runMode === 'jewel_full'
+              ? '直到刷满钻石'
+              : runMode === 'mixed'
+                ? '混合计划'
+                : '单次育成';
   return `${cadence} · ${goal}`;
 };
 

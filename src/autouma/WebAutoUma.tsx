@@ -3,19 +3,16 @@ import {
   ComponentProps,
   DragEvent,
   FormEvent,
+  useCallback,
   useEffect,
   useMemo,
   useState,
 } from 'react';
 import {
-  CalendarCheck,
-  CalendarClock,
   Copy,
   Database,
-  Gem,
   History,
   LayoutGrid,
-  ListChecks,
   MessageSquare,
   PencilLine,
   Play,
@@ -50,15 +47,23 @@ import {
   TrackingPage,
 } from 'renderer/components/autoResearch/useHistoryPages';
 import ProgressTab from 'renderer/components/autoResearch/ProgressTab';
-import RunTargetInput from 'renderer/components/autoResearch/RunTargetInput';
+import SchedulePlanDialog, {
+  ScheduleItemDraft,
+} from 'renderer/components/autoResearch/SchedulePlanDialog';
+import useJewelDropQuota from 'renderer/components/autoResearch/useJewelDropQuota';
 import {
   characterIconPath,
   umaSkinIconPath,
 } from 'renderer/components/autoResearch/SelectionCards';
 import {
+  careerSettingUsesRental,
   cloudCareerSetting,
   createDefaultOfflineFactorSelection,
+  effectiveItemCadence,
+  effectiveItemEndTime,
+  effectiveItemStartTime,
   fileToBase64,
+  isScheduledDateTimeValue,
   normalizeOnlineScenarioId,
   normalizeServer,
   parentViewerIdFromSelection,
@@ -71,11 +76,8 @@ import {
   Dashboard,
   HostedControlResponse,
   RunnerStats,
-  RunMode,
-  ScheduleGoal,
   ScheduleIntent,
   ScheduleItem,
-  ScheduleTiming,
   SessionResponse,
 } from 'renderer/components/autoResearch/types';
 import { localCatalog } from 'renderer/components/autoResearch/catalog';
@@ -123,15 +125,35 @@ const emptyDashboard: Dashboard = {
   friend_exclude_ids: [],
 };
 
-const isScheduledDateTime = (value?: string) =>
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(value || ''));
+function draftStartTime(draft: ScheduleItemDraft) {
+  if (draft.cadence === 'daily') return draft.scheduleStartTime || '05:00';
+  if (draft.scheduleTiming === 'scheduled' && draft.scheduledStartAt) {
+    return `${draft.scheduledStartAt}:00+08:00`;
+  }
+  return '05:00';
+}
 
-const defaultScheduledDateTime = () => {
-  const date = new Date(Date.now() + 60 * 60 * 1000);
-  date.setMinutes(Math.ceil(date.getMinutes() / 5) * 5, 0, 0);
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
-};
+function summarizeScheduleItems(
+  items: ScheduleItem[],
+  fallback?: ScheduleIntent | null,
+) {
+  const firstDaily = items.find(
+    (item) => effectiveItemCadence(item, fallback) === 'daily',
+  );
+  if (firstDaily) {
+    return {
+      cadence: 'daily' as const,
+      start_time: effectiveItemStartTime(firstDaily, fallback),
+      end_time: effectiveItemEndTime(firstDaily, fallback),
+    };
+  }
+  const first = items[0];
+  return {
+    cadence: 'once' as const,
+    start_time: effectiveItemStartTime(first, fallback),
+    end_time: effectiveItemEndTime(first, fallback),
+  };
+}
 
 function errorMessage(value: unknown) {
   if (!value || typeof value !== 'object') return '';
@@ -209,8 +231,7 @@ function runnableConfigs(configs: CloudCareerConfig[]) {
 
 function buildScheduleItem(
   config: RunnableCloudConfig,
-  goal: ScheduleGoal,
-  target: number,
+  draft: ScheduleItemDraft,
 ): ScheduleItem {
   const setting = config.payload.setting;
   const preset = config.payload.preset || {};
@@ -228,15 +249,20 @@ function buildScheduleItem(
     : setting.factor_selection ||
       setting.offline_factor_selection ||
       createDefaultOfflineFactorSelection();
+  const goal = draft.goal;
   return {
     id: `web-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     career_setting_id: config.config_id,
     career_setting_name: config.name,
     career_mode: offline ? 'offline' : 'online',
     goal,
-    target: ['count', 'jewel_drops'].includes(goal)
-      ? Math.max(1, Math.min(goal === 'jewel_drops' ? 20 : 100, target))
-      : 1,
+    target:
+      goal === 'count' || goal === 'jewel_drops'
+        ? Math.max(1, Math.min(goal === 'jewel_drops' ? 20 : 100, draft.target))
+        : 1,
+    cadence: draft.cadence,
+    start_time: draftStartTime(draft),
+    end_time: draft.cadence === 'daily' ? draft.scheduleEndTime || '05:00' : '05:00',
     max_steps: Math.max(1, Number(setting.max_steps || 2500)),
     burn_clocks: Boolean(setting.burn_clocks),
     clock_use_limit: Math.max(1, Number(setting.clock_use_limit || 1)),
@@ -303,14 +329,37 @@ export default function WebAutoUma() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  const [runConfig, setRunConfig] = useState<RunnableCloudConfig | null>(null);
-  const [runMode, setRunMode] = useState<RunMode>('single');
-  const [runCountTarget, setRunCountTarget] = useState(3);
-  const [jewelDropTarget, setJewelDropTarget] = useState(20);
+  const [planDialog, setPlanDialog] = useState<
+    | { mode: 'start' | 'append'; config: RunnableCloudConfig }
+    | { mode: 'edit'; itemId?: string }
+    | null
+  >(null);
+  const [appendPickerOpen, setAppendPickerOpen] = useState(false);
+
+  const queryJewelQuota = useCallback(
+    (path: string, init: RequestInit) =>
+      serverRequest<{ business_day: string; remaining: number }>(
+        server,
+        path,
+        init,
+      ),
+    [server],
+  );
+  const jewelQuotaLabel = useJewelDropQuota(
+    Boolean(planDialog),
+    server,
+    connectedUid,
+    queryJewelQuota,
+  );
 
   useAndroidBack(
-    Boolean(runConfig),
-    () => setRunConfig(null),
+    Boolean(planDialog),
+    () => setPlanDialog(null),
+    ANDROID_BACK_PRIORITY.MODAL,
+  );
+  useAndroidBack(
+    Boolean(appendPickerOpen),
+    () => setAppendPickerOpen(false),
     ANDROID_BACK_PRIORITY.MODAL,
   );
   useAndroidBack(
@@ -333,11 +382,6 @@ export default function WebAutoUma() {
     () => setActiveTab('career'),
     ANDROID_BACK_PRIORITY.TAB,
   );
-  const [repeatDaily, setRepeatDaily] = useState(false);
-  const [scheduleTiming, setScheduleTiming] = useState<ScheduleTiming>('now');
-  const [scheduledStartAt, setScheduledStartAt] = useState('');
-  const [scheduleStartTime, setScheduleStartTime] = useState('05:00');
-  const [scheduleEndTime, setScheduleEndTime] = useState('05:00');
 
   useEffect(() => {
     window.electron.appShell
@@ -449,23 +493,6 @@ export default function WebAutoUma() {
     : undefined;
   const currentRunnerStats: RunnerStats =
     runner?.current_stats || runner?.action_history?.at(-1)?.stats || {};
-
-  useEffect(() => {
-    if (!schedule) return;
-    const item =
-      schedule.items[Math.max(0, observation?.current_index ?? 0)] ||
-      schedule.items[0];
-    if (item?.goal) setRunMode(item.goal);
-    if (item?.goal === 'count') setRunCountTarget(item.target);
-    if (item?.goal === 'jewel_drops') setJewelDropTarget(item.target);
-    const daily = schedule.cadence === 'daily';
-    setRepeatDaily(daily);
-    setScheduleStartTime(schedule.start_time || '05:00');
-    setScheduleEndTime(schedule.end_time || '05:00');
-    const delayed = !daily && isScheduledDateTime(schedule.start_time);
-    setScheduleTiming(delayed ? 'scheduled' : 'now');
-    setScheduledStartAt(delayed ? schedule.start_time.slice(0, 16) : '');
-  }, [observation?.current_index, schedule]);
 
   const loadCloudData = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -741,52 +768,30 @@ export default function WebAutoUma() {
     });
   };
 
-  const updateRunningAutomation = async () => {
+  const saveEditedScheduleItems = async (nextItems: ScheduleItem[]) => {
     if (!schedule?.revision) {
       setError('当前计划尚未同步完成，请稍后重试');
       return;
     }
-    if (
-      !repeatDaily &&
-      scheduleTiming === 'scheduled' &&
-      (!isScheduledDateTime(scheduledStartAt) ||
-        new Date(scheduledStartAt).getTime() <= Date.now())
-    ) {
-      setError('请选择晚于当前时间的定时启动日期和时间');
-      return;
-    }
-    const goal = runMode === 'queue' ? 'single' : runMode;
-    const target =
-      goal === 'count'
-        ? Math.max(1, runCountTarget)
-        : goal === 'jewel_drops'
-          ? Math.max(1, jewelDropTarget)
-          : 1;
-    const currentIndex = Math.max(0, observation?.current_index ?? 0);
+    if (!nextItems.length) return;
     setBusy('update-schedule');
     setError('');
     try {
+      const summary = summarizeScheduleItems(nextItems, schedule);
       const result = await hostedRequest<SessionResponse>(
         '/api/account/career/schedule',
         {
           method: 'PUT',
           body: JSON.stringify({
-            cadence: repeatDaily ? 'daily' : 'once',
-            start_time: repeatDaily
-              ? scheduleStartTime
-              : scheduleTiming === 'scheduled'
-                ? `${scheduledStartAt}:00+08:00`
-                : '05:00',
-            end_time: scheduleEndTime,
+            ...summary,
             daily_tasks: schedule.daily_tasks,
-            items: schedule.items.map((item, index) =>
-              index === currentIndex ? { ...item, goal, target } : item,
-            ),
+            items: nextItems,
             expected_revision: schedule.revision,
           }),
         },
       );
       commitHostedSession(result);
+      setPlanDialog(null);
     } catch (caught) {
       setError(String((caught as Error)?.message || caught));
     } finally {
@@ -915,48 +920,74 @@ export default function WebAutoUma() {
   const openRunDialog = (settingId: string) => {
     const config = configs.find((item) => item.config_id === settingId);
     if (!config) return;
-    setRunConfig(config);
-    setRunMode('single');
-    setRepeatDaily(false);
-    setScheduleTiming('now');
-    setScheduledStartAt('');
+    setPlanDialog({ mode: 'start', config });
     setError('');
   };
 
-  const confirmRunPlan = async () => {
-    if (!runConfig || !server || !connectedUid || !connectedAccountId) return;
+  const openScheduleSettingsDialog = (itemId?: string) => {
+    if (!schedule?.items.length) return;
+    setPlanDialog({ mode: 'edit', itemId });
+    setError('');
+  };
+
+  const confirmRunPlan = async (draft: ScheduleItemDraft) => {
+    if (!planDialog || planDialog.mode === 'edit') return;
+    const targetConfig = planDialog.config;
     if (
-      !repeatDaily &&
-      scheduleTiming === 'scheduled' &&
-      (!isScheduledDateTime(scheduledStartAt) ||
-        new Date(scheduledStartAt).getTime() <= Date.now())
+      draft.cadence === 'once' &&
+      draft.scheduleTiming === 'scheduled' &&
+      (!isScheduledDateTimeValue(draft.scheduledStartAt) ||
+        new Date(draft.scheduledStartAt).getTime() <= Date.now())
     ) {
       setError('请选择晚于当前时间的定时启动日期和时间');
       return;
     }
-    const goal = runMode === 'queue' ? 'single' : runMode;
-    const target =
-      goal === 'count'
-        ? runCountTarget
-        : goal === 'jewel_drops'
-          ? jewelDropTarget
-          : 1;
-    setBusy(`run:${runConfig.config_id}`);
+
+    if (planDialog.mode === 'append') {
+      if (!schedule?.revision) {
+        setError('当前计划尚未同步完成，请稍后重试');
+        return;
+      }
+      setBusy('queue-append');
+      setError('');
+      try {
+        const item = buildScheduleItem(targetConfig, draft);
+        const nextItems = [...schedule.items, item];
+        const summary = summarizeScheduleItems(nextItems, schedule);
+        const result = await hostedRequest<SessionResponse>(
+          '/api/account/career/schedule',
+          {
+            method: 'PUT',
+            body: JSON.stringify({
+              ...summary,
+              daily_tasks: schedule.daily_tasks,
+              items: nextItems,
+              expected_revision: schedule.revision,
+            }),
+          },
+        );
+        commitHostedSession(result);
+        setPlanDialog(null);
+      } catch (caught) {
+        setError(String((caught as Error)?.message || caught));
+      } finally {
+        setBusy('');
+      }
+      return;
+    }
+
+    if (!server || !connectedUid || !connectedAccountId) return;
+    setBusy(`run:${targetConfig.config_id}`);
     setError('');
     setSuccessMessage('');
     try {
       const credential = (await window.electron.autoResearch.credential(
         connectedAccountId,
       )) as { uid: string; accessKey: string };
-      const item = buildScheduleItem(runConfig, goal, target);
-      const schedule: ScheduleIntent = {
-        cadence: repeatDaily ? 'daily' : 'once',
-        start_time: repeatDaily
-          ? scheduleStartTime
-          : scheduleTiming === 'scheduled'
-            ? `${scheduledStartAt}:00+08:00`
-            : '05:00',
-        end_time: scheduleEndTime,
+      const item = buildScheduleItem(targetConfig, draft);
+      const summary = summarizeScheduleItems([item]);
+      const nextSchedule: ScheduleIntent = {
+        ...summary,
         items: [item],
       };
       const submitted = await serverRequest<HostedControlResponse>(
@@ -967,14 +998,13 @@ export default function WebAutoUma() {
           body: JSON.stringify({
             uid: credential.uid,
             access_key: credential.accessKey,
-            schedule,
+            schedule: nextSchedule,
           }),
         },
       );
       setSession(submitted);
       setSessionToken(submitted.token || '');
-      setSuccessMessage(`已将“${runConfig.name}”提交到 UAR`);
-      setRunConfig(null);
+      setPlanDialog(null);
     } catch (caught) {
       setError(String((caught as Error)?.message || caught));
     } finally {
@@ -1310,59 +1340,48 @@ export default function WebAutoUma() {
             </section>
           ) : activeTab === 'career' ? (
             automationActive ? (
-              <div className="space-y-4">
+              <div id="career-progress" className="scroll-mt-28 space-y-4">
                 <AutomationControlCard
                   readOnly
                   automation={automation}
                   runnerStopping={runnerStopping}
                   runnerPaused={runnerPaused}
                   busy={busy}
-                  runMode={runMode}
-                  setRunMode={setRunMode}
-                  runCountTarget={runCountTarget}
-                  setRunCountTarget={setRunCountTarget}
-                  jewelDropTarget={jewelDropTarget}
-                  setJewelDropTarget={setJewelDropTarget}
-                  repeatDaily={repeatDaily}
-                  scheduleStartTime={scheduleStartTime}
-                  setScheduleStartTime={setScheduleStartTime}
-                  scheduleEndTime={scheduleEndTime}
-                  setScheduleEndTime={setScheduleEndTime}
-                  scheduleTiming={scheduleTiming}
-                  setScheduleTiming={setScheduleTiming}
-                  scheduledStartAt={scheduledStartAt}
-                  setScheduledStartAt={setScheduledStartAt}
                   runDailyTasksWithCareer={Boolean(schedule?.daily_tasks)}
-                  updateRunningAutomation={updateRunningAutomation}
+                  openScheduleSettings={openScheduleSettingsDialog}
                   pauseCareer={() => setCareerPlanPaused(true)}
                   resumeCareer={() => setCareerPlanPaused(false)}
                   closeCareerPlan={closeCareerPlan}
                   activeSetting={activeAutomationSetting}
                   editPreset={noop}
-                  canAppendCareerPlan={false}
-                  openAppendCareerPlan={noop}
+                  canAppendCareerPlan={Boolean(configs.length)}
+                  openAppendCareerPlan={() => {
+                    setAppendPickerOpen(true);
+                    setError('');
+                  }}
+                  currentCareerActive
+                  activeCareerIconPath={activeCareerIconPath}
+                  activeCareerFallbackIconPath={activeCareerFallbackIconPath}
+                  activeCareer={dashboard.account.career || undefined}
+                  currentCareerUma={currentCareerUma}
+                  runner={runner}
+                  currentRunnerStats={currentRunnerStats}
+                  offlineMode={offlinePlanActive}
+                  serverHostedMode
+                  idleSingleMode={dashboard.account.idle_single_mode}
+                  rentalSuccession={dashboard.account.rental_succession}
+                  abandonCareer={noopAsync}
                 />
-                <div id="career-progress" className="scroll-mt-28">
-                  <ProgressTab
-                    currentCareerActive
-                    activeCareerIconPath={activeCareerIconPath}
-                    activeCareerFallbackIconPath={activeCareerFallbackIconPath}
-                    activeCareer={dashboard.account.career || undefined}
-                    currentCareerUma={currentCareerUma}
-                    runner={runner}
-                    runnerStopping={runnerStopping}
-                    runnerPaused={runnerPaused}
-                    automationActive={automationActive}
-                    currentRunnerStats={currentRunnerStats}
-                    busy={busy}
-                    activeSetting={activeAutomationSetting}
-                    automation={automation}
-                    offlineMode={offlinePlanActive}
-                    serverHostedMode
-                    idleSingleMode={dashboard.account.idle_single_mode}
-                    abandonCareer={noopAsync}
-                  />
-                </div>
+                <ProgressTab
+                  currentCareerActive
+                  runner={runner}
+                  runnerStopping={runnerStopping}
+                  runnerPaused={runnerPaused}
+                  automationActive={automationActive}
+                  automation={automation}
+                  offlineMode={offlinePlanActive}
+                  idleSingleMode={dashboard.account.idle_single_mode}
+                />
               </div>
             ) : (
               <CareerTab {...careerTabProps} readOnly />
@@ -1714,195 +1733,100 @@ export default function WebAutoUma() {
         </div>
       ) : null}
 
-      {runConfig ? (
+      {appendPickerOpen ? (
         <div className="successionPickerTheme successionPickerOverlay z-[60]">
-          <div className="successionPickerDialog max-h-[90vh] w-full max-w-2xl overflow-y-auto">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="选择要添加的配置"
+            className="successionPickerDialog max-h-[85vh] w-full max-w-xl"
+          >
             <div className="plannerDialogHeaderBlock">
-              <h3 className="text-lg font-bold text-slate-900">选择运行方式</h3>
-              <p className="mt-1 text-sm text-slate-500">{runConfig.name}</p>
+              <h3 className="text-lg font-bold text-slate-900">选择要添加的配置</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                选择一个云端详设加入当前队列，支持单次与每日任务混排。
+              </p>
             </div>
-            <div className="p-4">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  {
-                    id: 'single' as const,
-                    title: '单次',
-                    detail: '完成当前这一次育成后停止。',
-                    icon: Play,
-                  },
-                  {
-                    id: 'continuous' as const,
-                    title: '持续',
-                    detail: '持续自动开始下一次，直到手动停止。',
-                    icon: RefreshCw,
-                  },
-                  {
-                    id: 'count' as const,
-                    title: '完成 X 次',
-                    detail: '完成指定次数的育成后停止。',
-                    icon: ListChecks,
-                  },
-                  {
-                    id: 'jewel_drops' as const,
-                    title: '获得 X 次',
-                    detail: '获得指定次数的宝石掉落后停止。',
-                    icon: Gem,
-                  },
-                ].map((option) => {
-                  const IconComponent = option.icon;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => setRunMode(option.id)}
-                      className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
-                        runMode === option.id
-                          ? 'border-indigo-400 bg-indigo-50 ring-2 ring-indigo-100'
-                          : 'border-slate-200 bg-white hover:border-indigo-200'
-                      }`}
-                    >
-                      <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm">
-                        <IconComponent size={18} />
+            <div className="grid gap-2 overflow-y-auto p-4 sm:grid-cols-2">
+              {configs.map((config) => {
+                const setting = config.payload.setting;
+                const offline = setting.mode === 'offline';
+                const invalid = offline
+                  ? Boolean(offlineScheduleError(setting))
+                  : !config.payload.preset;
+                return (
+                  <button
+                    key={config.config_id}
+                    type="button"
+                    disabled={invalid}
+                    onClick={() => {
+                      setAppendPickerOpen(false);
+                      setPlanDialog({ mode: 'append', config });
+                      setError('');
+                    }}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <div className="min-w-0">
+                      <strong className="block truncate text-sm text-slate-900">
+                        {config.name}
+                      </strong>
+                      <span className="mt-0.5 block truncate text-xs text-slate-500">
+                        {offline
+                          ? '游戏离线育成'
+                          : `预设：${setting.preset_name || '未命名'}`}
                       </span>
-                      <span>
-                        <strong className="block text-sm text-slate-800">
-                          {option.title}
-                        </strong>
-                        <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                          {option.detail}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <section className="mt-4 rounded-xl bg-slate-50/80 p-2.5">
-                <div className="flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg bg-white/90 p-1 shadow-sm ring-1 ring-slate-200/70">
-                  {[
-                    { id: 'now' as const, label: '立即启动', icon: Play },
-                    {
-                      id: 'scheduled' as const,
-                      label: '定时启动',
-                      icon: CalendarClock,
-                    },
-                    {
-                      id: 'daily' as const,
-                      label: '每日重复',
-                      icon: CalendarCheck,
-                    },
-                  ].map((option) => {
-                    const IconComponent = option.icon;
-                    const selected =
-                      option.id === 'daily'
-                        ? repeatDaily
-                        : !repeatDaily && scheduleTiming === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => {
-                          const daily = option.id === 'daily';
-                          setRepeatDaily(daily);
-                          if (!daily) setScheduleTiming(option.id);
-                          if (option.id === 'scheduled' && !scheduledStartAt) {
-                            setScheduledStartAt(defaultScheduledDateTime());
-                          }
-                        }}
-                        className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold ${
-                          selected
-                            ? 'bg-indigo-600 text-white'
-                            : 'text-slate-500 hover:bg-slate-50'
-                        }`}
-                      >
-                        <IconComponent size={14} /> {option.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                {!repeatDaily && scheduleTiming === 'scheduled' ? (
-                  <input
-                    type="datetime-local"
-                    value={scheduledStartAt}
-                    onChange={(event) =>
-                      setScheduledStartAt(event.target.value)
-                    }
-                    className="mt-2 h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
-                  />
-                ) : null}
-                {repeatDaily ? (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <label className="text-xs text-slate-500">
-                      每日启动
-                      <input
-                        type="time"
-                        value={scheduleStartTime}
-                        onChange={(event) =>
-                          setScheduleStartTime(event.target.value)
-                        }
-                        className="ml-2 h-8 rounded-md border border-slate-200 px-2"
-                      />
-                    </label>
-                    <label className="text-xs text-slate-500">
-                      每日结束
-                      <input
-                        type="time"
-                        value={scheduleEndTime}
-                        onChange={(event) =>
-                          setScheduleEndTime(event.target.value)
-                        }
-                        className="ml-2 h-8 rounded-md border border-slate-200 px-2"
-                      />
-                    </label>
-                  </div>
-                ) : null}
-              </section>
-
-              {runMode === 'count' ? (
-                <RunTargetInput
-                  compact
-                  embedded
-                  className="mt-3 w-full"
-                  prefix={repeatDaily ? '每天完成' : '完成'}
-                  value={runCountTarget}
-                  max={100}
-                  suffix="次育成"
-                  onValueChange={setRunCountTarget}
-                />
-              ) : null}
-              {runMode === 'jewel_drops' ? (
-                <RunTargetInput
-                  compact
-                  embedded
-                  className="mt-3 w-full"
-                  prefix={repeatDaily ? '每日达到' : '获得'}
-                  value={jewelDropTarget}
-                  max={20}
-                  suffix="次宝石掉落"
-                  onValueChange={setJewelDropTarget}
-                />
-              ) : null}
+                    </div>
+                    <Play size={14} className="flex-none text-indigo-600" />
+                  </button>
+                );
+              })}
             </div>
-            <div className="successionPickerFooter flex justify-end gap-2">
+            <div className="successionPickerFooter flex justify-end">
               <button
                 type="button"
-                onClick={() => setRunConfig(null)}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"
+                onClick={() => setAppendPickerOpen(false)}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
               >
                 取消
-              </button>
-              <button
-                type="button"
-                onClick={confirmRunPlan}
-                disabled={Boolean(busy)}
-                className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                <Play size={14} /> {busy ? '正在启动…' : '开始运行'}
               </button>
             </div>
           </div>
         </div>
       ) : null}
+
+      <SchedulePlanDialog
+        open={Boolean(planDialog)}
+        mode={planDialog?.mode || 'start'}
+        settingName={
+          planDialog && planDialog.mode !== 'edit'
+            ? planDialog.config.name
+            : undefined
+        }
+        usesRental={
+          planDialog && planDialog.mode !== 'edit'
+            ? careerSettingUsesRental(planDialog.config.payload.setting)
+            : false
+        }
+        rentalSuccession={dashboard.account.rental_succession}
+        jewelQuotaLabel={jewelQuotaLabel}
+        busy={Boolean(busy)}
+        initialDraft={{
+          goal: 'single',
+          target: 1,
+          cadence: 'once',
+          scheduleTiming: 'now',
+          scheduledStartAt: '',
+          scheduleStartTime: schedule?.start_time || '05:00',
+          scheduleEndTime: schedule?.end_time || '05:00',
+        }}
+        schedule={schedule}
+        initialEditItemId={
+          planDialog?.mode === 'edit' ? planDialog.itemId : undefined
+        }
+        onClose={() => setPlanDialog(null)}
+        onConfirmSingle={confirmRunPlan}
+        onSaveScheduleItems={saveEditedScheduleItems}
+      />
     </div>
   );
 }
