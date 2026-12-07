@@ -2768,27 +2768,36 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
 .successionTrainedFactorItem {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   white-space: nowrap;
 }
 
-.successionTrainedFactorItem > small {
+.successionTrainedFactorPlus {
   color: var(--uma-muted);
   font-size: var(--uma-type-caption);
-  line-height: 1.6;
   font-weight: 700;
+  line-height: 1;
 }
 
 .successionTrainedFactorItem .successionCandidateFactor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 1px 6px;
   font-size: var(--uma-type-label);
   line-height: 1.45;
+}
+
+.successionTrainedFactorItem .successionCandidateFactor small {
+  color: var(--uma-muted);
+  font-size: var(--uma-type-caption);
+  font-weight: 600;
 }
 
 .successionTrainedFactorItem .successionCandidateFactor b {

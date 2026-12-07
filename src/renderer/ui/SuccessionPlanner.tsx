@@ -5774,14 +5774,14 @@ function LineageUmaSetting({
   const hiddenParentCodes = [`${SLOT_CODES[slot]}A`, `${SLOT_CODES[slot]}B`];
   const factorBadge = (
     factor: Pick<FactorAssignment, 'type' | 'stars'>,
-    label: string,
+    prefix?: string,
   ) => (
     <span className="successionTrainedFactorItem">
-      <small>{label}</small>
       <span
         className="successionCandidateFactor"
-        title={`${APTITUDE_LABELS[factor.type]} ${factor.stars}★`}
+        title={`${prefix ? `${prefix} ` : ''}${APTITUDE_LABELS[factor.type]} ${factor.stars}★`}
       >
+        {prefix ? <small>{prefix}</small> : null}
         {APTITUDE_LABELS[factor.type]}
         <b>{factor.stars}★</b>
       </span>
@@ -5828,18 +5828,20 @@ function LineageUmaSetting({
                     }
                   }}
                 >
-                  {viewerIdCopied ? '已复制 ID' : '复制玩家 ID'}
+                  {viewerIdCopied ? '已复制' : '复制 ID'}
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="successionUseCapturedUma"
-                onClick={() => setShowTrainedModal(true)}
-                title={trainedSetting ? '更换已有马娘' : '使用已有马娘填充'}
-                aria-label={`为${SLOT_LABELS[slot]}使用已有马娘填充`}
-              >
-                {trainedSetting ? '换已有' : '填充已有'}
-              </button>
+              {!trainedSetting ? (
+                <button
+                  type="button"
+                  className="successionUseCapturedUma"
+                  onClick={() => setShowTrainedModal(true)}
+                  title="使用已有马娘填充"
+                  aria-label={`为${SLOT_LABELS[slot]}使用已有马娘填充`}
+                >
+                  填充已有
+                </button>
+              ) : null}
               {allowPendingTraining && onPendingTrainingChange ? (
                 <button
                   type="button"
@@ -5847,16 +5849,6 @@ function LineageUmaSetting({
                   onClick={onPendingTrainingChange}
                 >
                   {pendingTraining ? '取消待育成' : '待育成'}
-                </button>
-              ) : null}
-              {trainedSetting ? (
-                <button
-                  type="button"
-                  className="successionCancelCapturedUma"
-                  title="取消已有马娘填充"
-                  onClick={onTrainedSettingClear}
-                >
-                  取消填充
                 </button>
               ) : null}
               {!capturedCardId ? (
@@ -5899,10 +5891,16 @@ function LineageUmaSetting({
             trainedMember ? (
               <div className="successionTrainedUmaSummary">
                 <div className="successionTrainedFactorSummary">
-                  {factorBadge(trainedMember.factor, '自身')}
+                  {factorBadge(trainedMember.factor)}
                   {hiddenParentFactors.map((member, index) => (
                     <Fragment key={hiddenParentCodes[index]}>
-                      {factorBadge(member.factor, hiddenParentCodes[index])}
+                      <span
+                        className="successionTrainedFactorPlus"
+                        aria-hidden="true"
+                      >
+                        +
+                      </span>
+                      {factorBadge(member.factor, '父辈')}
                     </Fragment>
                   ))}
                 </div>
@@ -6687,16 +6685,18 @@ function CompleteDesignUpstreamRequirements({
     return (
       <div className="successionUpstreamRequirements">
         <div>
-          <small>已填因子</small>
           <span>
             <b>
-              自身 {APTITUDE_LABELS[selfFactor.type]} {selfFactor.stars}★
+              {APTITUDE_LABELS[selfFactor.type]} {selfFactor.stars}★
             </b>
             {parents?.map((parent) => (
-              <b key={parent.code}>
-                {parent.code} {APTITUDE_LABELS[parent.factor.type]}{' '}
-                {parent.factor.stars}★
-              </b>
+              <Fragment key={parent.code}>
+                <i className="not-italic text-slate-400">+</i>
+                <b>
+                  父辈 {APTITUDE_LABELS[parent.factor.type]}{' '}
+                  {parent.factor.stars}★
+                </b>
+              </Fragment>
             ))}
           </span>
         </div>
