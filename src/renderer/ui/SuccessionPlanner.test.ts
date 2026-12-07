@@ -1518,7 +1518,7 @@ describe('computeDesignMinimumRequirements and extra factor filters', () => {
       expect(probMatch).toBeTruthy();
       expect(Number(probMatch?.[1] || 0)).toBeGreaterThan(50);
 
-      // Open 更多选择 on unlocked BA slot and verify replacement preview shows 达成率, 自由 X/6 槽, and upstream demands
+      // Open 更多选择 on unlocked BA slot and verify replacement preview shows 达成率 and upstream demands
       const moreBtn = firstResult?.querySelector<HTMLButtonElement>(
         'button[aria-label="查看BA位更多选择"]',
       );
@@ -1529,7 +1529,7 @@ describe('computeDesignMinimumRequirements and extra factor filters', () => {
           '[aria-label="BA 位更多选择"]',
         );
         expect(modal?.textContent).toContain('达成率');
-        expect(modal?.textContent).toMatch(/自由 \d\/6 槽/);
+        expect(modal?.textContent).not.toContain('自由 0/6 槽');
       }
     } finally {
       window.localStorage.removeItem('uma-tools:succession-planner:v1');

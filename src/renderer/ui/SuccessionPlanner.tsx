@@ -7099,9 +7099,6 @@ function PositionAlternativesModal({
   onClose: () => void;
 }) {
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<'compatibility' | 'easy'>(
-    'compatibility',
-  );
   const [visibleCount, setVisibleCount] = useState(
     POSITION_ALTERNATIVES_LAZY_BATCH,
   );
@@ -7111,76 +7108,56 @@ function PositionAlternativesModal({
     useState<CompleteDesignPosition>();
   const { isFavorite, toggleFavorite } = useFavoriteParents();
 
-  const hasUmaAlternatives = useMemo(
-    () => alternatives.some((alt) => alt.kind === 'uma'),
-    [alternatives],
-  );
-
   const keyword = search.trim().toLowerCase();
   const filtered = useMemo(() => {
-    const matched = !keyword
-      ? alternatives
-      : alternatives.filter((alt) => {
-          if (alt.kind === 'uma') {
-            return [
-              alt.uma.name,
-              String(alt.uma.id),
-              `自由${alt.freeSlots}槽`,
-              alt.trainingSlots === 0 ? '无额外要求' : `${alt.trainingSlots}槽`,
-              ...ALL_APTITUDES.filter(
-                (type) =>
-                  (alt.position.minimumDemand?.[type] || 0) > 0 ||
-                  (alt.position.cumulativeDemand?.[type] || 0) > 0 ||
-                  (alt.trainingDemand[type] || 0) > 0,
-              ).map((type) => APTITUDE_LABELS[type]),
-            ]
-              .join(' ')
-              .toLowerCase()
-              .includes(keyword);
-          }
-          const { candidate } = alt;
-          return [
-            candidate.name,
-            UMDB.cards[candidate.cardId]?.name,
-            candidate.ownerName,
-            candidate.viewerId,
-            APTITUDE_LABELS[candidate.factor.type],
-            candidate.blueFactor?.name,
-            ...candidate.parents.flatMap((parent) => [
-              parent.name,
-              APTITUDE_LABELS[parent.factor.type],
-              parent.blueFactor?.name,
-            ]),
-          ]
-            .join(' ')
-            .toLowerCase()
-            .includes(keyword);
-        });
-    if (sortBy !== 'easy' || !hasUmaAlternatives) return matched;
-    return [...matched].sort((left, right) => {
-      if (left.kind !== 'uma' || right.kind !== 'uma') return 0;
-      return (
-        right.freeSlots - left.freeSlots ||
-        (left.inRaceFactorJump ? 1 : 0) - (right.inRaceFactorJump ? 1 : 0) ||
-        right.overallProbability - left.overallProbability ||
-        right.compatibility - left.compatibility ||
-        right.g1Count - left.g1Count ||
-        left.uma.id - right.uma.id
-      );
+    if (!keyword) return alternatives;
+    return alternatives.filter((alt) => {
+      if (alt.kind === 'uma') {
+        return [
+          alt.uma.name,
+          String(alt.uma.id),
+          ...ALL_APTITUDES.filter(
+            (type) =>
+              (alt.position.minimumDemand?.[type] || 0) > 0 ||
+              (alt.position.cumulativeDemand?.[type] || 0) > 0 ||
+              (alt.trainingDemand[type] || 0) > 0,
+          ).map((type) => APTITUDE_LABELS[type]),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(keyword);
+      }
+      const { candidate } = alt;
+      return [
+        candidate.name,
+        UMDB.cards[candidate.cardId]?.name,
+        candidate.ownerName,
+        candidate.viewerId,
+        APTITUDE_LABELS[candidate.factor.type],
+        candidate.blueFactor?.name,
+        ...candidate.parents.flatMap((parent) => [
+          parent.name,
+          APTITUDE_LABELS[parent.factor.type],
+          parent.blueFactor?.name,
+        ]),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(keyword);
     });
-  }, [alternatives, hasUmaAlternatives, keyword, sortBy]);
+  }, [alternatives, keyword]);
 
   const displayed = filtered.slice(0, visibleCount);
   const hasMore = visibleCount < filtered.length;
 
   useEffect(() => {
     setVisibleCount(POSITION_ALTERNATIVES_LAZY_BATCH);
-  }, [keyword, alternatives, sortBy]);
+  }, [keyword, alternatives]);
 
   const loadMoreRef = useScrollLoadMore({
     enabled: hasMore,
     itemCount: displayed.length,
-    resetKey: `${position.code}:${keyword}:${sortBy}:${alternatives.length}`,
+    resetKey: `${position.code}:${keyword}:${alternatives.length}`,
     onLoadMore: () => {
       setVisibleCount((current) =>
         Math.min(filtered.length, current + POSITION_ALTERNATIVES_LAZY_BATCH),
@@ -7255,35 +7232,6 @@ function PositionAlternativesModal({
         onSearchChange={setSearch}
         meta={<span className="tabular-nums">共 {filtered.length} 种可能</span>}
       >
-        {hasUmaAlternatives && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-caption">
-            <span className="text-slate-500">排序</span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSortBy('compatibility')}
-                className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
-                  sortBy === 'compatibility'
-                    ? 'border-indigo-600 bg-indigo-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200'
-                }`}
-              >
-                按达成率
-              </button>
-              <button
-                type="button"
-                onClick={() => setSortBy('easy')}
-                className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
-                  sortBy === 'easy'
-                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200'
-                }`}
-              >
-                按自由槽优先
-              </button>
-            </div>
-          </div>
-        )}
         {displayed.length ? (
           <div className="successionCapturedPickerGrid">
             {displayed.map((alt, index) => {
@@ -7304,18 +7252,10 @@ function PositionAlternativesModal({
                         (type) => (alt.trainingDemand[type] || 0) > 0,
                       )
                     : [];
-                const freeBadgeClass =
-                  alt.freeSlots >= 4
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : alt.freeSlots >= 2
-                      ? 'border-sky-200 bg-sky-50 text-sky-700'
-                      : alt.freeSlots === 1
-                        ? 'border-amber-200 bg-amber-50 text-amber-800'
-                        : 'border-rose-200 bg-rose-50 text-rose-700';
                 return (
                   <article
                     key={`alt-uma:${alt.uma.id}`}
-                    className={`flex flex-col gap-2 rounded-xl border p-3 transition-colors ${
+                    className={`flex h-full flex-col gap-2 rounded-xl border p-3 transition-colors ${
                       alt.isCurrent
                         ? 'border-indigo-400 bg-indigo-50/40'
                         : 'border-slate-200 bg-white hover:border-indigo-200'
@@ -7337,11 +7277,6 @@ function PositionAlternativesModal({
                                 当前方案
                               </span>
                             ) : null}
-                            <span
-                              className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${freeBadgeClass}`}
-                            >
-                              自由 {alt.freeSlots}/6 槽
-                            </span>
                             {alt.inRaceFactorJump ? (
                               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                                 局内 {APTITUDE_LABELS[alt.inRaceFactorJump.type]}{' '}
@@ -7395,7 +7330,7 @@ function PositionAlternativesModal({
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-100 bg-slate-50/75 px-2.5 py-2">
+                    <div className="flex-1 rounded-lg border border-slate-100 bg-slate-50/75 px-2.5 py-2">
                       {alt.position.generation === 2 ? (
                         <CompleteDesignUpstreamRequirements
                           position={alt.position}
@@ -7421,7 +7356,7 @@ function PositionAlternativesModal({
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <div className="mt-auto flex flex-wrap items-center justify-end gap-1.5">
                       {showCapturedMatches ? (
                         <PlannerButton
                           size="small"
@@ -13492,230 +13427,66 @@ function SuccessionPlanner({
           ).total
         : 0;
 
+    const probabilityRaiseTypes = probabilityTargetTypes.filter(
+      (type) => (probabilityRequiredRaises[type] || 0) > 0,
+    );
+    const otherFivePositions = design.positions.filter(
+      (item) => item.generation <= 2 && item.code !== position.code,
+    );
+    const forcedTargetType = ALL_APTITUDES.find((type) => {
+      const need = guaranteedFactorDemand[type] || 0;
+      if (need <= 0) return false;
+      const otherFiveMax = otherFivePositions.reduce(
+        (sum, item) =>
+          sum +
+          (!item.factor.free &&
+          !item.factor.unconstrained &&
+          item.factor.type === type
+            ? item.factor.stars
+            : 0),
+        0,
+      );
+      return need > otherFiveMax;
+    });
+    const forcedTargetMinStars = forcedTargetType
+      ? Math.min(
+          3,
+          Math.max(
+            1,
+            (guaranteedFactorDemand[forcedTargetType] || 0) -
+              otherFivePositions.reduce(
+                (sum, item) =>
+                  sum +
+                  (!item.factor.free &&
+                  !item.factor.unconstrained &&
+                  item.factor.type === forcedTargetType
+                    ? item.factor.stars
+                    : 0),
+                0,
+              ),
+          ),
+        )
+      : 0;
+
     const results: RankedUmaPositionAlternative[] = [];
     data.umas.forEach((candidate) => {
       const isCurrent = candidate.id === position.uma?.id;
       if (!isCurrent && disallowedIds.has(candidate.id)) return;
       if (!isCurrent && excludedUmaIdSet.has(candidate.id)) return;
       const setting = routeSettingForSlot(slot, candidate.id);
-      const requirement = factorDemandForUma(
+      const baseRouteRequirement = factorDemandForUma(
         candidate,
         setting.route,
         setting.minimums,
-        producedType,
+        undefined,
         factorProductionMinRank,
       );
       if (
         !isCurrent &&
-        (requirement.impossible.length > 0 ||
-          demandSlotCount(requirement.demand) > MAX_INHERITANCE_SLOTS)
+        (baseRouteRequirement.impossible.length > 0 ||
+          demandSlotCount(baseRouteRequirement.demand) > MAX_INHERITANCE_SLOTS)
       ) {
         return;
-      }
-      let resolvedFactor: FactorAssignment = position.factor;
-      let resolvedMinimumDemand: FactorDemand = position.minimumDemand || {};
-      let resolvedCumulativeDemand: FactorDemand =
-        position.cumulativeDemand || {};
-      let resolvedUsedSlots = demandSlotCount(requirement.demand);
-      let resolvedFreeSlots = Math.max(
-        0,
-        MAX_INHERITANCE_SLOTS - resolvedUsedSlots,
-      );
-
-      if (position.generation === 2) {
-        if (isCurrent) {
-          resolvedMinimumDemand = position.minimumDemand || {};
-          resolvedCumulativeDemand = position.cumulativeDemand || {};
-          resolvedUsedSlots = usedSlotsForUpstream(
-            requirement.demand,
-            resolvedMinimumDemand,
-            resolvedCumulativeDemand,
-          );
-          resolvedFreeSlots = Math.max(
-            0,
-            MAX_INHERITANCE_SLOTS - resolvedUsedSlots,
-          );
-        } else if (parentCardDemand) {
-          const gpFactorOptions: FactorAssignment[] =
-            position.factor.free || position.factor.unconstrained
-              ? [
-                  position.factor,
-                  ...ALL_APTITUDES.filter(
-                    (type) => (parentCardDemand[type] || 0) > 0,
-                  ).map((type): FactorAssignment => ({ type, stars: 3 })),
-                ]
-              : [position.factor];
-          const sibFactor: FactorAssignment = sibTrained
-            ? {
-                type: sibTrained.self.factor.type,
-                stars: sibTrained.self.factor.stars,
-              }
-            : sibPosition?.factor || {
-                type: 'turf',
-                stars: 3,
-                free: true,
-                unconstrained: true,
-              };
-          let bestOption:
-            | { factor: FactorAssignment; solved: SolvedBranchGreat }
-            | undefined;
-          gpFactorOptions.forEach((candFactor) => {
-            const candReq =
-              candFactor === position.factor
-                ? requirement
-                : factorDemandForUma(
-                    candidate,
-                    setting.route,
-                    setting.minimums,
-                    candFactor.unconstrained ? undefined : candFactor.type,
-                    factorProductionMinRank,
-                  );
-            if (
-              candReq.impossible.length > 0 ||
-              demandSlotCount(candReq.demand) > MAX_INHERITANCE_SLOTS
-            ) {
-              return;
-            }
-            const parentRem = remainingFactorDemand(parentCardDemand, [
-              sibFactor,
-              candFactor,
-            ]);
-            const solved = solveBranchGreatSlots(
-              parentRem,
-              candReq.demand,
-              sibDemandForCheck,
-              undefined,
-              sibFixedParents,
-            );
-            if (!solved) return;
-            if (
-              !bestOption ||
-              solved.usedSlots < bestOption.solved.usedSlots ||
-              (solved.usedSlots === bestOption.solved.usedSlots &&
-                solved.minParentStars < bestOption.solved.minParentStars)
-            ) {
-              bestOption = { factor: candFactor, solved };
-            }
-          });
-          if (!bestOption) return;
-          resolvedFactor = bestOption.factor;
-          resolvedMinimumDemand = bestOption.solved.minimumDemand;
-          resolvedCumulativeDemand = bestOption.solved.cumulativeDemand;
-          resolvedUsedSlots = bestOption.solved.usedSlots;
-          resolvedFreeSlots = bestOption.solved.freeSlots;
-        }
-      }
-      if (!isCurrent && position.generation === 1) {
-        const fixedGpEntries = grandparents.map((gpSlot, idx) => {
-          const gpTrained =
-            capturedReuseMode === 'off'
-              ? trainedUmaSettings[gpSlot]
-              : undefined;
-          const gpFixedId = lineage[gpSlot];
-          const gpUma = gpTrained
-            ? umaById.get(gpTrained.self.umaId)
-            : gpFixedId
-              ? umaById.get(gpFixedId)
-              : undefined;
-          const gpPos = grandparentPositions[idx];
-          return { gpSlot, gpTrained, gpUma, gpPos };
-        });
-        if (fixedGpEntries.some((entry) => entry.gpUma)) {
-          const gpFactors: FactorAssignment[] = fixedGpEntries.map((entry) =>
-            entry.gpTrained
-              ? {
-                  type: entry.gpTrained.self.factor.type,
-                  stars: entry.gpTrained.self.factor.stars,
-                }
-              : entry.gpPos?.factor || {
-                  type: 'turf',
-                  stars: 3,
-                  free: true,
-                  unconstrained: true,
-                },
-          );
-          const gpDemands: [FactorDemand, FactorDemand] = [
-            fixedGpEntries[0].gpTrained || !fixedGpEntries[0].gpUma
-              ? {}
-              : factorDemandForUma(
-                  fixedGpEntries[0].gpUma,
-                  routeSettingForSlot(
-                    fixedGpEntries[0].gpSlot,
-                    fixedGpEntries[0].gpUma.id,
-                  ).route,
-                  routeSettingForSlot(
-                    fixedGpEntries[0].gpSlot,
-                    fixedGpEntries[0].gpUma.id,
-                  ).minimums,
-                  gpFactors[0].unconstrained ? undefined : gpFactors[0].type,
-                  factorProductionMinRank,
-                ).demand,
-            fixedGpEntries[1].gpTrained || !fixedGpEntries[1].gpUma
-              ? {}
-              : factorDemandForUma(
-                  fixedGpEntries[1].gpUma,
-                  routeSettingForSlot(
-                    fixedGpEntries[1].gpSlot,
-                    fixedGpEntries[1].gpUma.id,
-                  ).route,
-                  routeSettingForSlot(
-                    fixedGpEntries[1].gpSlot,
-                    fixedGpEntries[1].gpUma.id,
-                  ).minimums,
-                  gpFactors[1].unconstrained ? undefined : gpFactors[1].type,
-                  factorProductionMinRank,
-                ).demand,
-          ];
-          const gpFixedParents = fixedGpEntries.map((entry) =>
-            entry.gpTrained
-              ? ([
-                  {
-                    type: entry.gpTrained.parents[0].factor.type,
-                    stars: entry.gpTrained.parents[0].factor.stars,
-                  },
-                  {
-                    type: entry.gpTrained.parents[1].factor.type,
-                    stars: entry.gpTrained.parents[1].factor.stars,
-                  },
-                ] as [FactorAssignment, FactorAssignment])
-              : undefined,
-          );
-          const parentRem = remainingFactorDemand(
-            requirement.demand,
-            gpFactors,
-          );
-          if (
-            !solveBranchGreatSlots(
-              parentRem,
-              gpDemands[0],
-              gpDemands[1],
-              gpFixedParents[0],
-              gpFixedParents[1],
-            )
-          ) {
-            return;
-          }
-        }
-      }
-
-      let inRaceFactorJump: CompleteDesignPosition['inRaceFactorJump'];
-      if (
-        allowInRaceFactorJump &&
-        producedType &&
-        candidate.aptitudes[producedType] < 7
-      ) {
-        const fromRank = Math.max(
-          setting.route.aptitudes.includes(producedType)
-            ? setting.minimums[producedType]
-            : 0,
-          factorProductionMinRank,
-        );
-        if (
-          fromRank < 7 &&
-          minimumStarsForRank(candidate.aptitudes[producedType], fromRank)
-        ) {
-          inRaceFactorJump = { type: producedType, fromRank, toRank: 7 };
-        }
       }
 
       let compatibility = 0;
@@ -13797,33 +13568,409 @@ function SuccessionPlanner({
         }
       }
 
-      const updatedProbabilityFactors: ProbabilityFactor[] = design.positions
-        .filter((item) => item.generation <= 2)
-        .flatMap((item) => {
-          const effectiveFactor =
-            item.code === position.code ? resolvedFactor : item.factor;
-          if (
-            effectiveFactor.unconstrained ||
-            !probabilityTargetTypes.includes(effectiveFactor.type)
-          ) {
-            return [];
-          }
-          return [
-            {
-              type: effectiveFactor.type,
-              stars: effectiveFactor.stars,
-              compatibility:
-                updatedCompatByCode.get(item.code) ?? item.compatibility ?? 0,
-            },
-          ];
-        });
-      const overallProbability = probabilityOfReachingTargets(
-        updatedProbabilityFactors,
-        probabilityTargetTypes,
-        probabilityRequiredRaises,
-      );
+      const overallProbForFactor = (candFactor: FactorAssignment) => {
+        const updatedFactors: ProbabilityFactor[] = design.positions
+          .filter((item) => item.generation <= 2)
+          .flatMap((item) => {
+            const effectiveFactor =
+              item.code === position.code ? candFactor : item.factor;
+            if (
+              effectiveFactor.unconstrained ||
+              !probabilityTargetTypes.includes(effectiveFactor.type)
+            ) {
+              return [];
+            }
+            return [
+              {
+                type: effectiveFactor.type,
+                stars: effectiveFactor.stars,
+                compatibility:
+                  updatedCompatByCode.get(item.code) ?? item.compatibility ?? 0,
+              },
+            ];
+          });
+        return probabilityOfReachingTargets(
+          updatedFactors,
+          probabilityTargetTypes,
+          probabilityRequiredRaises,
+        );
+      };
 
-      const probability = producedType
+      const freeAssignment: FactorAssignment = {
+        type: 'turf',
+        stars: 3,
+        free: true,
+        unconstrained: true,
+      };
+      const buildFactorOptions = (): FactorAssignment[] => {
+        if (forcedTargetType) {
+          return [{ type: forcedTargetType, stars: 3 }];
+        }
+        const options: FactorAssignment[] = [freeAssignment];
+        const seenTypes = new Set<FactorKey>();
+        const pushType = (type: FactorKey) => {
+          if (seenTypes.has(type)) return;
+          seenTypes.add(type);
+          options.push({ type, stars: 3 });
+        };
+        probabilityRaiseTypes.forEach(pushType);
+        if (position.generation === 2 && parentCardDemand) {
+          ALL_APTITUDES.forEach((type) => {
+            if ((parentCardDemand[type] || 0) > 0) pushType(type);
+          });
+        }
+        return options;
+      };
+
+      let resolvedFactor: FactorAssignment = position.factor;
+      let resolvedDemand: FactorDemand = baseRouteRequirement.demand;
+      let resolvedMinimumDemand: FactorDemand = position.minimumDemand || {};
+      let resolvedCumulativeDemand: FactorDemand =
+        position.cumulativeDemand || {};
+      let resolvedUsedSlots = demandSlotCount(baseRouteRequirement.demand);
+      let resolvedFreeSlots = Math.max(
+        0,
+        MAX_INHERITANCE_SLOTS - resolvedUsedSlots,
+      );
+      let overallProbability = overallProbForFactor(position.factor);
+      let resolvedSelfMinStars = 0;
+
+      if (isCurrent) {
+        const currentReq = factorDemandForUma(
+          candidate,
+          setting.route,
+          setting.minimums,
+          producedType,
+          factorProductionMinRank,
+        );
+        resolvedDemand = currentReq.demand;
+        resolvedMinimumDemand = position.minimumDemand || {};
+        resolvedCumulativeDemand = position.cumulativeDemand || {};
+        resolvedUsedSlots =
+          position.generation === 2
+            ? usedSlotsForUpstream(
+                currentReq.demand,
+                resolvedMinimumDemand,
+                resolvedCumulativeDemand,
+              )
+            : demandSlotCount(currentReq.demand);
+        resolvedFreeSlots = Math.max(
+          0,
+          MAX_INHERITANCE_SLOTS - resolvedUsedSlots,
+        );
+        overallProbability = overallProbForFactor(position.factor);
+      } else if (position.generation === 2) {
+        const sibFactor: FactorAssignment = sibTrained
+          ? {
+              type: sibTrained.self.factor.type,
+              stars: sibTrained.self.factor.stars,
+            }
+          : sibPosition?.factor || freeAssignment;
+        const gpFactorOptions = buildFactorOptions();
+        let bestOption:
+          | {
+              factor: FactorAssignment;
+              demand: FactorDemand;
+              solved: SolvedBranchGreat;
+              overallProb: number;
+              selfMinStars: number;
+            }
+          | undefined;
+        gpFactorOptions.forEach((candFactor) => {
+          const candReq = candFactor.unconstrained
+            ? baseRouteRequirement
+            : factorDemandForUma(
+                candidate,
+                setting.route,
+                setting.minimums,
+                candFactor.type,
+                factorProductionMinRank,
+              );
+          if (
+            candReq.impossible.length > 0 ||
+            demandSlotCount(candReq.demand) > MAX_INHERITANCE_SLOTS
+          ) {
+            return;
+          }
+          let solved: SolvedBranchGreat | null;
+          let selfNeedForParent = 0;
+          if (parentCardDemand) {
+            const parentRem = remainingFactorDemand(parentCardDemand, [
+              sibFactor,
+              candFactor,
+            ]);
+            solved = solveBranchGreatSlots(
+              parentRem,
+              candReq.demand,
+              sibDemandForCheck,
+              undefined,
+              sibFixedParents,
+            );
+            if (!solved) return;
+            if (!candFactor.unconstrained) {
+              const sibSelf =
+                !sibFactor.unconstrained && sibFactor.type === candFactor.type
+                  ? sibFactor.stars
+                  : 0;
+              const sibParentSupply = sibFixedParents
+                ? sibFixedParents.reduce(
+                    (sum, f) =>
+                      sum + (f.type === candFactor.type ? f.stars : 0),
+                    0,
+                  )
+                : 0;
+              const remainingOnOurSide = Math.max(
+                0,
+                (parentCardDemand[candFactor.type] || 0) -
+                  sibSelf -
+                  sibParentSupply,
+              );
+              const otherParentSlots = ALL_APTITUDES.reduce(
+                (sum, type) =>
+                  type === candFactor.type
+                    ? sum
+                    : sum + factorSlotsForStars(solved!.minimumDemand[type] || 0),
+                0,
+              );
+              const availParentMax = Math.max(0, 2 - otherParentSlots) * 3;
+              if (remainingOnOurSide > availParentMax) {
+                selfNeedForParent = remainingOnOurSide - availParentMax;
+              }
+            }
+          } else {
+            const usedSlots = demandSlotCount(candReq.demand);
+            solved = {
+              minimumDemand: {},
+              cumulativeDemand: candReq.demand,
+              usedSlots,
+              freeSlots: Math.max(0, MAX_INHERITANCE_SLOTS - usedSlots),
+              minParentStars: 0,
+            };
+          }
+          const optionProb = overallProbForFactor(candFactor);
+          const selfNeedForTarget =
+            !candFactor.unconstrained && candFactor.type === forcedTargetType
+              ? forcedTargetMinStars
+              : !candFactor.unconstrained &&
+                  probabilityRaiseTypes.includes(candFactor.type)
+                ? 1
+                : 0;
+          const selfMinStars = candFactor.unconstrained
+            ? 0
+            : Math.min(3, Math.max(selfNeedForTarget, selfNeedForParent));
+          if (
+            !bestOption ||
+            optionProb > bestOption.overallProb + 1e-9 ||
+            (Math.abs(optionProb - bestOption.overallProb) <= 1e-9 &&
+              (solved.freeSlots > bestOption.solved.freeSlots ||
+                (solved.freeSlots === bestOption.solved.freeSlots &&
+                  (solved.minParentStars < bestOption.solved.minParentStars ||
+                    (solved.minParentStars === bestOption.solved.minParentStars &&
+                      candFactor.unconstrained &&
+                      !bestOption.factor.unconstrained)))))
+          ) {
+            bestOption = {
+              factor: candFactor,
+              demand: candReq.demand,
+              solved,
+              overallProb: optionProb,
+              selfMinStars,
+            };
+          }
+        });
+        if (!bestOption) return;
+        resolvedFactor = bestOption.factor;
+        resolvedDemand = bestOption.demand;
+        resolvedMinimumDemand = bestOption.solved.minimumDemand;
+        resolvedCumulativeDemand = bestOption.solved.cumulativeDemand;
+        resolvedUsedSlots = bestOption.solved.usedSlots;
+        resolvedFreeSlots = bestOption.solved.freeSlots;
+        overallProbability = bestOption.overallProb;
+        resolvedSelfMinStars = bestOption.selfMinStars;
+      } else {
+        const fixedGpEntries = grandparents.map((gpSlot, idx) => {
+          const gpTrained =
+            capturedReuseMode === 'off'
+              ? trainedUmaSettings[gpSlot]
+              : undefined;
+          const gpFixedId = lineage[gpSlot];
+          const gpUma = gpTrained
+            ? umaById.get(gpTrained.self.umaId)
+            : gpFixedId
+              ? umaById.get(gpFixedId)
+              : undefined;
+          const gpPos = grandparentPositions[idx];
+          return { gpSlot, gpTrained, gpUma, gpPos };
+        });
+        const hasFixedGp = fixedGpEntries.some((entry) => entry.gpUma);
+        const gpFactors: FactorAssignment[] = hasFixedGp
+          ? fixedGpEntries.map((entry) =>
+              entry.gpTrained
+                ? {
+                    type: entry.gpTrained.self.factor.type,
+                    stars: entry.gpTrained.self.factor.stars,
+                  }
+                : entry.gpPos?.factor || freeAssignment,
+            )
+          : [];
+        const gpDemands: [FactorDemand, FactorDemand] = hasFixedGp
+          ? [
+              fixedGpEntries[0].gpTrained || !fixedGpEntries[0].gpUma
+                ? {}
+                : factorDemandForUma(
+                    fixedGpEntries[0].gpUma,
+                    routeSettingForSlot(
+                      fixedGpEntries[0].gpSlot,
+                      fixedGpEntries[0].gpUma.id,
+                    ).route,
+                    routeSettingForSlot(
+                      fixedGpEntries[0].gpSlot,
+                      fixedGpEntries[0].gpUma.id,
+                    ).minimums,
+                    gpFactors[0].unconstrained ? undefined : gpFactors[0].type,
+                    factorProductionMinRank,
+                  ).demand,
+              fixedGpEntries[1].gpTrained || !fixedGpEntries[1].gpUma
+                ? {}
+                : factorDemandForUma(
+                    fixedGpEntries[1].gpUma,
+                    routeSettingForSlot(
+                      fixedGpEntries[1].gpSlot,
+                      fixedGpEntries[1].gpUma.id,
+                    ).route,
+                    routeSettingForSlot(
+                      fixedGpEntries[1].gpSlot,
+                      fixedGpEntries[1].gpUma.id,
+                    ).minimums,
+                    gpFactors[1].unconstrained ? undefined : gpFactors[1].type,
+                    factorProductionMinRank,
+                  ).demand,
+            ]
+          : [{}, {}];
+        const gpFixedParents = hasFixedGp
+          ? fixedGpEntries.map((entry) =>
+              entry.gpTrained
+                ? ([
+                    {
+                      type: entry.gpTrained.parents[0].factor.type,
+                      stars: entry.gpTrained.parents[0].factor.stars,
+                    },
+                    {
+                      type: entry.gpTrained.parents[1].factor.type,
+                      stars: entry.gpTrained.parents[1].factor.stars,
+                    },
+                  ] as [FactorAssignment, FactorAssignment])
+                : undefined,
+            )
+          : [undefined, undefined];
+
+        const parentFactorOptions = buildFactorOptions();
+        let bestParentOption:
+          | {
+              factor: FactorAssignment;
+              demand: FactorDemand;
+              usedSlots: number;
+              freeSlots: number;
+              overallProb: number;
+              selfMinStars: number;
+            }
+          | undefined;
+        parentFactorOptions.forEach((candFactor) => {
+          const candReq = candFactor.unconstrained
+            ? baseRouteRequirement
+            : factorDemandForUma(
+                candidate,
+                setting.route,
+                setting.minimums,
+                candFactor.type,
+                factorProductionMinRank,
+              );
+          if (
+            candReq.impossible.length > 0 ||
+            demandSlotCount(candReq.demand) > MAX_INHERITANCE_SLOTS
+          ) {
+            return;
+          }
+          if (hasFixedGp) {
+            const parentRem = remainingFactorDemand(candReq.demand, gpFactors);
+            if (
+              !solveBranchGreatSlots(
+                parentRem,
+                gpDemands[0],
+                gpDemands[1],
+                gpFixedParents[0],
+                gpFixedParents[1],
+              )
+            ) {
+              return;
+            }
+          }
+          const usedSlots = demandSlotCount(candReq.demand);
+          const freeSlots = Math.max(0, MAX_INHERITANCE_SLOTS - usedSlots);
+          const optionProb = overallProbForFactor(candFactor);
+          const selfMinStars = candFactor.unconstrained
+            ? 0
+            : candFactor.type === forcedTargetType
+              ? forcedTargetMinStars
+              : probabilityRaiseTypes.includes(candFactor.type)
+                ? 1
+                : 0;
+          if (
+            !bestParentOption ||
+            optionProb > bestParentOption.overallProb + 1e-9 ||
+            (Math.abs(optionProb - bestParentOption.overallProb) <= 1e-9 &&
+              (freeSlots > bestParentOption.freeSlots ||
+                (freeSlots === bestParentOption.freeSlots &&
+                  candFactor.unconstrained &&
+                  !bestParentOption.factor.unconstrained)))
+          ) {
+            bestParentOption = {
+              factor: candFactor,
+              demand: candReq.demand,
+              usedSlots,
+              freeSlots,
+              overallProb: optionProb,
+              selfMinStars,
+            };
+          }
+        });
+        if (!bestParentOption) return;
+        resolvedFactor = bestParentOption.factor;
+        resolvedDemand = bestParentOption.demand;
+        resolvedUsedSlots = bestParentOption.usedSlots;
+        resolvedFreeSlots = bestParentOption.freeSlots;
+        overallProbability = bestParentOption.overallProb;
+        resolvedSelfMinStars = bestParentOption.selfMinStars;
+      }
+
+      const resolvedProducedType = resolvedFactor.unconstrained
+        ? undefined
+        : resolvedFactor.type;
+      let inRaceFactorJump: CompleteDesignPosition['inRaceFactorJump'];
+      if (
+        allowInRaceFactorJump &&
+        resolvedProducedType &&
+        candidate.aptitudes[resolvedProducedType] < 7
+      ) {
+        const fromRank = Math.max(
+          setting.route.aptitudes.includes(resolvedProducedType)
+            ? setting.minimums[resolvedProducedType]
+            : 0,
+          factorProductionMinRank,
+        );
+        if (
+          fromRank < 7 &&
+          minimumStarsForRank(candidate.aptitudes[resolvedProducedType], fromRank)
+        ) {
+          inRaceFactorJump = {
+            type: resolvedProducedType,
+            fromRank,
+            toRank: 7,
+          };
+        }
+      }
+
+      const probability = resolvedProducedType
         ? probabilityAtLeastOnce(
             redFactorInheritanceProbability(factorStars, compatibility),
           )
@@ -13832,27 +13979,35 @@ function SuccessionPlanner({
         candidate,
         setting.route,
         setting.minimums,
-        producedType,
+        resolvedProducedType,
         factorProductionMinRank,
       );
       const baseAltMinReq = effectivePositionMinimumRequirement(position);
-      const altMinimumRequirement: PositionMinimumRequirement =
-        position.generation === 2 && !isCurrent
-          ? (() => {
-              const parents: FactorDemand = { ...resolvedMinimumDemand };
-              const combined: FactorDemand = { ...parents };
-              if (baseAltMinReq.self) {
-                combined[baseAltMinReq.self.type] =
-                  (combined[baseAltMinReq.self.type] || 0) +
-                  baseAltMinReq.self.minStars;
-              }
-              return {
-                ...(baseAltMinReq.self ? { self: baseAltMinReq.self } : {}),
-                parents,
-                combined,
-              };
-            })()
-          : baseAltMinReq;
+      const altMinimumRequirement: PositionMinimumRequirement = isCurrent
+        ? baseAltMinReq
+        : (() => {
+            const self =
+              !resolvedFactor.unconstrained && resolvedSelfMinStars > 0
+                ? {
+                    type: resolvedFactor.type,
+                    minStars: Math.min(3, Math.max(1, resolvedSelfMinStars)) as
+                      | 1
+                      | 2
+                      | 3,
+                  }
+                : undefined;
+            const parents: FactorDemand =
+              position.generation === 2 ? { ...resolvedMinimumDemand } : {};
+            const combined: FactorDemand = { ...parents };
+            if (self) {
+              combined[self.type] = (combined[self.type] || 0) + self.minStars;
+            }
+            return {
+              ...(self ? { self } : {}),
+              parents,
+              combined,
+            };
+          })();
       const altPosition: CompleteDesignPosition = {
         ...position,
         uma: candidate,
@@ -13883,7 +14038,7 @@ function SuccessionPlanner({
         inRaceFactorJump,
         matchingCapturedCount,
         routeShortName: setting.route.shortName,
-        trainingDemand: altFactorSummary.demand,
+        trainingDemand: resolvedDemand,
         trainingSlots: resolvedUsedSlots,
         freeSlots: resolvedFreeSlots,
         aptitudeRequirements: altFactorSummary.aptitudeRequirements,

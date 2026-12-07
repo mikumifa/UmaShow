@@ -358,6 +358,8 @@
 
 .successionMatchingCapturedDialog .successionCapturedPickerGrid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-items: stretch;
 }
 
 .successionMatchingCapturedDialog .successionCapturedPickerCard {
@@ -5820,7 +5822,8 @@
   white-space: nowrap;
 }
 
-.successionCompleteGeneration article .successionUpstreamRequirements {
+.successionCompleteGeneration article .successionUpstreamRequirements,
+.successionCapturedPickerGrid article .successionUpstreamRequirements {
   display: flex;
   grid-column: 1 / -1;
   align-items: center;
@@ -5831,7 +5834,14 @@
   border-top: 1px solid var(--uma-border);
 }
 
-.successionCompleteGeneration article .successionUpstreamRequirements > div {
+.successionCapturedPickerGrid article .successionUpstreamRequirements {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.successionCompleteGeneration article .successionUpstreamRequirements > div,
+.successionCapturedPickerGrid article .successionUpstreamRequirements > div {
   display: inline-flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -5839,7 +5849,13 @@
   min-width: 0;
 }
 
-.successionCompleteGeneration article .successionUpstreamRequirements small {
+.successionCapturedPickerGrid article .successionUpstreamRequirements > div,
+.successionCapturedPickerGrid article .successionUpstreamRequirements > em {
+  flex-basis: 100%;
+}
+
+.successionCompleteGeneration article .successionUpstreamRequirements small,
+.successionCapturedPickerGrid article .successionUpstreamRequirements small {
   width: auto;
   color: var(--uma-text);
   font-size: var(--uma-type-label);
@@ -5848,13 +5864,23 @@
   white-space: nowrap;
 }
 
-.successionCompleteGeneration article .successionUpstreamRequirements span {
+.successionCapturedPickerGrid
+  article
+  .successionUpstreamRequirements
+  .successionCombinedRequirement
+  small {
+  color: #8d3151;
+}
+
+.successionCompleteGeneration article .successionUpstreamRequirements span,
+.successionCapturedPickerGrid article .successionUpstreamRequirements span {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
 }
 
-.successionCompleteGeneration article .successionUpstreamRequirements b {
+.successionCompleteGeneration article .successionUpstreamRequirements b,
+.successionCapturedPickerGrid article .successionUpstreamRequirements b {
   padding: 2px 4px;
   border-radius: 4px;
   background: #fff0f7;
@@ -5866,7 +5892,8 @@
   white-space: nowrap;
 }
 
-.successionCompleteGeneration article .successionUpstreamRequirements em {
+.successionCompleteGeneration article .successionUpstreamRequirements em,
+.successionCapturedPickerGrid article .successionUpstreamRequirements em {
   color: var(--uma-muted);
   font-size: var(--uma-type-caption);
   line-height: 1.45;
