@@ -164,6 +164,12 @@
   gap: 10px;
 }
 
+.successionPlannerPage:not(.successionPlannerEmbedded) .successionPlanner {
+  align-self: center;
+  width: 100%;
+  max-width: 1320px;
+}
+
 .successionLineagePanel {
   flex: 1 0 auto;
 }
@@ -4572,12 +4578,47 @@
 }
 
 .successionCalculationWorkspace.compact {
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
 }
 
+.successionCalculationWorkspace.compact .successionCalculationActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: auto;
+}
+
+.successionCalculationWorkspace.compact
+  .successionCalculationActions
+  .successionResetLineage,
+.successionCalculationWorkspace.compact
+  .successionCalculationActions
+  .successionCalculationSettingsButton,
+.successionCalculationWorkspace.compact
+  .successionCalculationActions
+  .successionCalculateButton {
+  width: auto;
+  min-height: 36px;
+  padding: 5px 14px;
+  border-radius: 7px;
+  font-size: var(--uma-type-data);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.successionCalculationWorkspace.compact
+  .successionCalculationActions
+  .successionCalculateButton {
+  padding: 5px 18px;
+}
+
 .successionCalculationWorkspace.compact .successionCapturedOwnershipWarning {
-  grid-column: 1;
+  width: 100%;
   margin-top: 0;
 }
 
@@ -5347,8 +5388,10 @@
 
 .successionCandidateHeaderMeta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  justify-content: flex-end;
+  gap: 5px 6px;
   min-width: 0;
 }
 
@@ -5399,9 +5442,8 @@
 }
 
 .successionCompleteGeneration article > header .successionCandidateBlacklist {
-  margin-left: auto;
-  min-height: 25px;
-  padding: 2px 7px;
+  min-height: 24px;
+  padding: 2px 8px;
   border-color: #fecdd3;
   border-radius: 999px;
   background: #fff7f8;
@@ -5410,6 +5452,7 @@
   line-height: 1.45;
   font-weight: 700;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .successionCompleteGeneration
@@ -5852,6 +5895,14 @@
 .successionCapturedPickerGrid article .successionUpstreamRequirements > div,
 .successionCapturedPickerGrid article .successionUpstreamRequirements > em {
   flex-basis: 100%;
+  width: 100%;
+}
+
+.successionCapturedPickerGrid article .successionUpstreamRequirements > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
 }
 
 .successionCompleteGeneration article .successionUpstreamRequirements small,
