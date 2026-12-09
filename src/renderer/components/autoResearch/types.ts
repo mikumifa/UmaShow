@@ -357,6 +357,9 @@ export type DailyTaskResult = {
 };
 
 export type DailyTasksConfig = {
+  claim_mail?: { enabled: boolean };
+  claim_missions?: { enabled: boolean };
+  claim_pass?: { enabled: boolean };
   story_roulette?: { enabled: boolean };
   event_legend_race?: { enabled: boolean };
   schema_version?: number;
@@ -878,6 +881,7 @@ export type CloudDailyConfig = {
 export type CloudConfigurationResponse = {
   success: boolean;
   career_configs: CloudCareerConfig[];
+  presets?: Preset[];
   daily_config?: CloudDailyConfig | null;
 };
 

@@ -784,7 +784,6 @@ export default function WebAutoUma() {
           method: 'PUT',
           body: JSON.stringify({
             ...summary,
-            daily_tasks: schedule.daily_tasks,
             items: nextItems,
             expected_revision: schedule.revision,
           }),
@@ -960,7 +959,6 @@ export default function WebAutoUma() {
             method: 'PUT',
             body: JSON.stringify({
               ...summary,
-              daily_tasks: schedule.daily_tasks,
               items: nextItems,
               expected_revision: schedule.revision,
             }),

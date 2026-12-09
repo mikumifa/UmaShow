@@ -63,6 +63,7 @@ function setup(
     dailyTasksOverview: jest.fn(async (_id: string, config: DailyTasksConfig) => ({
       success: true, daily_tasks: config, options: {},
     })),
+    runDailyTasks: jest.fn(),
     localOverview: jest.fn().mockResolvedValue({
       success: true,
       runtime: { logged_in: true, session_owner: 'local' },
@@ -114,6 +115,18 @@ function setup(
       init?: Parameters<typeof fetch>[1],
     ): Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }> => {
       const url = String(input);
+      if (url.endsWith('/api/account/configuration/query')) {
+        const settings = storedCareerSettings ?? (idleCareer ? [{
+          id: 'offline-save', name: '离线育成', mode: 'offline', card_id: 0, deck_id: 0,
+          offline_design: { source: 'custom', raceIds: [] },
+        }] : []);
+        return { ok: health, json: async () => health ? ({
+          success: true, career_configs: settings.map((raw) => {
+            const setting = raw as { id: string; name: string };
+            return { config_id: setting.id, name: setting.name, payload: { setting } };
+          }), presets: [],
+        }) : { detail: '服务器不可达' } };
+      }
       if (url.endsWith('/api/health'))
         return {
           ok: health,
@@ -188,7 +201,7 @@ test.each([true, false])(
         String(url).endsWith('/api/auth/attach'),
       ),
     ).toHaveLength(1);
-    expect(api.credential).toHaveBeenCalledTimes(1);
+    expect(api.credential).toHaveBeenCalledWith(account.id);
     expect(api.loginSession).not.toHaveBeenCalled();
     expect(screen.queryAllByText('服务器托管').length > 0).toBe(hosted);
   },
@@ -199,8 +212,8 @@ test('a failed startup reconnect does not retry or perform a game login', async 
   await waitFor(() =>
     expect(screen.getByRole('alert')).toHaveTextContent('服务器不可达'),
   );
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(api.credential).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/health'))).toHaveLength(1);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/auth/attach'))).toBe(false);
   expect(api.loginSession).not.toHaveBeenCalled();
 });
 
@@ -223,8 +236,7 @@ test('restores an existing local session without reconnecting the hosted server'
   await waitFor(() =>
     expect(screen.queryAllByText('本地').length > 0).toBe(true),
   );
-  expect(fetchMock).not.toHaveBeenCalled();
-  expect(api.credential).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.every(([url]) => String(url).endsWith('/api/account/configuration/query'))).toBe(true);
   expect(api.loginSession).not.toHaveBeenCalled();
 });
 
@@ -252,6 +264,7 @@ const dailyConfig: DailyTasksConfig = {
 
 const automaticConfig = {
   ...dailyConfig,
+  ...Object.fromEntries(['story_roulette', 'event_legend_race', 'trophy_collection', 'claim_mail', 'claim_pass', 'claim_missions'].map(key => [key, {enabled: false}])),
   daily_race: { ...dailyConfig.daily_race, trained_chara_id: 0, running_style: 0 },
   daily_legend_race: { ...dailyConfig.daily_legend_race, trained_chara_id: 0, running_style: 0 },
 };
@@ -265,16 +278,21 @@ async function openDaily(config: DailyTasksConfig | null, online = true) {
   }));
   await waitFor(() => expect(api.localOverview).toHaveBeenCalledWith(account.id));
   let remote = config;
-  fetchMock.mockImplementation(async (url) => {
-    if (!online || String(url) !== savedServer + '/api/account/configuration/query')
-      throw new Error('offline');
+  fetchMock.mockClear();
+  fetchMock.mockImplementation(async (url, init) => {
+    if (!online) throw new Error('offline');
+    if (String(url).endsWith('/configuration/daily/upsert')) {
+      remote = JSON.parse(String(init?.body)).payload.daily_tasks;
+      return { ok: true, json: async () => ({ success: true }) };
+    }
+    if (String(url) !== savedServer + '/api/account/configuration/query') throw new Error('unexpected URL');
     return { ok: true, json: async () => ({
       success: true, daily_config: remote && { payload: { daily_tasks: remote } },
     }) };
   });
   fireEvent.click((await screen.findAllByRole('button', { name: '工具' }))[0]);
   fireEvent.click(await screen.findByRole('button', { name: /日常/ }));
-  const toggle = await screen.findByRole('switch', { name: '养马同时完成日常' });
+  const toggle = online ? await screen.findByRole('switch', { name: '启用每日竞赛' }) : await screen.findByText('每日日常加载失败');
   return { api, fetchMock, toggle, changeRemote: (next: DailyTasksConfig) => { remote = next; } };
 }
 
@@ -285,11 +303,14 @@ test('downloads daily settings on entry and preserves local edits until the serv
     expect.objectContaining({ method: 'POST', body: JSON.stringify({ uid: account.uid, access_key: 'test-key' }) }));
   expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, automaticConfig);
   expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(screen.queryByRole('switch', {name: '养马同时完成日常'})).toBeNull();
   fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button', {name: '保存到云端'}));
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/daily/upsert'))).toBe(true));
   const refresh = screen.getAllByRole('button', { name: '刷新' }).at(-1)!;
   fireEvent.click(refresh);
   await waitFor(() => expect(api.dailyTasksOverview).toHaveBeenCalledTimes(2));
-  expect(api.dailyTasksOverview).toHaveBeenLastCalledWith(account.id, { ...automaticConfig, run_with_career: false });
+  expect(api.dailyTasksOverview).toHaveBeenLastCalledWith(account.id, { ...automaticConfig, daily_race: { ...automaticConfig.daily_race, enabled: false } });
   const updated = { ...automaticConfig, race_mission: { enabled: true } };
   changeRemote(updated);
   fireEvent.click(refresh);
@@ -298,10 +319,46 @@ test('downloads daily settings on entry and preserves local edits until the serv
   expect(api.loginSession).not.toHaveBeenCalled();
 });
 
-test.each([true, false])('keeps the saved local daily settings when no cloud config is available (online=%s)', async (online) => {
-  const { api, toggle } = await openDaily(null, online);
-  expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, { ...automaticConfig, run_with_career: false });
+test('uses disabled defaults when the cloud has no daily configuration', async () => {
+  const { api, toggle } = await openDaily(null);
   expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, expect.objectContaining({
+    daily_race: expect.objectContaining({ enabled: false }),
+  }));
+});
+
+test('stops before using a stale local configuration when the cloud is unreachable', async () => {
+  const { api } = await openDaily(null, false);
+  expect(api.dailyTasksOverview).not.toHaveBeenCalled();
+  expect(screen.queryByRole('switch', { name: '启用每日竞赛' })).toBeNull();
+});
+
+test('round trips the two event switches through cloud storage only', async () => {
+  const { api, fetchMock } = await openDaily(dailyConfig);
+  expect(screen.queryByRole('button', {name: '保存本地配置'})).toBeNull();
+  for (const label of ['启用轮盘德比', '启用活动传奇赛事']) {
+    fireEvent.click(screen.getByRole('switch', { name: label }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: '保存到云端' }));
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/daily/upsert'))).toBe(true));
+  fireEvent.click(screen.getAllByRole('button', { name: '刷新' }).at(-1)!);
+  await waitFor(() => expect(api.dailyTasksOverview).toHaveBeenCalledTimes(2));
+  expect(api.dailyTasksOverview).toHaveBeenLastCalledWith(account.id, expect.objectContaining({
+    story_roulette: { enabled: true }, event_legend_race: { enabled: true },
+  }));
+  expect(api.setUiSetting).not.toHaveBeenCalled();
+});
+
+test('a failed cloud save keeps the draft and does not run the game with it', async () => {
+  const { api, fetchMock } = await openDaily(dailyConfig);
+  const toggle = screen.getByRole('switch', { name: '启用轮盘德比' });
+  fireEvent.click(toggle);
+  fetchMock.mockRejectedValueOnce(new Error('云端写入失败'));
+  fireEvent.click(screen.getByRole('button', { name: '保存到云端并执行' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('云端写入失败'));
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(api.runDailyTasks).not.toHaveBeenCalled();
+  expect(api.setUiSetting).not.toHaveBeenCalled();
 });
 
 test('hides saved online settings and creates offline career settings directly without mode selection', async () => {
@@ -346,7 +403,7 @@ test('refreshing the cloud configuration keeps unsaved daily edits on screen', a
   const { api, changeRemote } = await openDaily(dailyConfig);
   const race = screen.getByRole('switch', { name: '启用每日竞赛' });
   fireEvent.click(race);
-  changeRemote({ ...dailyConfig, run_with_career: false });
+  changeRemote({ ...dailyConfig, claim_mail: { enabled: true } });
   fireEvent.click(screen.getAllByRole('button', { name: '刷新' }).at(-1)!);
   await waitFor(() => expect(api.dailyTasksOverview).toHaveBeenCalledTimes(2));
   expect(race).toHaveAttribute('aria-checked', 'false');
@@ -389,7 +446,7 @@ test('allows local login into Tools hub and Daily tasks even during active serve
   expect(screen.queryAllByText('服务器托管').length).toBeGreaterThan(0);
 
   fireEvent.click(screen.getByRole('button', { name: /日常/ }));
-  const toggle = await screen.findByRole('switch', { name: '养马同时完成日常' });
+  const toggle = await screen.findByRole('switch', { name: '启用每日竞赛' });
   expect(toggle).not.toBeDisabled();
   expect(api.dailyTasksOverview).toHaveBeenCalled();
 });
@@ -464,9 +521,6 @@ test('does not display a cloud sync success toast when uploading a career settin
     if (url.endsWith('/api/account/configuration/career/upsert')) {
       return { ok: true, json: async () => ({ success: true, config: { config_id: 'offline-sync-test' } }) };
     }
-    if (url.endsWith('/api/account/configuration/query')) {
-      return { ok: true, json: async () => ({ success: true, career_configs: [] }) };
-    }
     return baseFetch ? baseFetch(input, init) : { ok: true, json: async () => ({ success: true }) };
   });
 
@@ -475,7 +529,7 @@ test('does not display a cloud sync success toast when uploading a career settin
     await screen.findByRole('button', { name: /确认登录|继续登录/ }),
   );
   expect(await screen.findByDisplayValue('祖辈西野花')).toBeVisible();
-  const uploadButton = screen.getByTitle('上传到云端详设库');
+  const uploadButton = screen.getByTitle('更新云端详设');
   fireEvent.click(uploadButton);
   await waitFor(() =>
     expect(

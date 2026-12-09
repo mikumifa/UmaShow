@@ -82,7 +82,6 @@ import {
 } from 'renderer/components/autoResearch/SelectionCards';
 import {
   AutoResearchRequestError,
-  CAREER_SETTINGS_KEY,
   careerSettingUsesRental,
   cloudCareerSetting,
   careerSettingModeBadgeClass,
@@ -99,9 +98,7 @@ import {
   effectiveItemStartTime,
   fileToBase64,
   formatAccountError,
-  getSharedStorageItem,
   LAST_ACCOUNT_KEY,
-  LOCAL_PRESETS_KEY,
   MONTH_OPTIONS,
   needsRelogin,
   normalizeBlueFactorMinimums,
@@ -117,7 +114,6 @@ import {
   panelClass,
   parentViewerIdFromSelection,
   scrollToSection,
-  setSharedStorageItem,
   skillPurchaseTurn,
   skillPurchaseTurnLabel,
   SKILL_PURCHASE_YEAR_OPTIONS,
@@ -247,7 +243,6 @@ const emptyAccountOptions = (): AccountOptionsResponse['options'] => ({
   offline_scenarios: [],
 });
 
-const LOCAL_DAILY_TASKS_KEY = 'autoResearch.dailyTasks.v1';
 // iOS Files can grey out SQLite databases with unregistered file types.
 const accountDatabaseAccept = Capacitor.getPlatform() === 'ios'
   ? undefined
@@ -300,7 +295,7 @@ function isOfflineSingleModeSetup(
 
 const defaultDailyTasksConfig = (): DailyTasksConfig => ({
   schema_version: 3,
-  run_with_career: false,
+  run_with_career: true,
   daily_race: {
     enabled: false,
     daily_race_id: 0,
@@ -319,86 +314,31 @@ const defaultDailyTasksConfig = (): DailyTasksConfig => ({
   trophy_collection: { enabled: false },
 });
 
+const hasEnabledDailyTask = (config: DailyTasksConfig | null) =>
+  Object.values(config ?? {}).some(
+    (task) => task && typeof task === 'object' && 'enabled' in task && task.enabled === true,
+  );
+
+const switchEnabled = (value: { enabled: boolean } | boolean | undefined) =>
+  typeof value === 'boolean' ? value : Boolean(value?.enabled);
+
 const editableDailyTasksConfig = (
   config: DailyTasksConfig,
 ): DailyTasksConfig => ({
   schema_version: 3,
-  run_with_career: Boolean(config.run_with_career),
+  run_with_career: true,
   daily_race: { ...config.daily_race, trained_chara_id: 0, running_style: 0 },
   daily_legend_race: { ...config.daily_legend_race, trained_chara_id: 0, running_style: 0 },
-  ...(config.story_roulette && {
-    story_roulette: { enabled: Boolean(config.story_roulette.enabled) },
-  }),
-  ...(config.event_legend_race && {
-    event_legend_race: { enabled: Boolean(config.event_legend_race.enabled) },
-  }),
+  story_roulette: { enabled: switchEnabled(config.story_roulette) },
+  event_legend_race: { enabled: switchEnabled(config.event_legend_race) },
+  claim_mail: { enabled: switchEnabled(config.claim_mail) },
+  claim_missions: { enabled: switchEnabled(config.claim_missions) },
+  claim_pass: { enabled: switchEnabled(config.claim_pass) },
   team_stadium: { ...config.team_stadium },
   limited_shop: { ...config.limited_shop },
   race_mission: { enabled: Boolean(config.race_mission?.enabled) },
-  ...(config.trophy_collection && {
-    trophy_collection: { enabled: Boolean(config.trophy_collection.enabled) },
-  }),
+  trophy_collection: { enabled: switchEnabled(config.trophy_collection) },
 });
-
-const readLocalDailyTasks = (
-  uid: string,
-  fallback: DailyTasksConfig,
-): DailyTasksConfig => {
-  try {
-    const stored = JSON.parse(
-      getSharedStorageItem(LOCAL_DAILY_TASKS_KEY) || '{}',
-    ) as Record<string, DailyTasksConfig>;
-    return editableDailyTasksConfig(stored[uid] || fallback);
-  } catch {
-    return editableDailyTasksConfig(fallback);
-  }
-};
-
-const writeLocalDailyTasks = (
-  uid: string,
-  config: DailyTasksConfig,
-  cloud?: { server: string; force?: boolean },
-) => {
-  type CachedConfig = DailyTasksConfig & { lastCloudSnapshot?: string };
-  let stored: Record<string, CachedConfig> = {};
-  try {
-    stored = JSON.parse(
-      getSharedStorageItem(LOCAL_DAILY_TASKS_KEY) || '{}',
-    ) as Record<string, CachedConfig>;
-  } catch {
-    stored = {};
-  }
-  const saved = editableDailyTasksConfig(config);
-  const lastCloudSnapshot = cloud
-    ? JSON.stringify([cloud.server, saved])
-    : stored[uid]?.lastCloudSnapshot;
-  if (
-    cloud &&
-    !cloud.force &&
-    stored[uid]?.lastCloudSnapshot === lastCloudSnapshot
-  ) {
-    return editableDailyTasksConfig(stored[uid]);
-  }
-  setSharedStorageItem(
-    LOCAL_DAILY_TASKS_KEY,
-    JSON.stringify({ ...stored, [uid]: { ...saved, lastCloudSnapshot } }),
-  );
-  return saved;
-};
-
-const readCareerDailyTasks = (uid: string): DailyTasksConfig | undefined => {
-  try {
-    const stored = JSON.parse(
-      getSharedStorageItem(LOCAL_DAILY_TASKS_KEY) || '{}',
-    ) as Record<string, DailyTasksConfig>;
-    const config = stored[uid];
-    return config?.run_with_career || config?.race_mission?.enabled || config?.trophy_collection?.enabled
-      ? editableDailyTasksConfig(config)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-};
 
 const emptyAutomation = (): AccountAutomation => ({
   schedule: null,
@@ -808,6 +748,7 @@ export default function AutoResearch() {
   const [selectedCareerRecords, setSelectedCareerRecords] = useState<
     CareerSessionRecord[] | null
   >(null);
+  const [cloudDailyConfig, setCloudDailyConfig] = useState<DailyTasksConfig | null>(null);
   const [dailyTasksOverview, setDailyTasksOverview] =
     useState<DailyTasksResponse | null>(null);
   const [dailyTasksLoading, setDailyTasksLoading] = useState(false);
@@ -1909,33 +1850,46 @@ export default function AutoResearch() {
     setHistoryRefreshRevision((value) => value + 1);
   }, []);
 
+  const configurationServer = server || localStorage.getItem('autoResearch.server') || '';
+  const configReadVersion = useRef(0);
+  const configurationScope = useRef({ accountId: selectedAccountId, address: configurationServer });
+  configurationScope.current = { accountId: selectedAccountId, address: configurationServer };
+  const configRequest = useCallback(async <T,>(
+    accountId: string, path: string, payload: Record<string, unknown> = {}, signal?: AbortSignal,
+  ) => {
+    if (!accountId || !configurationServer) throw new Error('请先选择账号并连接自动育成服务器');
+    const credential = await window.electron.autoResearch.credential(accountId) as { uid: string; accessKey: string };
+    const response = await request<T & { success: boolean }>('/api/account/configuration/' + path, {
+      method: 'POST', signal,
+      body: JSON.stringify({ ...payload, uid: credential.uid, access_key: credential.accessKey }),
+    }, configurationServer);
+    if (!response.success) throw new Error('服务器未确认配置操作');
+    if (configurationScope.current.address !== configurationServer || configurationScope.current.accountId !== accountId)
+      throw new Error('账号或服务器已切换，请重新读取配置');
+    if (path !== 'query') ++configReadVersion.current;
+    return response;
+  }, [configurationServer, request]);
   const queryCloudConfiguration = useCallback(
-    async (accountId: string, address: string, signal?: AbortSignal) => {
-      const credential = (await window.electron.autoResearch.credential(
-        accountId,
-      )) as { uid: string; accessKey: string };
-      return request<CloudConfigurationResponse>(
-        '/api/account/configuration/query',
-        {
-          method: 'POST',
-          signal,
-          body: JSON.stringify({
-            uid: credential.uid,
-            access_key: credential.accessKey,
-          }),
-        },
-        address,
-      );
+    async (accountId: string) => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 8000);
+      try {
+        return await configRequest<CloudConfigurationResponse>(accountId, 'query', {}, controller.signal);
+      } finally {
+        window.clearTimeout(timeout);
+      }
     },
-    [request],
+    [configRequest],
   );
 
   const loadCloudConfiguration = useCallback(
     async (accountId: string) => {
-      if (!accountId || !server) return;
-      const account = accounts.find((item) => item.id === accountId);
+      if (!accountId || !configurationServer) return;
+      const account = accountsRef.current.find((item) => item.id === accountId);
       if (!account) return;
-      const result = await queryCloudConfiguration(accountId, server);
+      const version = ++configReadVersion.current;
+      const result = await queryCloudConfiguration(accountId);
+      if (version !== configReadVersion.current) return;
       if (selectedAccountIdRef.current !== accountId) return;
       const cloudSettings = (result.career_configs || []).flatMap((config) => {
         const setting = cloudCareerSetting(config, account.uid);
@@ -1946,64 +1900,23 @@ export default function AutoResearch() {
           (result.career_configs || []).map((config) => config.config_id),
         ),
       );
-      setCareerSettings((current) => {
-        const accountSettings = new Map(
-          current
-            .filter((setting) => setting.account_uid === account.uid)
-            .map((setting) => [setting.id, setting]),
-        );
-        cloudSettings.forEach((setting) =>
-          accountSettings.set(setting.id, setting),
-        );
-        const next = [
-          ...current.filter((setting) => setting.account_uid !== account.uid),
-          ...accountSettings.values(),
-        ];
-        setSharedStorageItem(CAREER_SETTINGS_KEY, JSON.stringify(next));
-        return next;
-      });
-
-      const cloudPresets = (result.career_configs || []).flatMap((config) => {
-        const preset = config.payload?.preset;
-        if (!preset?.name) return [];
-        return [
-          migratePresetSkillIdentifiers({
-            ...preset,
-            scenario_id: normalizeOnlineScenarioId(preset.scenario_id),
-            fixed_event_choices: normalizeFixedEventChoices(
-              preset.fixed_event_choices,
-            ),
-          }),
-        ];
-      });
-      if (cloudPresets.length) {
-        setPresets((current) => {
-          const presetMap = new Map(
-            current.map((preset) => [preset.name, preset]),
-          );
-          cloudPresets.forEach((preset) => presetMap.set(preset.name, preset));
-          const next = [...presetMap.values()];
-          setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(next));
-          return next;
-        });
+      setCareerSettings(cloudSettings);
+      const library = new Map<string, Preset>([[DEFAULT_PRESET_NAME, createDefaultPreset()]]);
+      const embedded = (result.career_configs ?? []).slice().reverse().flatMap((item) => item.payload?.preset ?? []);
+      for (const preset of [...embedded, ...(result.presets ?? [])]) {
+        if (preset.name) library.set(preset.name, migratePresetSkillIdentifiers({
+          ...preset, scenario_id: normalizeOnlineScenarioId(preset.scenario_id),
+          fixed_event_choices: normalizeFixedEventChoices(preset.fixed_event_choices),
+        }));
       }
+      setPresets([...library.values()]);
 
       const dailyConfig = result.daily_config;
-      if (dailyConfig?.payload.daily_tasks) {
-        const saved = writeLocalDailyTasks(
-          account.uid,
-          dailyConfig.payload.daily_tasks,
-          { server, force: true },
-        );
-        setDailyTasksOverview((current) =>
-          current
-            ? {
-                ...current,
-                daily_tasks: { ...current.daily_tasks, ...saved },
-              }
-            : current,
-        );
-      }
+      const saved = editableDailyTasksConfig(dailyConfig?.payload.daily_tasks ?? defaultDailyTasksConfig());
+      setCloudDailyConfig(saved);
+      setDailyTasksOverview((current) => current && ({
+        ...current, daily_tasks: { ...current.daily_tasks, ...saved },
+      }));
       return {
         careerConfigCount: cloudSettings.length,
         onlineConfigCount: cloudSettings.filter(
@@ -2015,11 +1928,25 @@ export default function AutoResearch() {
         hasDailyConfig: Boolean(dailyConfig?.payload.daily_tasks),
       };
     },
-    [accounts, queryCloudConfiguration, server],
+    [configurationServer, queryCloudConfiguration],
   );
 
+  useEffect(() => {
+    setCareerSettings([]);
+    setPresets([createDefaultPreset()]);
+    setCloudDailyConfig(null);
+    setPresetEditorOpen(false);
+    setPresetName(DEFAULT_PRESET_NAME);
+    if (selectedAccountId && configurationServer) {
+      void loadCloudConfiguration(selectedAccountId).catch((caught) => {
+        if (selectedAccountIdRef.current === selectedAccountId) setError('读取云端配置失败：' + caught.message);
+      });
+    }
+    return () => { ++configReadVersion.current; };
+  }, [selectedAccountId, configurationServer, loadCloudConfiguration]);
+
   const pullCloudConfiguration = useCallback(async () => {
-    if (!selectedAccountId || !server) {
+    if (!selectedAccountId || !configurationServer) {
       setError('拉取云端详设前，请先连接自动育成服务器');
       return;
     }
@@ -2034,7 +1961,7 @@ export default function AutoResearch() {
     } finally {
       setBusy('');
     }
-  }, [loadCloudConfiguration, selectedAccountId, server]);
+  }, [loadCloudConfiguration, selectedAccountId, configurationServer]);
 
   const downloadTrainingHistory = useCallback(
     async (recordId: string) => {
@@ -2095,6 +2022,11 @@ export default function AutoResearch() {
     [navigate],
   );
 
+  const fetchDailyConfig = useCallback(async (accountId: string) => {
+    const result = await queryCloudConfiguration(accountId);
+    return editableDailyTasksConfig(result.daily_config?.payload.daily_tasks ?? defaultDailyTasksConfig());
+  }, [queryCloudConfiguration]);
+
   const loadDailyTasks = useCallback(
     async (accountId: string): Promise<boolean> => {
       if (!accountId) return false;
@@ -2112,49 +2044,12 @@ export default function AutoResearch() {
       setDailyTasksLoading(true);
       setDailyTasksLoadError('');
       try {
-        let localConfig = readLocalDailyTasks(
-          account.uid,
-          defaultDailyTasksConfig(),
-        );
-        const address = server || localStorage.getItem('autoResearch.server');
-        if (address) {
-          const controller = new AbortController();
-          const timeout = window.setTimeout(() => controller.abort(), 8000);
-          try {
-            const { daily_config } = await queryCloudConfiguration(
-              accountId,
-              address,
-              controller.signal,
-            );
-            if (!isCurrent()) return false;
-            if (daily_config?.payload.daily_tasks) {
-              localConfig = writeLocalDailyTasks(
-                account.uid,
-                daily_config.payload.daily_tasks,
-                { server: address },
-              );
-            }
-          } catch (caught) {
-            if (!isCurrent()) return false;
-            setError(`下载日常配置失败，已使用本地配置：${(caught as Error).message}`);
-          } finally {
-            window.clearTimeout(timeout);
-          }
-        }
-        const result = (await window.electron.autoResearch.dailyTasksOverview(
-          accountId,
-          localConfig,
-        )) as DailyTasksResponse;
+        const config = await fetchDailyConfig(accountId);
         if (!isCurrent()) return false;
-        const latestConfig = readLocalDailyTasks(account.uid, localConfig);
-        setDailyTasksOverview((current) => ({
-          ...result,
-          daily_tasks: {
-            ...current?.daily_tasks,
-            ...result.daily_tasks,
-            ...latestConfig,
-          },
-        }));
+        setCloudDailyConfig(config);
+        const result = await window.electron.autoResearch.dailyTasksOverview(accountId, config) as DailyTasksResponse;
+        if (!isCurrent()) return false;
+        setDailyTasksOverview(result);
         setLocalAccountSessionStates((current) => ({
           ...current,
           [accountId]: 'ready',
@@ -2182,7 +2077,7 @@ export default function AutoResearch() {
         }
       }
     },
-    [queryCloudConfiguration, server],
+    [fetchDailyConfig],
   );
 
   const requestLocalLoginConfirmation = useCallback((accountId: string) => {
@@ -2601,74 +2496,25 @@ export default function AutoResearch() {
 
   const uploadDailyConfig = useCallback(
     async (config: DailyTasksConfig) => {
-      if (!selectedAccountId || !server) return;
-      const credential = (await window.electron.autoResearch.credential(
-        selectedAccountId,
-      )) as { uid: string; accessKey: string };
-      const enabled = Boolean(
-        config.run_with_career ||
-          config.daily_race.enabled ||
-          config.daily_legend_race.enabled ||
-          config.story_roulette?.enabled ||
-          config.event_legend_race?.enabled ||
-          config.team_stadium.enabled ||
-          config.limited_shop.enabled ||
-          config.race_mission?.enabled ||
-          config.trophy_collection?.enabled,
-      );
-      await request('/api/account/configuration/daily/upsert', {
-        method: 'POST',
-        body: JSON.stringify({
-          uid: credential.uid,
-          access_key: credential.accessKey,
-          enabled,
-          payload: {
-            daily_tasks: editableDailyTasksConfig(config),
-          },
-        }),
+      await configRequest(selectedAccountId, 'daily/upsert', {
+        enabled: hasEnabledDailyTask(config), payload: { daily_tasks: editableDailyTasksConfig(config) },
       });
     },
-    [request, selectedAccountId, server],
-  );
-
-  const saveDailyTasks = useCallback(
-    async (config: DailyTasksConfig) => {
-      if (!selectedAccountId || !selectedAccount) return;
-      setBusy('daily-save');
-      setError('');
-      try {
-        const saved = writeLocalDailyTasks(selectedAccount.uid, config);
-        setDailyTasksOverview((current) =>
-          current
-            ? {
-                ...current,
-                daily_tasks: { ...current.daily_tasks, ...saved },
-              }
-            : current,
-        );
-      } catch (caught) {
-        setError((caught as Error).message);
-      } finally {
-        setBusy('');
-      }
-    },
-    [selectedAccount, selectedAccountId],
+    [configRequest, selectedAccountId],
   );
 
   const uploadDailyTasks = useCallback(
     async (config: DailyTasksConfig) => {
       if (!selectedAccountId || !selectedAccount) return;
-      if (!server) {
-        setError('上传日常配置前，请先连接自动育成服务器');
-        return;
-      }
       setBusy('daily-upload');
       setError('');
       try {
-        const saved = writeLocalDailyTasks(selectedAccount.uid, config);
+        const saved = editableDailyTasksConfig(config);
         await uploadDailyConfig(saved);
-        writeLocalDailyTasks(selectedAccount.uid, saved, { server, force: true });
         if (selectedAccountIdRef.current !== selectedAccountId) return;
+        ++dailyLoadVersion.current;
+        setDailyTasksLoading(false);
+        setCloudDailyConfig(saved);
         setDailyTasksOverview((current) =>
           current
             ? {
@@ -2687,16 +2533,22 @@ export default function AutoResearch() {
   );
 
   const runDailyTasks = useCallback(
-    async (config: DailyTasksConfig) => {
+    async (config?: DailyTasksConfig) => {
       if (!selectedAccountId || !selectedAccount) return;
       setBusy('daily-run');
       setError('');
       try {
-        const saved = writeLocalDailyTasks(selectedAccount.uid, config);
+        const saved = config ? editableDailyTasksConfig(config) : await fetchDailyConfig(selectedAccountId);
+        if (config) await uploadDailyConfig(saved);
+        if (selectedAccountIdRef.current !== selectedAccountId) return;
+        ++dailyLoadVersion.current;
+        setDailyTasksLoading(false);
+        setCloudDailyConfig(saved);
         const result = (await window.electron.autoResearch.runDailyTasks(
           selectedAccountId,
           saved,
         )) as DailyTasksResponse;
+        if (selectedAccountIdRef.current !== selectedAccountId) return;
         setDailyTasksOverview({
           ...result,
           daily_tasks: { ...result.daily_tasks, ...saved },
@@ -2707,7 +2559,7 @@ export default function AutoResearch() {
         setBusy('');
       }
     },
-    [selectedAccount, selectedAccountId],
+    [fetchDailyConfig, selectedAccount, selectedAccountId, uploadDailyConfig],
   );
 
   const connect = useCallback(
@@ -2763,52 +2615,6 @@ export default function AutoResearch() {
     loadUMDB()
       .then(setUmaDatabase)
       .catch(() => undefined);
-    let localPresets: Preset[] = [];
-    try {
-      const storedPresets = JSON.parse(
-        getSharedStorageItem(LOCAL_PRESETS_KEY) || '[]',
-      );
-      if (Array.isArray(storedPresets)) {
-        localPresets = storedPresets.map((preset: Preset) =>
-          migratePresetSkillIdentifiers({
-            ...preset,
-            scenario_id: normalizeOnlineScenarioId(preset.scenario_id),
-            fixed_event_choices: normalizeFixedEventChoices(
-              preset.fixed_event_choices,
-            ),
-          }),
-        );
-      }
-      const stored = JSON.parse(
-        getSharedStorageItem(CAREER_SETTINGS_KEY) || '[]',
-      );
-      if (Array.isArray(stored)) {
-        setCareerSettings(stored as CareerSetting[]);
-      }
-    } catch {
-      setCareerSettings([]);
-    }
-    const presetMap = new Map(
-      localPresets
-        .filter((preset) => preset?.name)
-        .map((preset) => [preset.name, preset]),
-    );
-    if (!presetMap.has(DEFAULT_PRESET_NAME)) {
-      presetMap.set(DEFAULT_PRESET_NAME, createDefaultPreset());
-    }
-    const nextPresets = [
-      presetMap.get(DEFAULT_PRESET_NAME) as Preset,
-      ...[...presetMap.values()].filter(
-        (preset) => preset.name !== DEFAULT_PRESET_NAME,
-      ),
-    ];
-    setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
-    setPresets(nextPresets);
-    setPresetName((current) =>
-      nextPresets.some((preset) => preset.name === current)
-        ? current
-        : DEFAULT_PRESET_NAME,
-    );
   }, []);
 
   useEffect(() => {
@@ -3636,10 +3442,7 @@ export default function AutoResearch() {
         cadence: draft.cadence,
         start_time: itemStartTime,
         end_time: itemEndTime,
-        daily_tasks: readLocalDailyTasks(
-          accounts.find((account) => account.id === accountId)?.uid || '',
-          defaultDailyTasksConfig(),
-        ),
+
         items: [
           {
             id: `schedule-${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -4532,10 +4335,7 @@ export default function AutoResearch() {
           method: 'PUT',
           body: JSON.stringify({
             ...summary,
-            daily_tasks: readLocalDailyTasks(
-              selectedAccount?.uid || '',
-              defaultDailyTasksConfig(),
-            ),
+
             items: nextItems,
             expected_revision: schedule.revision,
           }),
@@ -4568,10 +4368,7 @@ export default function AutoResearch() {
           method: 'PUT',
           body: JSON.stringify({
             ...summary,
-            daily_tasks: readLocalDailyTasks(
-              selectedAccount?.uid || '',
-              defaultDailyTasksConfig(),
-            ),
+
             items: nextItems,
             expected_revision: schedule.revision,
           }),
@@ -4716,37 +4513,28 @@ export default function AutoResearch() {
     setting: CareerSetting,
     availablePresets = presets,
   ) => {
-    if (!selectedAccountId || !server) return false;
-    const credential = (await window.electron.autoResearch.credential(
-      selectedAccountId,
-    )) as { uid: string; accessKey: string };
-    const result = await request<{
-      success: boolean;
-      config: CloudCareerConfig;
-    }>('/api/account/configuration/career/upsert', {
-      method: 'POST',
-      body: JSON.stringify({
-        uid: credential.uid,
-        access_key: credential.accessKey,
-        config_id: setting.id,
-        name: setting.name,
-        payload: {
-          setting: structuredClone(setting),
-          preset:
-            setting.mode === 'offline'
-              ? undefined
-              : availablePresets.find(
-                  (preset) => preset.name === setting.preset_name,
-                ),
+    const result = await configRequest<{config: CloudCareerConfig}>(
+      selectedAccountId, 'career/upsert', {
+        config_id: setting.id, name: setting.name, payload: {
+          setting, preset: setting.mode === 'offline' ? undefined : availablePresets.find((item) => item.name === setting.preset_name),
         },
-      }),
-    });
+      },
+    );
     setCloudCareerConfigIds((current) => {
       const next = new Set(current);
       next.add(result.config.config_id);
       return next;
     });
-    return true;
+  };
+
+  const editCloudPreset = async (name: string, preset: Preset | null) => {
+    try {
+      await configRequest(selectedAccountId, 'preset', { name, preset });
+      return selectedAccountIdRef.current === selectedAccountId;
+    } catch (caught) {
+      setError('预设保存失败：' + (caught as Error).message);
+      return false;
+    }
   };
 
   const savePreset = async () => {
@@ -4763,26 +4551,10 @@ export default function AutoResearch() {
       const nextPresets = presets.map((item) =>
         item.name === preset.name ? preset : item,
       );
+      if (!(await editCloudPreset(preset.name, preset))) return false;
       setPresets(nextPresets);
-      setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
       presetDraft.markSaved();
       presetDirtyRef.current = false;
-      try {
-        for (const setting of careerSettings.filter(
-          (item) =>
-            item.account_uid === selectedAccount?.uid &&
-            item.mode !== 'offline' &&
-            item.preset_name === preset.name,
-        )) {
-          await syncCareerSetting(setting, nextPresets);
-        }
-      } catch (caught) {
-        setPresetSyncError(true);
-        setError(
-          `预设已保存到本地，但云端同步失败：${(caught as Error).message}`,
-        );
-        return false;
-      }
       const runnerPresetName =
         activeAutomationSetting?.preset_name || String(runner?.preset || '');
       if (automationActive && runnerPresetName === preset.name) {
@@ -4857,8 +4629,8 @@ export default function AutoResearch() {
         ),
       });
       const nextPresets = [...presets, importedPreset];
+      if (!(await editCloudPreset(name, importedPreset))) return;
       setPresets(nextPresets);
-      setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
       setPresetName(name);
       setPresetEditorOpen(true);
       setPresetSyncError(false);
@@ -4902,7 +4674,7 @@ export default function AutoResearch() {
     setError('');
   };
 
-  const createPresetSlot = () => {
+  const createPresetSlot = async () => {
     const name = newPresetName.trim();
     if (!name) {
       setError('请先填写新预设名称');
@@ -4912,9 +4684,10 @@ export default function AutoResearch() {
       setError(`预设“${name}”已经存在`);
       return;
     }
-    const nextPresets = [...presets, createDefaultPreset(name)];
+    const preset = createDefaultPreset(name);
+    if (!(await editCloudPreset(name, preset))) return;
+    const nextPresets = [...presets, preset];
     setPresets(nextPresets);
-    setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
     setPresetName(name);
     setPresetEditorOpen(true);
     setPresetSyncError(false);
@@ -4922,7 +4695,7 @@ export default function AutoResearch() {
     setError('');
   };
 
-  const renamePreset = (currentName: string, nextName: string) => {
+  const renamePreset = async (currentName: string, nextName: string) => {
     const name = nextName.trim();
     if (currentName === DEFAULT_PRESET_NAME) return true;
     if (!name) {
@@ -4934,11 +4707,12 @@ export default function AutoResearch() {
       setError(`预设“${name}”已经存在`);
       return false;
     }
+    const previous = presets.find((item) => item.name === currentName);
+    if (!previous || !(await editCloudPreset(currentName, { ...previous, name }))) return false;
     const nextPresets = presets.map((preset) =>
       preset.name === currentName ? { ...preset, name } : preset,
     );
     setPresets(nextPresets);
-    setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
 
     const nextCareerSettings = careerSettings.map((setting) =>
       setting.preset_name === currentName
@@ -4946,10 +4720,6 @@ export default function AutoResearch() {
         : setting,
     );
     setCareerSettings(nextCareerSettings);
-    setSharedStorageItem(
-      CAREER_SETTINGS_KEY,
-      JSON.stringify(nextCareerSettings),
-    );
 
     if (presetName === currentName) setPresetName(name);
     if (careerPresetName === currentName) setCareerPresetName(name);
@@ -4957,7 +4727,7 @@ export default function AutoResearch() {
     return true;
   };
 
-  const deletePreset = (requestedName = presetName) => {
+  const deletePreset = async (requestedName = presetName) => {
     const name = requestedName.trim();
     if (!name) return;
     if (name === DEFAULT_PRESET_NAME) {
@@ -4978,21 +4748,17 @@ export default function AutoResearch() {
       return;
     }
     if (!window.confirm(`确定删除预设“${name}”吗？`)) return;
+    if (!(await editCloudPreset(name, null))) return;
     const nextPresets = presets.filter((preset) => preset.name !== name);
     setPresets(nextPresets);
-    setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
     setPresetName(DEFAULT_PRESET_NAME);
     setPresetEditorOpen(false);
     setError('');
   };
 
-  const persistCareerSettings = (nextSettings: CareerSetting[]) => {
-    setCareerSettings(nextSettings);
-    setSharedStorageItem(CAREER_SETTINGS_KEY, JSON.stringify(nextSettings));
-  };
 
   const uploadCareerSetting = async (settingId: string) => {
-    if (!selectedAccountId || !server) {
+    if (!selectedAccountId || !configurationServer) {
       setError('上传详设前，请先连接自动育成服务器');
       return;
     }
@@ -5034,6 +4800,7 @@ export default function AutoResearch() {
     try {
       const mode = storedSetting.mode === 'offline' ? 'offline' : 'online';
       let importedPresetName = storedSetting.preset_name;
+      let availablePresets = presets;
       const rawPreset = snapshot?.preset as Partial<Preset> | undefined;
       if (mode === 'online' && rawPreset?.name) {
         const existingPreset = presets.find(
@@ -5060,9 +4827,9 @@ export default function AutoResearch() {
               rawPreset.fixed_event_choices,
             ),
           });
-          const nextPresets = [...presets, importedPreset];
-          setPresets(nextPresets);
-          setSharedStorageItem(LOCAL_PRESETS_KEY, JSON.stringify(nextPresets));
+          if (!(await editCloudPreset(importedName, importedPreset))) return;
+          availablePresets = [...presets, importedPreset];
+          setPresets(availablePresets);
         }
         importedPresetName = importedPreset?.name || rawPreset.name;
       }
@@ -5078,7 +4845,8 @@ export default function AutoResearch() {
         preset_name: mode === 'online' ? importedPresetName : '',
         updated_at: new Date().toISOString(),
       };
-      persistCareerSettings([
+      await syncCareerSetting(setting, availablePresets);
+      setCareerSettings([
         setting,
         ...careerSettings.filter((item) => item.id !== setting.id),
       ]);
@@ -5177,7 +4945,7 @@ export default function AutoResearch() {
 
   const editCareerPreset = () => {
     if (careerMode === 'offline') {
-      setError('离线详设不使用本地预设');
+      setError('离线详设不使用育成预设');
       return;
     }
     if (
@@ -5201,7 +4969,7 @@ export default function AutoResearch() {
       return;
     }
     if (setting.mode === 'offline') {
-      setError('离线详设不使用本地预设');
+      setError('离线详设不使用育成预设');
       return;
     }
     if (!presets.some((preset) => preset.name === setting.preset_name)) {
@@ -5314,11 +5082,14 @@ export default function AutoResearch() {
     setError('');
   };
 
-  const renameCareerSetting = (settingId: string, nextName: string) => {
+  const renameCareerSetting = async (settingId: string, nextName: string) => {
     const name = nextName.trim();
     const setting = careerSettings.find((item) => item.id === settingId);
     if (!setting || !name || name === setting.name) return;
-    persistCareerSettings(
+    try {
+      await syncCareerSetting({ ...setting, name });
+    } catch (caught) { setError((caught as Error).message); return; }
+    setCareerSettings(
       careerSettings.map((item) =>
         item.id === settingId ? { ...item, name } : item,
       ),
@@ -5427,18 +5198,18 @@ export default function AutoResearch() {
       setting,
       ...careerSettings.filter((item) => item.id !== setting.id),
     ];
-    persistCareerSettings(nextSettings);
-    careerDraft.markSaved();
-    setCareerValidationVisible(false);
-    setSelectedCareerSettingId(setting.id);
-    setError('');
-    setSuccessMessage('');
     setBusy('career-save');
     try {
       await syncCareerSetting(setting);
+      setCareerSettings(nextSettings);
+      careerDraft.markSaved();
+      setCareerValidationVisible(false);
+      setSelectedCareerSettingId(setting.id);
+      setError('');
+      setSuccessMessage('');
     } catch (caught) {
       setError(
-        `详设已保存到本地，但云端同步失败：${(caught as Error).message}`,
+        `云端详设保存失败：${(caught as Error).message}`,
       );
       return false;
     } finally {
@@ -5942,10 +5713,7 @@ export default function AutoResearch() {
           method: 'PUT',
           body: JSON.stringify({
             ...summary,
-            daily_tasks: readLocalDailyTasks(
-              selectedAccount?.uid || '',
-              defaultDailyTasksConfig(),
-            ),
+
             items: nextItems,
             expected_revision: schedule.revision,
           }),
@@ -6018,38 +5786,16 @@ export default function AutoResearch() {
     const setting = careerSettings.find((item) => item.id === settingId);
     if (!setting) return;
     if (!window.confirm(`确定删除养马详设“${setting.name}”吗？`)) return;
-    if (cloudCareerConfigIds.has(setting.id)) {
-      if (!selectedAccountId || !server) {
-        setError('删除云端详设前，请先连接自动育成服务器');
-        return;
-      }
-      setBusy(`career-cloud-delete:${setting.id}`);
-      setError('');
-      try {
-        const credential = (await window.electron.autoResearch.credential(
-          selectedAccountId,
-        )) as { uid: string; accessKey: string };
-        await request('/api/account/configuration/career/delete', {
-          method: 'POST',
-          body: JSON.stringify({
-            uid: credential.uid,
-            access_key: credential.accessKey,
-            config_id: setting.id,
-          }),
-        });
-        setCloudCareerConfigIds((current) => {
-          const next = new Set(current);
-          next.delete(setting.id);
-          return next;
-        });
-      } catch (caught) {
-        setError(`云端详设删除失败：${(caught as Error).message}`);
-        return;
-      } finally {
-        setBusy('');
-      }
-    }
-    persistCareerSettings(
+    setBusy('career-cloud-delete:' + setting.id);
+    try {
+      await configRequest(selectedAccountId, 'career/delete', { config_id: setting.id });
+      if (selectedAccountIdRef.current !== selectedAccountId) return;
+      setCloudCareerConfigIds((current) => new Set([...current].filter((id) => id !== setting.id)));
+    } catch (caught) {
+      setError('云端详设删除失败：' + (caught as Error).message);
+      return;
+    } finally { setBusy(''); }
+    setCareerSettings(
       careerSettings.filter((item) => item.id !== setting.id),
     );
     if (selectedCareerSettingId === setting.id) {
@@ -8584,10 +8330,7 @@ export default function AutoResearch() {
                       runnerStopping={runnerStopping}
                       runnerPaused={runnerPaused}
                       busy={busy}
-                      runDailyTasksWithCareer={Boolean(
-                        readCareerDailyTasks(selectedAccount?.uid || '')
-                          ?.run_with_career,
-                      )}
+                      runDailyTasksWithCareer={hasEnabledDailyTask(cloudDailyConfig)}
                       openScheduleSettings={openScheduleSettingsDialog}
                       pauseCareer={pauseCareerPlan}
                       resumeCareer={resumeCareerPlan}
@@ -8667,7 +8410,6 @@ export default function AutoResearch() {
                             () => undefined,
                           );
                         }}
-                        onSave={saveDailyTasks}
                         onUpload={uploadDailyTasks}
                         onRun={runDailyTasks}
                       />

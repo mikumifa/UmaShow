@@ -4,6 +4,9 @@ import { DailyTasksConfig } from './types';
 
 const taskNames: Record<string, string> = {
   account: '刷新账号资源',
+  claim_mail: '自动领取邮箱',
+  claim_missions: '自动领取任务',
+  claim_pass: '自动领取通行证',
   daily_race: '每日赛事',
   daily_legend_race: '每日传奇赛事',
   event_legend_race: '活动传奇赛事',
@@ -47,6 +50,9 @@ export default function DailyTasksProgress({
                   | 'daily_race'
                   | 'event_legend_race'
                   | 'story_roulette'
+                  | 'claim_mail'
+                  | 'claim_missions'
+                  | 'claim_pass'
                   | 'daily_legend_race'
                   | 'team_stadium'
                   | 'limited_shop'

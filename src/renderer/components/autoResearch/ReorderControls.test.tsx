@@ -433,7 +433,7 @@ test('preset save state persists, sync can retry, and back uses the parent callb
   expect(button('已保存')).toBeEnabled();
   rerender(<PresetsTab {...props} presetDirty={false} presetSyncError />);
   expect(screen.getByRole('status')).toHaveTextContent(
-    '已保存到本地，运行配置同步失败',
+    '预设已保存到云端，运行配置同步失败',
   );
   expect(button('重试同步')).toBeEnabled();
   fireEvent.click(button('重试同步'));

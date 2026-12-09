@@ -47,7 +47,7 @@ type PresetsTabProps = {
   setNewPresetName: Dispatch<SetStateAction<string>>;
   createPresetSlot: () => void;
   openPresetEditor: (name: string) => void;
-  renamePreset: (name: string, nextName: string) => boolean;
+  renamePreset: (name: string, nextName: string) => Promise<boolean> | boolean;
   careerSettings: CareerSetting[];
   exportPreset: (preset: Preset) => void;
   deletePreset: (name: string) => void;
@@ -291,11 +291,12 @@ function PresetsTab(props: PresetsTabProps) {
                         <input
                           key={preset.name}
                           defaultValue={preset.name}
-                          onBlur={(event) => {
+                          onBlur={async (event) => {
+                            const input = event.currentTarget;
                             if (
-                              !renamePreset(preset.name, event.target.value)
+                              !(await renamePreset(preset.name, input.value))
                             ) {
-                              event.currentTarget.value = preset.name;
+                              input.value = preset.name;
                             }
                           }}
                           onKeyDown={(event) => {
@@ -423,7 +424,7 @@ function PresetsTab(props: PresetsTabProps) {
             {presetDirty
               ? '未保存'
               : presetSyncError
-                ? '已保存到本地，运行配置同步失败'
+                ? '预设已保存到云端，运行配置同步失败'
                 : '已保存'}
           </span>
           <button

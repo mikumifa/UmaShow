@@ -3,7 +3,6 @@ import DailyTasksTab from './DailyTasksTab';
 import type { DailyTasksResponse } from './types';
 
 test('renders pending race missions and saves/uploads race_mission toggle', async () => {
-  const onSave = jest.fn().mockResolvedValue(undefined);
   const onUpload = jest.fn().mockResolvedValue(undefined);
   const overview: DailyTasksResponse = {
     success: true,
@@ -86,7 +85,6 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
       busy=""
       locked={false}
       onRetry={jest.fn()}
-      onSave={onSave}
       onUpload={onUpload}
       onRun={jest.fn().mockResolvedValue(undefined)}
     />,
@@ -109,12 +107,18 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
   fireEvent.click(getByRole('switch', { name: '启用轮盘德比' }));
   fireEvent.click(getByRole('switch', { name: '启用活动传奇赛事' }));
 
-  fireEvent.click(getByRole('button', { name: '上传配置到服务器' }));
+  for (const label of ['自动领取邮箱', '自动领取任务', '自动领取通行证']) {
+    fireEvent.click(getByRole('switch', { name: '启用' + label }));
+  }
+  fireEvent.click(getByRole('button', { name: '保存到云端' }));
   await waitFor(() =>
     expect(onUpload).toHaveBeenCalledWith(
       expect.objectContaining({
         race_mission: { enabled: true },
         trophy_collection: { enabled: true },
+        claim_mail: { enabled: true },
+        claim_missions: { enabled: true },
+        claim_pass: { enabled: true },
         story_roulette: { enabled: true },
         event_legend_race: { enabled: true },
       }),

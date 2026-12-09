@@ -1,0 +1,145 @@
+import { run } from './AutoResearchDailyTasks';
+import { withAutoResearchLocalGameClient } from './AutoResearchLocalGameClient';
+
+jest.mock('./AutoResearchLocalGameClient', () => ({
+  withAutoResearchLocalGameClient: jest.fn(),
+}));
+jest.mock('electron', () => ({ app: { getAppPath: () => process.cwd() } }));
+jest.mock('better-sqlite3', () =>
+  jest.fn(() => ({
+    prepare: (sql: string) => ({
+      all: () => [],
+      get: () => sql.includes('story_event_story_data') ? { id: 253 } : { use_item_num: 10 },
+    }),
+    close: jest.fn(),
+  })),
+);
+
+function setup(data: Record<string, unknown>, notifications = {}) {
+  const loadIndex = jest
+    .fn()
+    .mockResolvedValue({ data, data_headers: { notifications } });
+  const call = jest.fn();
+  (withAutoResearchLocalGameClient as jest.Mock).mockImplementation(
+    (_id, action) => action({ loadIndex, call }),
+  );
+  const checks = new Map<string, string>();
+  const storage = {
+    readValue: (key: string) => checks.get(key) ?? null,
+    writeValue: (key: string, value: string) => {
+      checks.set(key, value);
+    },
+  };
+  return { call, loadIndex, storage };
+}
+
+const rewards = {
+  claim_mail: { enabled: true },
+  claim_pass: { enabled: true },
+  claim_missions: { enabled: true },
+};
+
+test('empty reward badges require only the existing load/index', async () => {
+  const { call, loadIndex, storage } = setup({
+    menu_badge_info: { present_num: 0, mission_num: 0 },
+  });
+  const { daily_tasks } = await run('account', rewards, storage);
+  expect(Object.values(daily_tasks.task_results).map((r) => r.status)).toEqual([
+    'skipped',
+    'skipped',
+    'skipped',
+  ]);
+  expect(loadIndex).toHaveBeenCalledTimes(1);
+  expect(call).not.toHaveBeenCalled();
+});
+
+test('uses mission IDs and claim flags from the index without opening reward pages', async () => {
+  const { call, storage } = setup(
+    { menu_badge_info: { present_num: 5, mission_num: 1 } },
+    {
+      mission: [
+        { mission_id: 8, mission_status: 1 },
+        { mission_id: 9, mission_status: 2 },
+      ],
+      training_report_receivable_reward_flag: 1,
+    },
+  );
+  call
+    .mockResolvedValueOnce({
+      data: { updated_mission_array: [{ mission_id: 8, mission_status: 2 }] },
+    })
+    .mockResolvedValueOnce({ data: { reward_info_array: [{}] } })
+    .mockResolvedValueOnce({
+      data: { receive_present_num: 5, rest_present_num: 0 },
+    });
+  const { daily_tasks } = await run('account', rewards, storage);
+  expect(daily_tasks.status).toBe('completed');
+  expect(call.mock.calls).toEqual([
+    ['mission/receive', { mission_id_array: [8] }],
+    ['training_report/index'],
+    [
+      'present/receive_all',
+      {
+        current_rest_present_num: 5,
+        time_filter_type: 0,
+        category_filter_type: [0],
+        is_asc: true,
+      },
+    ],
+  ]);
+});
+
+test('requests the mission list once when a positive badge lacks IDs', async () => {
+  const { call, storage } = setup({ menu_badge_info: { mission_num: 1 } });
+  call
+    .mockResolvedValueOnce({
+      data: { mission_list: [{ mission_id: 12, mission_status: 1 }] },
+    })
+    .mockResolvedValueOnce({
+      data: { updated_mission_array: [{ mission_id: 12, mission_status: 2 }] },
+    });
+  await run(
+    'account',
+    { claim_missions: { enabled: true }, race_mission: { enabled: true } },
+    storage,
+  );
+  expect(call.mock.calls).toEqual([
+    ['mission/index'],
+    ['mission/receive', { mission_id_array: [12] }],
+  ]);
+});
+
+test('first visit clears only the opening before roulette and can retry after an unconfirmed clear', async () => {
+  const data = { story_event_id: 7, story_event_first_flag: true };
+  const { call, storage } = setup(data);
+  const config = {
+    story_roulette: { enabled: true },
+    event_legend_race: { enabled: true },
+  };
+  call.mockResolvedValueOnce({ data: { story_data: { episode_id: 254, state: 1 } } });
+  const first = await run('account', config, storage);
+  expect(first.daily_tasks.task_results.story_roulette.status).toBe('error');
+  expect(first.daily_tasks.task_results.story_roulette.detail).toContain(
+    '开场剧情',
+  );
+  expect(first.daily_tasks.task_results.event_legend_race.detail).toContain(
+    '没有开放',
+  );
+  expect(call.mock.calls).toEqual([['story_event/story_clear', { episode_id: 253 }]]);
+  call.mockClear();
+  call.mockResolvedValueOnce({ data: { story_data: { episode_id: 253, state: 1 } } });
+  call.mockResolvedValueOnce({ data: { event_id: 7 } });
+  call.mockResolvedValueOnce({
+    data: { event_user_info: { roulette_coin_num: 0 } },
+  });
+  const retry = await run('account', config, storage);
+  expect(retry.daily_tasks.task_results.story_roulette.detail).toContain('已完成开场剧情');
+  expect(retry.daily_tasks.task_results.event_legend_race.detail).toBe(
+    '今日已检查',
+  );
+  expect(call.mock.calls).toEqual([
+    ['story_event/story_clear', { episode_id: 253 }],
+    ['story_event/index'],
+    ['story_event/roulette'],
+  ]);
+});

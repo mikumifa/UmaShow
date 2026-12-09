@@ -12,6 +12,7 @@ import {
   selectRaceHorse,
 } from './AutoResearchEventDailies';
 import type { SuccessionGameClient } from './SuccessionGameClient';
+import { claimMail, claimMissions, claimPass } from './AutoResearchRewards';
 import { readValue, writeValue } from './AutoResearchUiSettings';
 
 type DailyConfig = Record<string, any>;
@@ -443,14 +444,18 @@ const serverEpoch = (packet: Record<string, any>) =>
 export async function overview(id: string, config: DailyConfig) {
   return withAutoResearchLocalGameClient(id, async (client) => {
     const loaded = await client.loadIndex();
-    const missionPacket = await client.call('mission/index').catch(() => null);
+    const missionPacket = config.race_mission?.enabled
+      ? await client.call('mission/index').catch(() => null)
+      : null;
     return {
       success: true,
       daily_tasks: { ...config, status: 'paused', task_results: {} },
       options: buildOptions(
         loaded.data || {},
         missionPacket,
-        await bonusRaceMissions(client, serverEpoch(loaded)),
+        config.race_mission?.enabled
+          ? await bonusRaceMissions(client, serverEpoch(loaded))
+          : [],
         config.trophy_collection?.enabled ? serverEpoch(loaded) : undefined,
       ),
     };
@@ -538,7 +543,23 @@ async function runTasks(
             .get(numberValue(loadedData.story_event_id), now) as
             | { use_item_num: number }
             | undefined;
-          return runRoulette(client, row?.use_item_num || 0);
+          const cost = row?.use_item_num || 0;
+          if (cost > 0 && numberValue(loadedData.story_event_first_flag) === 1) {
+            const opening = database.prepare(
+              'SELECT id FROM story_event_story_data WHERE story_event_id = ? AND story_condition_type = 1 ORDER BY id LIMIT 1',
+            ).get(loadedData.story_event_id) as { id: number } | undefined;
+            if (!opening?.id) throw new Error('找不到本期活动的开场剧情');
+            const clear = await client.call('story_event/story_clear', { episode_id: opening.id });
+            const story = clear.data?.story_data;
+            if (story?.episode_id !== opening.id || !(story.state > 0))
+              throw new Error('未能确认本期活动的开场剧情已完成');
+            const top = await client.call('story_event/index');
+            if (top.data?.event_id !== numberValue(loadedData.story_event_id))
+              throw new Error('活动已切换，请重新执行轮盘德比');
+            const result = await runRoulette(client, cost);
+            return { ...result, detail: `已完成开场剧情，${result.detail}` };
+          }
+          return runRoulette(client, cost);
         });
         if (result.status !== 'error') storage.writeValue(checkKey, day);
       }
@@ -780,12 +801,49 @@ async function runTasks(
       });
     }
 
-    const missionPacket = await client.call('mission/index').catch(() => null);
-    const refreshed = await client.loadIndex();
+    const accountMayHaveChanged = Object.values(results).some(
+      (result) => result.status !== 'skipped',
+    );
+    const refreshed = accountMayHaveChanged ? await client.loadIndex() : loaded;
+    const badge = refreshed.data?.menu_badge_info || {};
+    const notices = refreshed.data_headers?.notifications || {};
+    let missionPacket: Awaited<ReturnType<typeof client.call>> | null = null;
+    if (config.claim_missions?.enabled) {
+      await execute('claim_missions', async () => {
+        const notified = notices.mission ?? [];
+        const pending = numberValue(badge.mission_num);
+        let missions = notified;
+        if (
+          pending >
+          notified.filter((m: Record<string, any>) => m.mission_status === 1)
+            .length
+        ) {
+          missionPacket = await client.call('mission/index');
+          missions = missionPacket.data?.mission_list;
+          if (!Array.isArray(missions)) throw new Error('任务列表读取失败');
+        }
+        return claimMissions(client, missions);
+      });
+    }
+    if (config.claim_pass?.enabled)
+      await execute('claim_pass', () =>
+        claimPass(
+          client,
+          numberValue(notices.training_report_receivable_reward_flag) > 0,
+        ),
+      );
+    if (config.claim_mail?.enabled)
+      await execute('claim_mail', () =>
+        claimMail(client, numberValue(badge.present_num)),
+      );
+    if (!missionPacket && config.race_mission?.enabled)
+      missionPacket = await client.call('mission/index').catch(() => null);
     const nextOptions = buildOptions(
       refreshed.data || {},
       missionPacket,
-      await bonusRaceMissions(client, serverEpoch(refreshed)),
+      config.race_mission?.enabled
+        ? await bonusRaceMissions(client, serverEpoch(refreshed))
+        : [],
       config.trophy_collection?.enabled ? serverEpoch(refreshed) : undefined,
     );
     if (config.race_mission?.enabled) {

@@ -5,7 +5,9 @@ import {
   Crown,
   Play,
   RefreshCw,
-  Save,
+  Mail,
+  ListChecks,
+  Ticket,
   ShipWheel,
   ShoppingBag,
   Swords,
@@ -14,11 +16,7 @@ import {
 } from 'lucide-react';
 import Toggle from './Toggle';
 import { formatAccountError, panelClass } from './shared';
-import {
-  DailyTaskResult,
-  DailyTasksConfig,
-  DailyTasksResponse,
-} from './types';
+import { DailyTaskResult, DailyTasksConfig, DailyTasksResponse } from './types';
 import AutoResearchNotice from './AutoResearchNotice';
 
 type Props = {
@@ -28,14 +26,13 @@ type Props = {
   busy: string;
   locked: boolean;
   onRetry: () => void;
-  onSave: (config: DailyTasksConfig) => Promise<void>;
   onUpload: (config: DailyTasksConfig) => Promise<void>;
-  onRun: (config: DailyTasksConfig) => Promise<void>;
+  onRun: (config?: DailyTasksConfig) => Promise<void>;
 };
 
 const emptyConfig = (): DailyTasksConfig => ({
   schema_version: 3,
-  run_with_career: false,
+  run_with_career: true,
   daily_race: {
     enabled: false,
     daily_race_id: 0,
@@ -57,9 +54,11 @@ const emptyConfig = (): DailyTasksConfig => ({
 const editableConfigKey = (config: DailyTasksConfig) =>
   JSON.stringify({
     schema_version: config.schema_version,
-    run_with_career: config.run_with_career,
     daily_race: config.daily_race,
     daily_legend_race: config.daily_legend_race,
+    claim_mail: Boolean(config.claim_mail?.enabled),
+    claim_missions: Boolean(config.claim_missions?.enabled),
+    claim_pass: Boolean(config.claim_pass?.enabled),
     story_roulette: Boolean(config.story_roulette?.enabled),
     event_legend_race: Boolean(config.event_legend_race?.enabled),
     team_stadium: config.team_stadium,
@@ -68,11 +67,13 @@ const editableConfigKey = (config: DailyTasksConfig) =>
     trophy_collection: Boolean(config.trophy_collection?.enabled),
   });
 
-
 const fieldClass =
   'dailyTaskField min-w-0 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-data text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100 disabled:text-slate-400';
 
 const taskNames: Record<string, string> = {
+  claim_mail: '自动领取邮箱',
+  claim_missions: '自动领取任务',
+  claim_pass: '自动领取通行证',
   story_roulette: '轮盘德比',
   event_legend_race: '活动传奇赛事',
   daily_race: '每日竞赛',
@@ -85,7 +86,7 @@ const taskNames: Record<string, string> = {
 const statusLabel: Record<string, string> = {
   disabled: '未启用',
   paused: '尚未本地执行',
-  waiting: '本地配置已就绪',
+  waiting: '日常配置已就绪',
   waiting_busy: '本地账号正忙',
   running: '执行中',
   completed: '已完成',
@@ -158,11 +159,12 @@ function DailyTasksTab({
   busy,
   locked,
   onRetry,
-  onSave,
   onUpload,
   onRun,
 }: Props) {
-  const [draft, setDraft] = useState<DailyTasksConfig>(() => overview?.daily_tasks ?? emptyConfig());
+  const [draft, setDraft] = useState<DailyTasksConfig>(
+    () => overview?.daily_tasks ?? emptyConfig(),
+  );
   const syncedConfigKey = useRef('');
 
   useLayoutEffect(() => {
@@ -259,10 +261,12 @@ function DailyTasksTab({
     raceMissionNotice =
       raceMissionAvailability.reason || '当前无待完成的限定赛事任务';
   }
-  const disabled =
-    locked || ['daily-save', 'daily-upload', 'daily-run'].includes(busy);
-  const taskResults = Object.entries(overview.daily_tasks.task_results || {})
-    .filter(([name]) => name !== 'trophy_collection');
+  const edited =
+    editableConfigKey(draft) !== editableConfigKey(overview.daily_tasks);
+  const disabled = locked || ['daily-upload', 'daily-run'].includes(busy);
+  const taskResults = Object.entries(
+    overview.daily_tasks.task_results || {},
+  ).filter(([name]) => name !== 'trophy_collection');
 
   const setRace = (
     key: 'daily_race' | 'daily_legend_race',
@@ -276,34 +280,17 @@ function DailyTasksTab({
 
   return (
     <div className="autoResearchForm autoResearchDaily space-y-4">
-      <section className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <strong className="text-data font-semibold text-slate-800">
-            育成期间自动执行日常
-          </strong>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              disabled={disabled || loading}
-              onClick={onRetry}
-              className="uma-clay-button dailyToolbarRefresh hidden min-h-9 items-center gap-1.5 px-3 text-label font-semibold disabled:opacity-50 sm:inline-flex"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              {loading ? '刷新中…' : '刷新'}
-            </button>
-            <Toggle
-              checked={draft.run_with_career}
-              label="养马同时完成日常"
-              disabled={disabled}
-              onChange={(runWithCareer) => {
-                const next = { ...draft, run_with_career: runWithCareer };
-                setDraft(next);
-                onSave(next).catch(() => undefined);
-              }}
-            />
-          </div>
-        </div>
-      </section>
+      <div className="flex justify-end">
+        <button
+          type="button"
+          disabled={disabled || loading}
+          onClick={onRetry}
+          className="uma-clay-button dailyToolbarRefresh hidden min-h-9 items-center gap-1.5 px-3 text-label font-semibold disabled:opacity-50 sm:inline-flex"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          {loading ? '刷新中…' : '刷新'}
+        </button>
+      </div>
 
       <div className="dailyTasksColumns">
         <section className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
@@ -478,14 +465,26 @@ function DailyTasksTab({
       </div>
 
       <div className="dailyTasksColumns">
-        {([
-          ['story_roulette', ShipWheel, '每天抽到轮盘币不足 10 枚，满 8 行宾果自动换单继续抽'],
-          ['event_legend_race', Crown, '每日检查，自动选马并使用现有活动入场券'],
-        ] as const).map(([key, Icon, detail]) => (
-          <section key={key} className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
+        {(
+          [
+            ['claim_mail', Mail, '领取礼物箱中待收取的奖励'],
+            ['claim_missions', ListChecks, '领取已完成的普通任务奖励'],
+            ['claim_pass', Ticket, '领取训练通行证已解锁的奖励'],
+            ['story_roulette', ShipWheel, '首次进入时自动完成开场剧情，每天抽到轮盘币不足，满 8 行宾果自动换单'],
+            ['event_legend_race', Crown, '每日检查，自动选马并使用现有活动入场券'],
+          ] as const
+        ).map(([key, Icon, detail]) => (
+          <section
+            key={key}
+            className={panelClass('dailyTaskPanel p-4 sm:p-5')}
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-2">
-                <Icon aria-hidden="true" className="mt-1 shrink-0 text-slate-400" size={19} />
+                <Icon
+                  aria-hidden="true"
+                  className="mt-1 shrink-0 text-slate-400"
+                  size={19}
+                />
                 <div>
                   <h3 className="text-section font-semibold text-slate-800">
                     {taskNames[key]}
@@ -541,35 +540,26 @@ function DailyTasksTab({
       <section className={panelClass('dailyTaskPanel p-4 sm:p-5')}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           {busy === 'daily-run' || overview.daily_tasks.last_finished_at ? (
-          <div>
-            <h3 className="text-section font-semibold text-slate-800">
-              本地单次执行结果
-            </h3>
-            <p className="uma-prose mt-1 text-data text-slate-500">
-              {statusLabel[overview.daily_tasks.status || ''] ||
-                overview.daily_tasks.status ||
-                '尚未执行'}
-              {overview.daily_tasks.last_finished_at
-                ? ` · 上次完成 ${overview.daily_tasks.last_finished_at}`
-                : ''}
-            </p>
-            {overview.daily_tasks.last_error ? (
-              <p className="uma-prose mt-1 text-data text-red-600">
-                {formatAccountError(overview.daily_tasks.last_error)}
+            <div>
+              <h3 className="text-section font-semibold text-slate-800">
+                本地单次执行结果
+              </h3>
+              <p className="uma-prose mt-1 text-data text-slate-500">
+                {statusLabel[overview.daily_tasks.status || ''] ||
+                  overview.daily_tasks.status ||
+                  '尚未执行'}
+                {overview.daily_tasks.last_finished_at
+                  ? ` · 上次完成 ${overview.daily_tasks.last_finished_at}`
+                  : ''}
               </p>
-            ) : null}
-          </div>
+              {overview.daily_tasks.last_error ? (
+                <p className="uma-prose mt-1 text-data text-red-600">
+                  {formatAccountError(overview.daily_tasks.last_error)}
+                </p>
+              ) : null}
+            </div>
           ) : null}
           <div className="dailyTaskActions ml-auto">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onSave(draft)}
-              className="uma-clay-button inline-flex min-h-10 items-center gap-1.5 px-3.5 py-2 text-data font-semibold disabled:opacity-50"
-            >
-              <Save size={15} />
-              {busy === 'daily-save' ? '保存中…' : '保存本地配置'}
-            </button>
             <button
               type="button"
               disabled={disabled}
@@ -577,16 +567,20 @@ function DailyTasksTab({
               className="uma-clay-button inline-flex min-h-10 items-center gap-1.5 px-3.5 py-2 text-data font-semibold disabled:opacity-50"
             >
               <Upload size={15} />
-              {busy === 'daily-upload' ? '上传中…' : '上传配置到服务器'}
+              {busy === 'daily-upload' ? '保存中…' : '保存到云端'}
             </button>
             <button
               type="button"
               disabled={disabled}
-              onClick={() => onRun(draft)}
+              onClick={() => onRun(edited ? draft : undefined)}
               className="uma-clay-button-primary dailyTaskPrimaryAction inline-flex min-h-10 items-center gap-1.5 px-4 py-2 text-data font-semibold disabled:opacity-50"
             >
               <Play size={15} />
-              {busy === 'daily-run' ? '执行中…' : '单次完成日常'}
+              {busy === 'daily-run'
+                ? '执行中…'
+                : edited
+                  ? '保存到云端并执行'
+                  : '单次完成日常'}
             </button>
           </div>
         </div>
