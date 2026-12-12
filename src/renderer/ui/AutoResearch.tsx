@@ -330,6 +330,7 @@ const editableDailyTasksConfig = (
   daily_race: { ...config.daily_race, trained_chara_id: 0, running_style: 0 },
   daily_legend_race: { ...config.daily_legend_race, trained_chara_id: 0, running_style: 0 },
   story_roulette: { enabled: switchEnabled(config.story_roulette) },
+  auto_story: { enabled: switchEnabled(config.auto_story) },
   event_legend_race: { enabled: switchEnabled(config.event_legend_race) },
   claim_mail: { enabled: switchEnabled(config.claim_mail) },
   claim_missions: { enabled: switchEnabled(config.claim_missions) },

@@ -361,6 +361,7 @@ export type DailyTasksConfig = {
   claim_missions?: { enabled: boolean };
   claim_pass?: { enabled: boolean };
   story_roulette?: { enabled: boolean };
+  auto_story?: { enabled: boolean };
   event_legend_race?: { enabled: boolean };
   schema_version?: number;
   run_with_career: boolean;
@@ -394,6 +395,7 @@ export type DailyTasksConfig = {
   daily_race_done?: boolean;
   daily_legend_race_done?: boolean;
   story_roulette_done?: boolean;
+  auto_story_done?: boolean;
   event_legend_race_done?: boolean;
   limited_shop_open_count?: number;
   pending_shop_sources?: string[];

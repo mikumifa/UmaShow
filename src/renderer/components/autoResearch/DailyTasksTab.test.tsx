@@ -107,7 +107,7 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
   fireEvent.click(getByRole('switch', { name: '启用轮盘德比' }));
   fireEvent.click(getByRole('switch', { name: '启用活动传奇赛事' }));
 
-  for (const label of ['自动领取邮箱', '自动领取任务', '自动领取通行证']) {
+  for (const label of ['自动领取邮箱', '自动领取任务', '自动领取通行证', '自动过剧情']) {
     fireEvent.click(getByRole('switch', { name: '启用' + label }));
   }
   fireEvent.click(getByRole('button', { name: '保存到云端' }));
@@ -119,6 +119,7 @@ test('renders pending race missions and saves/uploads race_mission toggle', asyn
         claim_mail: { enabled: true },
         claim_missions: { enabled: true },
         claim_pass: { enabled: true },
+        auto_story: { enabled: true },
         story_roulette: { enabled: true },
         event_legend_race: { enabled: true },
       }),

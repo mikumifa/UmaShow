@@ -8,7 +8,16 @@ jest.mock('electron', () => ({ app: { getAppPath: () => process.cwd() } }));
 jest.mock('better-sqlite3', () =>
   jest.fn(() => ({
     prepare: (sql: string) => ({
-      all: () => [],
+      all: () => {
+        if (sql.includes('campaign_chara_story_schedule')) return [{ id: 1 }, { id: 2 }];
+        if (sql.includes('story_event_story_data')) return [
+          { id: 253, story_condition_type: 1, need_point: 0 },
+          { id: 254, story_condition_type: 0, need_point: 10000 },
+          { id: 255, story_condition_type: 0, need_point: 20000 },
+          { id: 256, story_condition_type: 0, need_point: 30000 },
+        ];
+        return [];
+      },
       get: () => sql.includes('story_event_story_data') ? { id: 253 } : { use_item_num: 10 },
     }),
     close: jest.fn(),
@@ -38,6 +47,47 @@ const rewards = {
   claim_pass: { enabled: true },
   claim_missions: { enabled: true },
 };
+
+test('event missions use their own claim endpoint even when the ordinary badge is empty', async () => {
+  const { call, storage } = setup({
+    story_event_id: 1033,
+    story_event_mission_list: [
+      { mission_id: 1428, mission_status: 1 },
+      { mission_id: 1428, mission_status: 1 },
+      { mission_id: 1429, mission_status: 0 },
+    ],
+  });
+  call.mockResolvedValueOnce({ data: { updated_mission_array: [{ mission_id: 1428, mission_status: 2 }] } });
+  const { daily_tasks } = await run('account', { claim_missions: { enabled: true } }, storage);
+  expect(daily_tasks.task_results.claim_missions.count).toBe(1);
+  expect(call.mock.calls).toEqual([['story_event/receive_mission', { mission_id_array: [1428] }]]);
+});
+
+test('story check shares the opening with roulette, skipping read and locked episodes', async () => {
+  const { call, storage } = setup({
+    character_story_data_list: [{ episode_id: 1, state: 1 }],
+    story_event_id: 7, story_event_first_flag: true,
+  });
+  call.mockResolvedValueOnce({ data: { character_story_data: { episode_id: 2, state: 1 } } })
+    .mockResolvedValueOnce({ data: { story_data: { episode_id: 253, state: 1 } } })
+    .mockResolvedValueOnce({ data: {
+      event_id: 7, event_user_info: { event_point: 20000 },
+      story_data_list: [{ episode_id: 254, state: 1 }],
+    } })
+    .mockResolvedValueOnce({ data: { story_data: { episode_id: 255, state: 1 } } })
+    .mockResolvedValueOnce({ data: { event_user_info: { roulette_coin_num: 0 } } });
+  const config = { auto_story: { enabled: true }, story_roulette: { enabled: true } };
+  const first = await run('account', config, storage);
+  expect(first.daily_tasks.task_results.auto_story.count).toBe(3);
+  await run('account', config, storage);
+  expect(call.mock.calls).toEqual([
+    ['character_story/first_clear', { episode_id: 2 }],
+    ['story_event/story_clear', { episode_id: 253 }],
+    ['story_event/index'],
+    ['story_event/story_clear', { episode_id: 255 }],
+    ['story_event/roulette'],
+  ]);
+});
 
 test('empty reward badges require only the existing load/index', async () => {
   const { call, loadIndex, storage } = setup({
@@ -120,7 +170,7 @@ test('first visit clears only the opening before roulette and can retry after an
   const first = await run('account', config, storage);
   expect(first.daily_tasks.task_results.story_roulette.status).toBe('error');
   expect(first.daily_tasks.task_results.story_roulette.detail).toContain(
-    '开场剧情',
+    '活动剧情',
   );
   expect(first.daily_tasks.task_results.event_legend_race.detail).toContain(
     '没有开放',

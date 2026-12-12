@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import {
   CalendarCheck,
+  BookOpen,
   CheckCircle2,
   Crown,
   Play,
@@ -60,6 +61,7 @@ const editableConfigKey = (config: DailyTasksConfig) =>
     claim_missions: Boolean(config.claim_missions?.enabled),
     claim_pass: Boolean(config.claim_pass?.enabled),
     story_roulette: Boolean(config.story_roulette?.enabled),
+    auto_story: Boolean(config.auto_story?.enabled),
     event_legend_race: Boolean(config.event_legend_race?.enabled),
     team_stadium: config.team_stadium,
     limited_shop: config.limited_shop,
@@ -75,6 +77,7 @@ const taskNames: Record<string, string> = {
   claim_missions: '自动领取任务',
   claim_pass: '自动领取通行证',
   story_roulette: '轮盘德比',
+  auto_story: '自动过剧情',
   event_legend_race: '活动传奇赛事',
   daily_race: '每日竞赛',
   daily_legend_race: '每日传奇赛事',
@@ -468,8 +471,9 @@ function DailyTasksTab({
         {(
           [
             ['claim_mail', Mail, '领取礼物箱中待收取的奖励'],
-            ['claim_missions', ListChecks, '领取已完成的普通任务奖励'],
+            ['claim_missions', ListChecks, '领取已完成的普通任务和剧情活动任务奖励'],
             ['claim_pass', Ticket, '领取训练通行证已解锁的奖励'],
+            ['auto_story', BookOpen, '每天查看一次，完成限时开放的角色剧情和已解锁的活动剧情'],
             ['story_roulette', ShipWheel, '首次进入时自动完成开场剧情，每天抽到轮盘币不足，满 8 行宾果自动换单'],
             ['event_legend_race', Crown, '每日检查，自动选马并使用现有活动入场券'],
           ] as const
@@ -513,7 +517,7 @@ function DailyTasksTab({
                 自动完成比赛任务
               </h3>
               <p className="text-label text-slate-500">
-                挂钻／刷粉丝育成时自动安排限定任务和追加碎片奖励的指定赛事（种马配置不触发）。若胜率低于
+                挂钻／刷粉丝育成时自动安排限时任务、剧情活动任务和追加碎片奖励的指定赛事（种马配置不触发）。若胜率低于
                 80% 或与生涯目标冲突，自动临时切换不冲突马娘与自有种马完成
               </p>
             </div>

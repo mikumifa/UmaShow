@@ -9,6 +9,8 @@ import {
   raceCourse,
   runEventLegend,
   runRoulette,
+  runStories,
+  openStoryEvent,
   selectRaceHorse,
 } from './AutoResearchEventDailies';
 import type { SuccessionGameClient } from './SuccessionGameClient';
@@ -170,6 +172,7 @@ function pendingRaceMissions(
   missionData: Record<string, any> | null,
   database: Database.Database,
   nowBeijing: string,
+  storyEventId = 0,
 ) {
   const list = Array.isArray(missionData?.mission_list)
     ? missionData.mission_list
@@ -186,15 +189,27 @@ function pendingRaceMissions(
   const rows = database
     .prepare(
       `
+      WITH missions AS (
+        SELECT id, event_id, condition_num, condition_value_1, disp_order, date_check_flg,
+               start_date, end_date, mission_type, condition_type
+        FROM mission_data WHERE @event = 0
+        UNION ALL
+        SELECT m.id, m.story_event_id, m.condition_num, m.condition_value_1, m.disp_order, 1,
+               max(datetime(e.start_date, 'unixepoch', '+8 hours'),
+                   coalesce(datetime(replace(m.start_date, '/', '-')), '')),
+               datetime(e.ending_date, 'unixepoch', '+8 hours'), m.mission_type, m.condition_type
+        FROM story_event_mission m JOIN story_event_data e USING(story_event_id)
+        WHERE m.story_event_id = @event AND @event > 0
+      )
       SELECT m.id AS mission_id, m.event_id, m.condition_num,
              m.condition_value_1 AS race_instance_id,
              m.disp_order, m.date_check_flg, m.start_date, m.end_date,
              COALESCE(mt.text, '') AS text,
              COALESCE(et.text, '') AS event_title,
              COALESCE(rt.text, '') AS race_name
-      FROM mission_data AS m
-      LEFT JOIN text_data AS mt ON mt.category = 67 AND mt."index" = m.id
-      LEFT JOIN text_data AS et ON et.category = 187 AND et."index" = m.event_id
+      FROM missions AS m
+      LEFT JOIN text_data AS mt ON mt.category = CASE WHEN @event > 0 THEN 190 ELSE 67 END AND mt."index" = m.id
+      LEFT JOIN text_data AS et ON et.category = CASE WHEN @event > 0 THEN 189 ELSE 187 END AND et."index" = m.event_id
       LEFT JOIN text_data AS rt ON rt.category = 28 AND rt."index" = m.condition_value_1
       WHERE m.mission_type IN (1, 4, 16, 17)
         AND m.condition_type IN (100003, 100025, 100026)
@@ -216,7 +231,7 @@ function pendingRaceMissions(
         )
     `,
     )
-    .all() as Array<Record<string, any>>;
+    .all({ event: storyEventId }) as Array<Record<string, any>>;
 
   return rows
     .filter((row) => {
@@ -319,13 +334,19 @@ function buildOptions(
     const stadiumAvailable = Boolean(
       data.team_stadium_user && (data.team_data_array || []).length,
     );
-    const raceMissions = missionPacket
-      ? pendingRaceMissions(
-          missionPacket.data || null,
+    let raceMissions: ReturnType<typeof pendingRaceMissions> | undefined;
+    if (missionPacket) {
+      const now = beijingNowString(serverEpoch(missionPacket));
+      raceMissions = pendingRaceMissions(missionPacket.data || null, database, now);
+      if (numberValue(data.story_event_id) > 0) {
+        raceMissions.push(...pendingRaceMissions(
+          { mission_list: data.story_event_mission_list },
           database,
-          beijingNowString(numberValue(missionPacket.data_headers?.servertime)),
-        )
-      : undefined;
+          now,
+          numberValue(data.story_event_id),
+        ));
+      }
+    }
     let missingTrophies: number | undefined;
     if (trophyCheckTime !== undefined && Array.isArray(data.login_trophy_info_array)) {
       const held = new Set(data.login_trophy_info_array.map((row: { trophy_id: number }) => row.trophy_id));
@@ -519,7 +540,7 @@ async function runTasks(
     let unlocks: ReturnType<typeof dailyRaceUnlocks>;
     try {
       unlocks = dailyRaceUnlocks(loadedData, database);
-      for (const task of ['story_roulette', 'event_legend_race']) {
+      for (const task of ['auto_story', 'story_roulette', 'event_legend_race']) {
         if (!config[task]?.enabled) continue;
         const checkKey = `autoResearch.dailyCheck.${id}.${task}`;
         if (storage.readValue(checkKey) === day) {
@@ -527,6 +548,8 @@ async function runTasks(
           continue;
         }
         const result = await execute(task, async () => {
+          if (task === 'auto_story')
+            return runStories(client, database, loadedData, now);
           if (task === 'event_legend_race')
             return runEventLegend(
               client,
@@ -545,17 +568,15 @@ async function runTasks(
             | undefined;
           const cost = row?.use_item_num || 0;
           if (cost > 0 && numberValue(loadedData.story_event_first_flag) === 1) {
+            if (results.auto_story?.status === 'error')
+              throw new Error('本次剧情处理未完成，轮盘德比稍后重试');
+            if (results.auto_story?.status === 'completed')
+              return runRoulette(client, cost);
             const opening = database.prepare(
               'SELECT id FROM story_event_story_data WHERE story_event_id = ? AND story_condition_type = 1 ORDER BY id LIMIT 1',
             ).get(loadedData.story_event_id) as { id: number } | undefined;
             if (!opening?.id) throw new Error('找不到本期活动的开场剧情');
-            const clear = await client.call('story_event/story_clear', { episode_id: opening.id });
-            const story = clear.data?.story_data;
-            if (story?.episode_id !== opening.id || !(story.state > 0))
-              throw new Error('未能确认本期活动的开场剧情已完成');
-            const top = await client.call('story_event/index');
-            if (top.data?.event_id !== numberValue(loadedData.story_event_id))
-              throw new Error('活动已切换，请重新执行轮盘德比');
+            await openStoryEvent(client, numberValue(loadedData.story_event_id), opening.id);
             const result = await runRoulette(client, cost);
             return { ...result, detail: `已完成开场剧情，${result.detail}` };
           }
@@ -822,7 +843,10 @@ async function runTasks(
           missions = missionPacket.data?.mission_list;
           if (!Array.isArray(missions)) throw new Error('任务列表读取失败');
         }
-        return claimMissions(client, missions);
+        return claimMissions(
+          client, missions,
+          refreshed.data?.story_event_id > 0 ? refreshed.data.story_event_mission_list ?? [] : [],
+        );
       });
     }
     if (config.claim_pass?.enabled)

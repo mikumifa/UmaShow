@@ -33,7 +33,7 @@ export async function claimMail(client: Client, pending: number) {
   return outcome(count, '邮箱奖励');
 }
 
-export async function claimMissions(client: Client, missions: Row[]) {
+async function receiveMissions(client: Client, endpoint: string, missions: Row[]) {
   const ids = [
     ...new Set(
       missions
@@ -41,18 +41,21 @@ export async function claimMissions(client: Client, missions: Row[]) {
         .map((m) => m.mission_id),
     ),
   ];
-  if (!ids.length) return outcome(0, '任务奖励');
-  const { data } = await client.call('mission/receive', {
+  if (!ids.length) return 0;
+  const { data } = await client.call(endpoint, {
     mission_id_array: ids,
   });
   const updated = data?.updated_mission_array;
   if (!Array.isArray(updated)) throw new Error('任务领取结果缺少任务状态');
-  return outcome(
-    updated.filter(
-      (m: Row) => ids.includes(m.mission_id) && m.mission_status === 2,
-    ).length,
-    '任务奖励',
-  );
+  return new Set(updated.filter(
+    (m: Row) => ids.includes(m.mission_id) && m.mission_status === 2,
+  ).map((m: Row) => m.mission_id)).size;
+}
+
+export async function claimMissions(client: Client, missions: Row[], storyMissions: Row[] = []) {
+  const ordinary = await receiveMissions(client, 'mission/receive', missions);
+  const event = await receiveMissions(client, 'story_event/receive_mission', storyMissions);
+  return outcome(ordinary + event, '任务奖励');
 }
 
 export async function claimPass(client: Client, available: boolean) {

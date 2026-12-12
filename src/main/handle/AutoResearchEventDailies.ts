@@ -66,6 +66,71 @@ export function selectRaceHorse(horses: Iterable<Row>, course?: Row) {
     )[0];
 }
 
+async function clearEventEpisode(client: Client, episodeId: number) {
+  const clear = await client.call('story_event/story_clear', { episode_id: episodeId });
+  const story = clear.data?.story_data;
+  if (story?.episode_id !== episodeId || !(story.state > 0))
+    throw new Error(`未能确认活动剧情已完成（章节 ${episodeId}）`);
+}
+
+export async function openStoryEvent(client: Client, eventId: number, openingId?: number) {
+  if (openingId) await clearEventEpisode(client, openingId);
+  const { data } = await client.call('story_event/index');
+  if (data?.event_id !== eventId) throw new Error('活动已切换，请重新执行日常');
+  return data;
+}
+
+export async function runStories(client: Client, db: Database.Database, loaded: Row, now: number) {
+  const read = new Set((loaded.character_story_data_list ?? [])
+    .filter((row: Row) => [1, 3].includes(row.state))
+    .map((row: Row) => row.episode_id));
+  const characters = db.prepare(`
+    SELECT DISTINCT s.id FROM campaign_chara_story_schedule c
+    JOIN campaign_data d USING(campaign_id)
+    JOIN chara_story_data s ON s.chara_id=c.chara_id AND s.story_id=c.story_id
+    WHERE ? BETWEEN d.start_time AND d.end_time
+    ORDER BY s.chara_id, s.episode_index
+  `).all(now) as Row[];
+  let count = 0;
+  for (const { id } of characters) {
+    if (read.has(id)) continue;
+    const clear = await client.call('character_story/first_clear', { episode_id: id });
+    const story = clear.data?.character_story_data;
+    if (story?.episode_id !== id || ![1, 3].includes(story.state))
+      throw new Error(`未能确认角色剧情已完成（章节 ${id}）`);
+    count++;
+  }
+  const eventId = Number(loaded.story_event_id);
+  if (eventId > 0) {
+    const episodes = db.prepare(`
+      SELECT s.id, s.story_condition_type, s.need_point
+      FROM story_event_story_data s JOIN story_event_data e USING(story_event_id)
+      WHERE s.story_event_id=? AND ? BETWEEN max(s.start_date, e.start_date) AND e.end_date
+      ORDER BY s.episode_index_id
+    `).all(eventId, now) as Row[];
+    const first = Number(loaded.story_event_first_flag) === 1;
+    if (first && !episodes.length) throw new Error('找不到本期活动的开场剧情');
+    if (episodes.length) {
+      const opening = episodes.find((row) => row.story_condition_type === 1);
+      if (first && !opening) throw new Error('找不到本期活动的开场剧情');
+      const top = await openStoryEvent(client, eventId, first ? opening?.id : undefined);
+      if (first) count++;
+      const points = top.event_user_info?.event_point;
+      if (!Number.isInteger(points)) throw new Error('活动点数读取失败');
+      const completedIds = new Set((top.story_data_list ?? [])
+        .filter((row: Row) => row.state > 0).map((row: Row) => row.episode_id));
+      for (const row of episodes) {
+        if (row.story_condition_type === 1 || completedIds.has(row.id)) continue;
+        if (row.story_condition_type !== 0 || points < row.need_point) break;
+        await clearEventEpisode(client, row.id);
+        count++;
+      }
+    }
+  }
+  return count ? completed(`已完成 ${count} 章剧情`, count)
+    : skipped('当前没有可观看的限时角色或活动剧情');
+}
+
 export async function runRoulette(client: Client, cost: number) {
   if (!(cost > 0)) return skipped('当前没有开放的轮盘德比');
   let lastCoins = Infinity;

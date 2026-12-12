@@ -1730,6 +1730,7 @@ function CareerTab(props: CareerTabProps) {
                       <strong className="block font-medium text-slate-800">
                         养成完成后直接转队
                       </strong>
+                      符合条件且有剩余次数时，优先特殊转队
                     </span>
                   </label>
                 ) : null}

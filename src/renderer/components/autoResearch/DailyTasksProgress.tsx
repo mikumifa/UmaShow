@@ -11,6 +11,7 @@ const taskNames: Record<string, string> = {
   daily_legend_race: '每日传奇赛事',
   event_legend_race: '活动传奇赛事',
   story_roulette: '轮盘德比',
+  auto_story: '自动过剧情',
   team_stadium: '团队竞技场',
   limited_shop: '限时商店',
 };
@@ -50,6 +51,7 @@ export default function DailyTasksProgress({
                   | 'daily_race'
                   | 'event_legend_race'
                   | 'story_roulette'
+                  | 'auto_story'
                   | 'claim_mail'
                   | 'claim_missions'
                   | 'claim_pass'
@@ -67,6 +69,7 @@ export default function DailyTasksProgress({
               (key === 'account' && current !== 'account') ||
               (key === 'daily_race' && daily?.daily_race_done) ||
               (key === 'story_roulette' && daily?.story_roulette_done) ||
+              (key === 'auto_story' && daily?.auto_story_done) ||
               (key === 'event_legend_race' && daily?.event_legend_race_done) ||
               (key === 'daily_legend_race' && daily?.daily_legend_race_done);
             return (

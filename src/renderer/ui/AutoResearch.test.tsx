@@ -264,7 +264,7 @@ const dailyConfig: DailyTasksConfig = {
 
 const automaticConfig = {
   ...dailyConfig,
-  ...Object.fromEntries(['story_roulette', 'event_legend_race', 'trophy_collection', 'claim_mail', 'claim_pass', 'claim_missions'].map(key => [key, {enabled: false}])),
+  ...Object.fromEntries(['auto_story', 'story_roulette', 'event_legend_race', 'trophy_collection', 'claim_mail', 'claim_pass', 'claim_missions'].map(key => [key, {enabled: false}])),
   daily_race: { ...dailyConfig.daily_race, trained_chara_id: 0, running_style: 0 },
   daily_legend_race: { ...dailyConfig.daily_legend_race, trained_chara_id: 0, running_style: 0 },
 };
