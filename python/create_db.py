@@ -705,7 +705,7 @@ def build_arc_rival_dress_ids(cursor: sqlite3.Cursor) -> dict:
 def build_skill_data(cursor: sqlite3.Cursor) -> dict:
     cursor.execute(
         """
-SELECT id, rarity,
+SELECT id, rarity, icon_id,
        condition_1,
        float_ability_time_1, precondition_1,
        ability_type_1_1, float_ability_value_1_1, target_type_1_1,
@@ -755,6 +755,7 @@ SELECT id, rarity,
         (
             skill_id,
             rarity,
+            icon_id,
             condition_1,
             float_ability_time_1,
             precondition_1,
@@ -846,11 +847,13 @@ SELECT id, rarity,
             for discriminator, alternative in zip(discriminators, alternatives):
                 skill_data[f"{skill_id}{discriminator}"] = {
                     "rarity": rarity,
+                    "iconId": icon_id,
                     "alternatives": [alternative],
                 }
         else:
             skill_data[str(skill_id)] = {
                 "rarity": rarity,
+                "iconId": icon_id,
                 "alternatives": alternatives,
             }
 

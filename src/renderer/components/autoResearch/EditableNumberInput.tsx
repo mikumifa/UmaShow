@@ -1,11 +1,12 @@
 /* eslint-disable react/jsx-props-no-spreading */
-import { ComponentPropsWithoutRef, useEffect, useRef, useState } from 'react';
+import { ComponentPropsWithoutRef, useState } from 'react';
 
 type EditableNumberInputProps = Omit<
   ComponentPropsWithoutRef<'input'>,
   'type' | 'value' | 'defaultValue' | 'onChange' | 'inputMode'
 > & {
   value: number;
+  integer?: boolean;
   onValueChange: (value: number) => void;
 };
 
@@ -17,59 +18,43 @@ const finiteBound = (value: string | number | undefined) => {
 
 export default function EditableNumberInput({
   value,
+  integer = false,
   onValueChange,
   min,
   max,
   onBlur,
-  onFocus,
   onKeyDown,
   ...inputProps
 }: EditableNumberInputProps) {
-  const [draft, setDraft] = useState(String(value));
-  const focused = useRef(false);
-
-  useEffect(() => {
-    if (!focused.current) setDraft(String(value));
-  }, [value]);
-
-  const commitDraft = () => {
-    const parsed = Number(draft.trim());
-    if (!draft.trim() || !Number.isFinite(parsed)) {
-      setDraft(String(value));
-      return;
-    }
-
-    const minimum = finiteBound(min);
-    const maximum = finiteBound(max);
-    const normalized = Math.min(
-      maximum ?? Number.POSITIVE_INFINITY,
-      Math.max(minimum ?? Number.NEGATIVE_INFINITY, parsed),
-    );
-    setDraft(String(normalized));
-    onValueChange(normalized);
-  };
+  // An empty string is a valid edit. Only null means to show the saved value.
+  const [draft, setDraft] = useState<string | null>(null);
+  const minimum = finiteBound(min) ?? Number.NEGATIVE_INFINITY;
+  const maximum = finiteBound(max) ?? Number.POSITIVE_INFINITY;
+  const normalize = (number: number) =>
+    Math.min(maximum, Math.max(minimum, integer ? Math.trunc(number) : number));
 
   return (
     <input
       {...inputProps}
-      type="text"
-      inputMode="decimal"
-      value={draft}
+      type="number"
+      inputMode={integer ? 'numeric' : 'decimal'}
+      min={min}
+      max={max}
+      value={draft ?? value}
       onChange={(event) => {
-        const nextDraft = event.target.value;
-        setDraft(nextDraft);
-        const parsed = Number(nextDraft.trim());
-        if (nextDraft.trim() && Number.isFinite(parsed)) {
-          onValueChange(parsed);
+        const { value: text, valueAsNumber: parsed } = event.currentTarget;
+        setDraft(text);
+        if (Number.isFinite(parsed) && parsed === normalize(parsed)) {
+          if (parsed !== value) onValueChange(parsed);
         }
       }}
-      onFocus={(event) => {
-        focused.current = true;
-        onFocus?.(event);
-      }}
       onBlur={(event) => {
-        focused.current = false;
-        commitDraft();
+        const parsed = event.currentTarget.valueAsNumber;
+        setDraft(null);
+        if (Number.isFinite(parsed)) {
+          const next = normalize(parsed);
+          if (next !== value) onValueChange(next);
+        }
         onBlur?.(event);
       }}
       onKeyDown={(event) => {

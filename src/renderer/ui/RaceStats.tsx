@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowUpDown, RefreshCw, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useActivate } from 'react-activation';
 import { RaceArchive, RaceHorseInfo, RaceRecord } from 'types/gameTypes';
@@ -14,6 +21,9 @@ import {
 } from 'umdb/RaceDataUtils';
 import { CharaSkill, fromRaceHorseData } from 'umdb/TrainedCharaData';
 import { isInterferenceSkill } from 'renderer/utils/skillConditionEvaluator';
+import { statsHorseKey } from 'renderer/utils/racePositionAnalysis';
+import RacePositionAnalysis from 'renderer/components/RacePositionAnalysis';
+import SkillNameCell from 'renderer/components/RaceSkillName';
 import RacePageLayout, {
   raceHeaderButtonClass,
 } from 'renderer/components/RacePageLayout';
@@ -95,7 +105,7 @@ type MutableHorseSummary = Omit<
   'procStats' | 'skillStats'
 > & {
   procStatMap: Map<string, ProcStatAccumulator>;
-  skillStatMap: Map<number, SkillStatRow>;
+  skillStatMap: Map<number, ProcStatAccumulator & { skillId: number }>;
   interferenceSkillStatMap: Map<number, InterferenceSkillStatAccumulator>;
 };
 
@@ -205,10 +215,6 @@ function resolveFrameOrder(horse: RaceHorseInfo, fallbackIndex: number) {
 
   const rank = numberValue(horseField(horse, 'rank'));
   return rank != null && rank > 0 ? rank - 1 : fallbackIndex;
-}
-
-function getHorseWinFromFields(horse: RaceHorseInfo): boolean {
-  return getHorseFinishRankFromFields(horse) === 1;
 }
 
 function getHorseFinishRankFromFields(
@@ -331,67 +337,9 @@ function getHorseIconPath(charaId?: number, raceDressId?: number) {
   return `trained_chr_icon/${charaId}_${raceDressId}.png`;
 }
 
-function getSkillOrigin(skillId: number): 'inherit' | 'base' | null {
-  const skillIdText = String(skillId);
-  if (skillIdText.startsWith('9')) {
-    return 'inherit';
-  }
-
-  const baseSkillPrefix = skillIdText.slice(0, 6);
-  if (baseSkillPrefix.startsWith('1')) {
-    return 'base';
-  }
-
-  return null;
-}
-
 function getSkillDisplayLabel(skillId: number) {
-  const skillName = UMDB.skillName(skillId);
-  const origin = getSkillOrigin(skillId);
-  if (origin === 'inherit') {
-    return `[继承] ${skillName}`;
-  }
-  if (origin === 'base') {
-    return `[本体] ${skillName}`;
-  }
-  return skillName;
+  return UMDB.skillName(skillId);
 }
-
-function getSkillTag(skillId: number) {
-  const origin = getSkillOrigin(skillId);
-  if (origin === 'inherit') {
-    return {
-      label: '继承',
-      className: 'bg-sky-100 text-sky-700 ring-1 ring-sky-200',
-    };
-  }
-  if (origin === 'base') {
-    return {
-      label: '本体',
-      className: 'bg-amber-100 text-amber-700 ring-1 ring-amber-200',
-    };
-  }
-  return null;
-}
-
-function SkillNameCell({ skillId, label }: { skillId: number; label: string }) {
-  const tag = getSkillTag(skillId);
-  const plainLabel = label.replace(/^\[(继承|本体)\]\s*/, '');
-
-  return (
-    <div className="flex items-center gap-2">
-      {tag && (
-        <span
-          className={`inline-flex shrink-0 rounded px-1.5 py-0.5 text-caption font-medium ${tag.className}`}
-        >
-          {tag.label}
-        </span>
-      )}
-      <span className="min-w-0 truncate">{plainLabel}</span>
-    </div>
-  );
-}
-
 function getHorseSummary(
   horse: RaceHorseInfo,
   identityKey: string,
@@ -428,37 +376,6 @@ function createMutableHorseSummary(
     procStatMap: new Map(),
     skillStatMap: new Map(),
     interferenceSkillStatMap: new Map(),
-  };
-}
-
-function cloneMutableHorseSummary(
-  summary: MutableHorseSummary,
-): MutableHorseSummary {
-  return {
-    ...summary,
-    status: [...summary.status],
-    properGroups: summary.properGroups.map((group) => ({
-      ...group,
-      items: [...group.items],
-    })),
-    procStatMap: new Map(
-      [...summary.procStatMap.entries()].map(([key, value]) => [
-        key,
-        { ...value },
-      ]),
-    ),
-    skillStatMap: new Map(
-      [...summary.skillStatMap.entries()].map(([key, value]) => [
-        key,
-        { ...value },
-      ]),
-    ),
-    interferenceSkillStatMap: new Map(
-      [...summary.interferenceSkillStatMap.entries()].map(([key, value]) => [
-        key,
-        { ...value },
-      ]),
-    ),
   };
 }
 
@@ -518,6 +435,14 @@ function bumpInterferenceSkillStats(
     stat.affectedHorseCount += impact?.affectedHorseCount ?? 0;
     summary.interferenceSkillStatMap.set(skillId, stat);
   });
+}
+
+function binaryEntropy(probability: number) {
+  if (probability <= 0 || probability >= 1) return 0;
+  return (
+    -probability * Math.log2(probability) -
+    (1 - probability) * Math.log2(1 - probability)
+  );
 }
 
 function finalizeProcStat<T extends ProcStatAccumulator>(
@@ -631,15 +556,13 @@ function getHorseEntries(item: RaceRecord): HorseEntry[] {
   return item.horses.flatMap((horse, index) => {
     if (shouldExcludeHorseFromStats(horse)) return [];
 
-    const viewerId =
-      numberValue(horseField(horse, 'viewer_id')) ??
-      numberValue(horseField(horse, 'owner_viewer_id'));
+    const identityKey = statsHorseKey(horse);
     const trainedCharaId = numberValue(horseField(horse, 'trained_chara_id'));
     const charaId = numberValue(horseField(horse, 'chara_id'));
     const cardId = numberValue(horseField(horse, 'card_id')) ?? trainedCharaId;
     const raceDressId = numberValue(horseField(horse, 'race_dress_id'));
 
-    if (viewerId == null || trainedCharaId == null) return [];
+    if (!identityKey || trainedCharaId == null) return [];
 
     const frameOrder = resolveFrameOrder(horse, index);
     const finishOrder = finishOrderByFrame.get(frameOrder);
@@ -648,7 +571,6 @@ function getHorseEntries(item: RaceRecord): HorseEntry[] {
         ? finishOrder + 1
         : getHorseFinishRankFromFields(horse);
     const finalHp = finalHpByFrame.get(frameOrder);
-    const identityKey = `${viewerId}|${trainedCharaId}`;
     const trainedCharaData = fromRaceHorseData(horse, UMDB.skills);
 
     return [
@@ -658,7 +580,7 @@ function getHorseEntries(item: RaceRecord): HorseEntry[] {
         summary: getHorseSummary(horse, identityKey, charaId, raceDressId),
         finalHp,
         finishRank,
-        isWin: finishRank === 1 || getHorseWinFromFields(horse),
+        isWin: finishRank === 1 || getHorseFinishRankFromFields(horse) === 1,
         trainedSkills: trainedCharaData.skills,
         activatedSkillIds:
           activatedSkillIdsByFrame.get(frameOrder) ?? new Set<number>(),
@@ -746,7 +668,12 @@ function finalizeHorseSummary(horse: MutableHorseSummary): HorseSummaryData {
 }
 
 function buildStatsForSize(items: RaceRecord[], size: number) {
-  const stats = new Map<string, Omit<StatRow, 'winRate'>>();
+  const stats = new Map<
+    string,
+    Pick<StatRow, 'key' | 'label' | 'wins' | 'top2' | 'top3' | 'total'> & {
+      horses: MutableHorseSummary[];
+    }
+  >();
 
   items.forEach((item) => {
     const entries = getHorseEntries(item);
@@ -858,14 +785,6 @@ function signedPercent(value: number | undefined) {
 function formatBits(value: number | undefined) {
   if (value == null) return '-';
   return value.toFixed(4);
-}
-
-function binaryEntropy(probability: number) {
-  if (probability <= 0 || probability >= 1) return 0;
-  return (
-    -probability * Math.log2(probability) -
-    (1 - probability) * Math.log2(1 - probability)
-  );
 }
 
 function toRateText(numerator: number, denominator: number) {
@@ -1156,7 +1075,15 @@ function SortHeader({
   );
 }
 
-function HorseIcon({ path, name }: { path?: string; name: string }) {
+function HorseIcon({
+  path,
+  name,
+  compact = false,
+}: {
+  path?: string;
+  name: string;
+  compact?: boolean;
+}) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -1183,13 +1110,20 @@ function HorseIcon({ path, name }: { path?: string; name: string }) {
     };
   }, [path]);
 
+  const size = compact ? 'h-9 w-9' : 'h-14 w-14';
   if (!url) {
     return (
-      <div className="h-14 w-14 shrink-0 rounded-md border border-gray-200 bg-gray-100" />
+      <span
+        className={`${size} flex shrink-0 items-center justify-center rounded-md border border-gray-200 bg-gray-100 text-xs text-gray-600`}
+      >
+        {compact ? name.slice(0, 2) : ''}
+      </span>
     );
   }
 
-  return <img src={url} alt={name} className="h-14 w-14 shrink-0 object-contain" />;
+  return (
+    <img src={url} alt={name} className={`${size} shrink-0 object-contain`} />
+  );
 }
 
 function StatPill({ item }: { item: HorseStatusItem }) {
@@ -1287,7 +1221,6 @@ function StatTable({
   onHorseClick: (horse: HorseSummaryData) => void;
   showTopRates: boolean;
 }) {
-  const sortedRows = useMemo(() => sortRows(rows, sort), [rows, sort]);
   const emptyColSpan = showTopRates ? 6 : 4;
 
   return (
@@ -1350,7 +1283,7 @@ function StatTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {sortedRows.map((row) => (
+            {rows.map((row) => (
               <tr key={row.key} className="align-top hover:bg-gray-50">
                 <td className="px-3 py-3 text-gray-700">
                   <div
@@ -1392,7 +1325,7 @@ function StatTable({
                 </td>
               </tr>
             ))}
-            {sortedRows.length === 0 && (
+            {rows.length === 0 && (
               <tr>
                 <td
                   className="px-3 py-10 text-center text-gray-400"
@@ -1768,13 +1701,102 @@ function InterferenceSkillStatsTable({
   );
 }
 
-function HorseSkillsModal({
+const detailPages = {
+  overview: '发动概览',
+  position: '途中位次',
+};
+
+function HorseSwitcher({
+  rows,
   horse,
+  onSelect,
+}: {
+  rows: StatRow[];
+  horse: HorseSummaryData;
+  onSelect: (next: HorseSummaryData) => void;
+}) {
+  const current = rows.findIndex((row) => row.horses[0].key === horse.key);
+  const selected = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    selected.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [current]);
+  if (rows.length < 2 || current < 0) return null;
+  const arrow =
+    'shrink-0 rounded-md px-1 py-3 text-gray-600 enabled:hover:bg-gray-100 disabled:text-gray-300';
+  return (
+    <div
+      role="group"
+      aria-label="切换马娘"
+      className="order-last flex w-full min-w-0 items-center gap-1 self-center md:order-none md:w-[62%]"
+    >
+      <button
+        type="button"
+        aria-label="上一匹"
+        title="上一匹"
+        className={arrow}
+        disabled={current === 0}
+        onClick={() => onSelect(rows[current - 1].horses[0])}
+      >
+        <ChevronLeft size={16} />
+      </button>
+      <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto overscroll-contain py-1 [scrollbar-width:thin]">
+        {rows.map(({ horses: [item] }, i) => {
+          const active = i === current;
+          const speed = item.status.find((s) => s.label === '速')?.value ?? '-';
+          const label = `${i + 1}. ${item.name} · ${item.trainerName || '-'} · 速 ${speed} · ${item.winAppearances}/${item.appearances} 胜`;
+          return (
+            <button
+              type="button"
+              key={item.key}
+              ref={active ? selected : undefined}
+              aria-label={label}
+              title={label}
+              aria-pressed={active}
+              onClick={() => onSelect(item)}
+              className={`flex w-12 shrink-0 flex-col items-center rounded-md border py-0.5 text-xs tabular-nums ${active ? 'border-blue-600 bg-blue-50 font-semibold text-blue-700' : 'border-transparent text-gray-600 hover:bg-gray-100'}`}
+            >
+              <HorseIcon path={item.iconPath} name={item.name} compact />
+              <span>{speed}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        aria-label="下一匹"
+        title="下一匹"
+        className={arrow}
+        disabled={current === rows.length - 1}
+        onClick={() => onSelect(rows[current + 1].horses[0])}
+      >
+        <ChevronRight size={16} />
+      </button>
+    </div>
+  );
+}
+
+function HorseSkillsModal({
+  horse: initialHorse,
+  rows,
+  archiveId,
   onClose,
 }: {
-  horse: HorseSummaryData | null;
+  horse: HorseSummaryData;
+  rows: StatRow[];
+  archiveId?: string;
   onClose: () => void;
 }) {
+  const [horse, setHorse] = useState(initialHorse);
+  const [page, setPage] = useState<keyof typeof detailPages>('overview');
+  const [openedAnalysis, setOpenedAnalysis] = useState(false);
+  const horses = useMemo(
+    () => (archiveId ? rows.map((row) => row.horses[0]) : []),
+    [archiveId, rows],
+  );
+  const showPage = (next: keyof typeof detailPages) => {
+    if (next === 'position') setOpenedAnalysis(true);
+    setPage(next);
+  };
   const [eventSort, setEventSort] = useState<
     TableSort<
       | 'label'
@@ -1814,23 +1836,13 @@ function HorseSkillsModal({
   });
 
   useEffect(() => {
-    setEventSort({ key: 'informationGain', direction: 'desc' });
-    setSkillSort({ key: 'informationGain', direction: 'desc' });
-    setInterferenceSkillSort({ key: 'triggerRate', direction: 'desc' });
-  }, [horse?.key]);
-
-  useEffect(() => {
-    if (!horse) return undefined;
-
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [horse]);
-
-  if (!horse) return null;
+  }, []);
 
   const toggleEventSort = (
     key:
@@ -1878,9 +1890,12 @@ function HorseSkillsModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl">
-        <div className="flex items-start justify-between border-b border-gray-200 px-5 py-4">
-          <div className="min-w-0">
-            <div className="truncate text-lg font-semibold text-gray-900">
+        <div className="flex shrink-0 flex-wrap items-start gap-2 border-b border-gray-200 px-5 py-4 md:flex-nowrap">
+          <div className="min-w-0 flex-1" aria-live="polite">
+            <div
+              title={horse.name}
+              className="truncate text-lg font-semibold text-gray-900"
+            >
               {horse.name}
             </div>
             <div className="mt-1 text-sm text-gray-500">
@@ -1890,8 +1905,12 @@ function HorseSkillsModal({
               出场 {horse.appearances} 场，胜场 {horse.winAppearances}
             </div>
           </div>
+          {archiveId && (
+            <HorseSwitcher rows={rows} horse={horse} onSelect={setHorse} />
+          )}
           <button
             type="button"
+            aria-label="关闭马娘详情"
             onClick={onClose}
             className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
           >
@@ -1899,7 +1918,35 @@ function HorseSkillsModal({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
+        {archiveId && (
+          <div className="flex shrink-0 gap-5 border-b border-gray-200 px-5">
+            {(Object.keys(detailPages) as (keyof typeof detailPages)[]).map(
+              (key) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={page === key}
+                  className={`border-b-2 py-2.5 text-sm font-medium ${page === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-900'}`}
+                  onClick={() => showPage(key)}
+                >
+                  {detailPages[key]}
+                </button>
+              ),
+            )}
+          </div>
+        )}
+        {archiveId && openedAnalysis && (
+          <RacePositionAnalysis
+            archiveId={archiveId}
+            horseKey={horse.key}
+            horses={horses}
+            page={page}
+          />
+        )}
+        <div
+          hidden={page !== 'overview'}
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4"
+        >
           <div>
             <div className="mb-2 text-sm font-medium text-gray-900">HP情况</div>
             <div className="grid gap-3 md:grid-cols-2">
@@ -1990,12 +2037,15 @@ export default function RaceStats() {
   });
 
   const active = statConfigs.find((config) => config.key === activeConfig)!;
-  const rows = statsBundle.rowsBySize[active.key] ?? [];
+  const rows = useMemo(
+    () => sortRows(statsBundle.rowsBySize[active.key] ?? [], tableSort),
+    [statsBundle, active.key, tableSort],
+  );
 
   const loadArchives = useCallback(async () => {
     try {
       const config = await window.electron.race.archives();
-      const nextArchives = config.archives ?? fallbackArchives;
+      const nextArchives: RaceArchive[] = config.archives ?? fallbackArchives;
       setArchives(nextArchives);
       setActiveArchiveId((prev) => {
         if (nextArchives.some((archive) => archive.id === requestedArchiveId)) {
@@ -2012,7 +2062,7 @@ export default function RaceStats() {
   }, [requestedArchiveId]);
 
   useEffect(() => {
-    void loadArchives();
+    loadArchives();
 
     loadUMDB()
       .then(() => setUmdbReady(true))
@@ -2020,11 +2070,11 @@ export default function RaceStats() {
   }, [loadArchives]);
 
   useActivate(() => {
-    void loadArchives();
+    loadArchives();
   });
 
   useEffect(() => {
-    if (!umdbReady) return;
+    if (!umdbReady) return undefined;
 
     let cancelled = false;
 
@@ -2080,7 +2130,7 @@ export default function RaceStats() {
       }
     };
 
-    void loadStats();
+    loadStats();
 
     return () => {
       cancelled = true;
@@ -2202,10 +2252,15 @@ export default function RaceStats() {
         />
       )}
 
-      <HorseSkillsModal
-        horse={selectedHorse}
-        onClose={() => setSelectedHorse(null)}
-      />
+      {selectedHorse && (
+        <HorseSkillsModal
+          key={activeArchiveId}
+          rows={rows}
+          archiveId={activeConfig === 'single' ? activeArchiveId : undefined}
+          horse={selectedHorse}
+          onClose={() => setSelectedHorse(null)}
+        />
+      )}
     </RacePageLayout>
   );
 }
