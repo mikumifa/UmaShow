@@ -1,19 +1,49 @@
 const fs = require('fs');
 const path = require('path');
 
-const buildDir = path.resolve('release/build');
-const unpackedDirs = fs.existsSync(buildDir)
-  ? fs
-      .readdirSync(buildDir, { withFileTypes: true })
-      .filter(
-        (entry) =>
-          entry.isDirectory() &&
-          (entry.name === 'mac' || entry.name.endsWith('-unpacked')),
-      )
-      .map((entry) => path.join(buildDir, entry.name))
-  : [];
+function findResourceTargets(directory) {
+  if (!fs.existsSync(directory)) return [];
+  const targets = [];
+  fs.readdirSync(directory, { withFileTypes: true }).forEach((entry) => {
+    if (!entry.isDirectory()) return;
+    const entryPath = path.join(directory, entry.name);
+    if (entry.name.endsWith('-unpacked')) {
+      targets.push({
+        label: entryPath,
+        resourcesDir: path.join(entryPath, 'resources'),
+      });
+    } else if (entry.name === 'mac' || entry.name.startsWith('mac-')) {
+      fs.readdirSync(entryPath, { withFileTypes: true }).forEach((child) => {
+        if (child.isDirectory() && child.name.endsWith('.app')) {
+          const appPath = path.join(entryPath, child.name);
+          targets.push({
+            label: appPath,
+            resourcesDir: path.join(appPath, 'Contents/Resources'),
+          });
+        }
+      });
+    }
+  });
+  return targets;
+}
 
-if (unpackedDirs.length === 0) {
+function findNativeFiles(directory) {
+  const files = [];
+  fs.readdirSync(directory, { withFileTypes: true }).forEach((entry) => {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...findNativeFiles(entryPath));
+    } else if (entry.name.endsWith('.node')) {
+      files.push(entryPath);
+    }
+  });
+  return files;
+}
+
+const buildDir = path.resolve('release/build');
+const resourceTargets = findResourceTargets(buildDir);
+
+if (resourceTargets.length === 0) {
   throw new Error(`没有找到可校验的解包产物：${buildDir}`);
 }
 
@@ -23,11 +53,7 @@ const requiredFiles = [
   'node_modules/node-window-manager/package.json',
 ];
 
-for (const unpackedDir of unpackedDirs) {
-  const resourcesDir = path.join(
-    unpackedDir,
-    process.platform === 'darwin' ? 'Contents/Resources' : 'resources',
-  );
+resourceTargets.forEach(({ label, resourcesDir }) => {
   const asarUnpackedDir = path.join(resourcesDir, 'app.asar.unpacked');
   const missingFiles = requiredFiles.filter(
     (relativePath) => !fs.existsSync(path.join(asarUnpackedDir, relativePath)),
@@ -39,25 +65,12 @@ for (const unpackedDir of unpackedDirs) {
   if (missingFiles.length > 0 || nativeFiles.length === 0) {
     throw new Error(
       [
-        `打包产物缺少运行依赖：${unpackedDir}`,
+        `打包产物缺少运行依赖：${label}`,
         ...missingFiles.map((file) => `- ${file}`),
         ...(nativeFiles.length === 0 ? ['- 没有找到任何 .node 原生模块'] : []),
       ].join('\n'),
     );
   }
-}
+});
 
 console.log('Packaged native dependencies verified.');
-
-function findNativeFiles(directory) {
-  const files = [];
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    const entryPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...findNativeFiles(entryPath));
-    } else if (entry.name.endsWith('.node')) {
-      files.push(entryPath);
-    }
-  }
-  return files;
-}

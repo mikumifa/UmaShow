@@ -50,6 +50,7 @@ const electronHandler = {
     },
   },
   appShell: {
+    platform: process.platform,
     getInfo: () => ipcRenderer.invoke('app-shell:get-info'),
     setServerPort: (port: number) =>
       ipcRenderer.invoke('app-shell:set-server-port', port),
@@ -63,6 +64,17 @@ const electronHandler = {
       ipcRenderer.on('app-shell:maximized-changed', subscription);
       return () => {
         ipcRenderer.removeListener('app-shell:maximized-changed', subscription);
+      };
+    },
+    onFullScreenChanged: (callback: (fullScreen: boolean) => void) => {
+      const subscription = (_event: IpcRendererEvent, data: any) =>
+        callback(!!data?.fullScreen);
+      ipcRenderer.on('app-shell:full-screen-changed', subscription);
+      return () => {
+        ipcRenderer.removeListener(
+          'app-shell:full-screen-changed',
+          subscription,
+        );
       };
     },
     checkForUpdates: () => ipcRenderer.invoke('app-shell:check-for-updates'),

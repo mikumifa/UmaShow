@@ -92,19 +92,28 @@ const createWindow = async () => {
 
   const getAssetPath = (...paths: string[]): string =>
     path.join(RESOURCES_PATH, ...paths);
-  if (process.platform === 'darwin') {
-    app.dock.setIcon(getAssetPath('icon.png'));
+  if (process.platform === 'darwin' && !app.isPackaged) {
+    app.dock?.setIcon(getAssetPath('icon.png'));
   }
   const windowIcon =
     process.platform === 'win32'
       ? getAssetPath('icon.ico')
       : getAssetPath('icon.png');
+  const isMac = process.platform === 'darwin';
   mainWindow = new BrowserWindow({
     show: false,
     width: 1600,
     height: 1200,
+    backgroundColor: '#f2f7fa',
     frame: process.platform !== 'win32',
-    autoHideMenuBar: process.platform !== 'darwin',
+    ...(isMac
+      ? {
+          titleBarStyle: 'hidden' as const,
+          trafficLightPosition: { x: 14, y: 11 },
+          titleBarOverlay: { height: 36 },
+        }
+      : {}),
+    autoHideMenuBar: !isMac,
     icon: windowIcon,
     webPreferences: {
       preload: app.isPackaged
@@ -121,6 +130,11 @@ const createWindow = async () => {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    const activeServer = expressServer;
+    expressServer = null;
+    if (activeServer) {
+      activeServer.stop().catch(() => undefined);
+    }
   });
   const sendMaximizedState = () => {
     const window = mainWindow;
@@ -128,10 +142,22 @@ const createWindow = async () => {
       maximized: window.isMaximized(),
     });
   };
+  const sendFullScreenState = () => {
+    const window = mainWindow;
+    window?.webContents.send('app-shell:full-screen-changed', {
+      fullScreen: window.isFullScreen(),
+    });
+  };
   mainWindow.on('maximize', sendMaximizedState);
   mainWindow.on('unmaximize', sendMaximizedState);
+  mainWindow.on('enter-full-screen', sendFullScreenState);
+  mainWindow.on('leave-full-screen', sendFullScreenState);
   if (!appUpdater) {
     appUpdater = new AppUpdater();
+  }
+  if (expressServer) {
+    await expressServer.stop().catch(() => undefined);
+    expressServer = null;
   }
   const activeExpressServer = await startExpressServer(
     mainWindow,
@@ -188,6 +214,7 @@ ipcMain.handle('app-shell:get-info', (event) => {
     serverPortOptions: [...SERVER_PORT_OPTIONS],
     development: isDebug,
     maximized: window?.isMaximized() ?? false,
+    fullScreen: window?.isFullScreen() ?? false,
   };
 });
 ipcMain.handle('app-shell:set-server-port', async (_event, port: number) => {

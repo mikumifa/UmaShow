@@ -29,6 +29,7 @@ type AppShellInfo = {
   serverPortOptions: number[];
   development: boolean;
   maximized: boolean;
+  fullScreen?: boolean;
 };
 
 const navigationItems = [
@@ -77,13 +78,27 @@ export default function AppMenuBar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [umaAiSettingsOpen, setUmaAiSettingsOpen] = useState(false);
   const [info, setInfo] = useState<AppShellInfo | null>(null);
+  const [fullScreen, setFullScreen] = useState(false);
   const [changingPort, setChangingPort] = useState<number | null>(null);
   const { settings } = useMonteCarloRecommendation();
+  const initialPlatform =
+    window.electron?.appShell?.platform ||
+    (typeof navigator !== 'undefined' &&
+    /mac/i.test(navigator.platform || navigator.userAgent || '')
+      ? 'darwin'
+      : '');
+  const platform = info?.platform || initialPlatform;
+  const reserveMacTrafficLights = platform === 'darwin' && !fullScreen;
 
   useEffect(() => {
     window.electron.appShell
       .getInfo()
-      .then((result) => setInfo(result as AppShellInfo))
+      .then((result) => {
+        const nextInfo = result as AppShellInfo;
+        setInfo(nextInfo);
+        setFullScreen(Boolean(nextInfo.fullScreen));
+        return nextInfo;
+      })
       .catch(() => undefined);
   }, []);
 
@@ -91,6 +106,17 @@ export default function AppMenuBar() {
     () =>
       window.electron.appShell.onMaximizedChanged((maximized) => {
         setInfo((current) => (current ? { ...current, maximized } : current));
+      }),
+    [],
+  );
+
+  useEffect(
+    () =>
+      window.electron.appShell.onFullScreenChanged?.((nextFullScreen) => {
+        setFullScreen(nextFullScreen);
+        setInfo((current) =>
+          current ? { ...current, fullScreen: nextFullScreen } : current,
+        );
       }),
     [],
   );
@@ -147,7 +173,11 @@ export default function AppMenuBar() {
   };
 
   return (
-    <header className="uma-app-header app-drag-region sticky top-0 z-[100] flex h-9 flex-none items-center border-b border-slate-200 bg-white/95 px-2 shadow-sm backdrop-blur-xl">
+    <header
+      className={`uma-app-header app-drag-region sticky top-0 z-[100] flex h-9 flex-none select-none items-center border-b border-slate-200 bg-white/95 pr-2 shadow-sm backdrop-blur-xl transition-[padding-left] duration-150 ${
+        reserveMacTrafficLights ? 'pl-[86px]' : 'pl-2'
+      }`}
+    >
       <button
         type="button"
         onClick={() => navigate('/')}

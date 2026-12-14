@@ -379,10 +379,12 @@ function installBridge() {
       navigation: { onNavigate: () => () => undefined },
     },
     appShell: {
+      platform: Capacitor.getPlatform(),
       getInfo: async () => ({
         platform: Capacitor.getPlatform(),
         isPackaged: true,
         version: 'AutoUma',
+        fullScreen: false,
       }),
       setServerPort: async () => false,
       toggleFullScreen: async () => false,
@@ -390,6 +392,7 @@ function installBridge() {
       toggleMaximize: async () => false,
       close: async () => false,
       onMaximizedChanged: () => () => undefined,
+      onFullScreenChanged: () => () => undefined,
       checkForUpdates: async () => null,
       openExternal: async (url: string) => {
         if (/^bilibili:/i.test(url)) {

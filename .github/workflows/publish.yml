@@ -14,6 +14,47 @@ jobs:
     permissions:
       contents: read
 
+  macos:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout git repo
+        uses: actions/checkout@v4
+
+      - name: Install Node and NPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Prepare Electron native dependencies
+        run: npm run prepare:app-deps
+
+      - name: Build
+        run: npm run build
+
+      - name: Package macOS arm64 application
+        run: |
+          npm exec electron-builder -- --mac --arm64 --publish never
+          node ./.erb/scripts/verify-packaged-deps.js
+          codesign --verify --deep --strict release/build/mac-arm64/*.app
+
+      - name: Upload macOS arm64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: UmaShow-macOS-arm64
+          path: |
+            release/build/*-arm64.dmg
+            release/build/*-arm64.dmg.blockmap
+            release/build/*-arm64-mac.zip
+            release/build/*-arm64-mac.zip.blockmap
+            release/build/latest-mac.yml
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
     runs-on: windows-2022
     env:
@@ -96,3 +137,40 @@ jobs:
             fi
           fi
           gh release upload "$tag" "release/build/AutoUma-$tag-iOS-unsigned.ipa" --clobber
+
+  attach-macos:
+    needs: [macos, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: UmaShow-macOS-arm64
+          path: release/build
+      - name: Attach macOS arm64 packages to the versioned release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./release/app/package.json').version")
+          tag="v$version"
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft)
+          if [[ "$draft" == false ]]; then
+            released_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+            if [[ "$released_sha" != "$GITHUB_SHA" ]]; then
+              echo "$tag is already published from $released_sha. Skipping macOS upload."
+              exit 0
+            fi
+          fi
+          shopt -s nullglob
+          files=(
+            release/build/*-arm64.dmg
+            release/build/*-arm64.dmg.blockmap
+            release/build/*-arm64-mac.zip
+            release/build/*-arm64-mac.zip.blockmap
+            release/build/latest-mac.yml
+          )
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "No macOS release files found to upload."
+            exit 1
+          fi
+          gh release upload "$tag" "${files[@]}" --clobber
