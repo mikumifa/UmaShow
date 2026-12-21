@@ -7897,9 +7897,8 @@ function CompleteDesignPositionCard({
     ? position.alternatives
     : [position];
   const multiple = alternatives.length > 1;
-  const isLockedCharacter = Boolean(
-    position.fixed || position.trainedFill || position.capturedSelectionId,
-  );
+  // 自动匹配的自有或借用种马也有 capturedSelectionId，仍可切换候选。
+  const isLockedCharacter = Boolean(position.fixed || position.trainedFill);
   const canShowMoreChoices =
     Boolean(position.uma) &&
     (position.generation === 1 || position.generation === 2) &&
