@@ -409,7 +409,7 @@ function DailyTasksTab({
                   竞技场
                 </h3>
                 <p className="text-label text-slate-500">
-                  自动消耗当前与每 2 小时恢复的 RP
+                  育成过程中自动消耗RP
                 </p>
               </div>
             </div>
@@ -444,9 +444,7 @@ function DailyTasksTab({
                 <h3 className="text-section font-semibold text-slate-800">
                   限时商店
                 </h3>
-                <p className="text-label text-slate-500">
-                  赛事与竞技场结束后检查，余额足够时一次性全买
-                </p>
+                <p className="text-label text-slate-500">自动全部买完</p>
               </div>
             </div>
             <Toggle
@@ -474,8 +472,8 @@ function DailyTasksTab({
             ['claim_missions', ListChecks, '领取已完成的普通任务和剧情活动任务奖励'],
             ['claim_pass', Ticket, '领取训练通行证已解锁的奖励'],
             ['auto_story', BookOpen, '每天查看一次，完成限时开放的角色剧情和已解锁的活动剧情'],
-            ['story_roulette', ShipWheel, '首次进入时自动完成开场剧情，每天抽到轮盘币不足，满 8 行宾果自动换单'],
-            ['event_legend_race', Crown, '每日检查，自动选马并使用现有活动入场券'],
+            ['story_roulette', ShipWheel, '自动消耗轮盘币'],
+            ['event_legend_race', Crown, '自动完成传奇赛事'],
           ] as const
         ).map(([key, Icon, detail]) => (
           <section
@@ -517,8 +515,7 @@ function DailyTasksTab({
                 自动完成比赛任务
               </h3>
               <p className="text-label text-slate-500">
-                挂钻／刷粉丝育成时自动安排限时任务、剧情活动任务和追加碎片奖励的指定赛事（种马配置不触发）。若胜率低于
-                80% 或与生涯目标冲突，自动临时切换不冲突马娘与自有种马完成
+                挂钻或刷粉丝时，自动安排限时任务、剧情活动任务和追加碎片奖励的指定赛事
               </p>
             </div>
           </div>

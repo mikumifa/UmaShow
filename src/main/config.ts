@@ -1,12 +1,15 @@
 import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import { randomBytes } from 'crypto';
+import type { PhoneSettings } from './handle/PhoneLink';
 
 export const DEFAULT_SERVER_PORT = 4639;
 export const SERVER_PORT_OPTIONS = [4639, 4640, 5000, 8000, 8080] as const;
 
 interface AppSettings {
   serverPort?: number;
+  phone?: PhoneSettings;
 }
 
 function getSettingsPath() {
@@ -56,4 +59,15 @@ export function setServerPort(port: number) {
   const settings = readSettings();
   settings.serverPort = port;
   writeSettings(settings);
+}
+
+export function getPhoneSettings(): PhoneSettings {
+  const { phone } = readSettings();
+  return phone && /^[0-9a-f]{64}$/.test(phone.secret)
+    ? phone
+    : { enabled: true, secret: randomBytes(32).toString('hex') };
+}
+
+export function savePhoneSettings(phone: PhoneSettings) {
+  writeSettings({ ...readSettings(), phone });
 }

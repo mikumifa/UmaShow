@@ -13,6 +13,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
 import RaceDataPresenter from 'renderer/components/RaceDataPresenter';
+import EditableNumberInput from 'renderer/components/autoResearch/EditableNumberInput';
 import type { RaceArchive, RaceMetaInfo } from 'types/gameTypes';
 import { RaceSimulateData } from 'umdb/race_data_pb';
 import { deserializeFromBase64 } from 'umdb/RaceDataParser';
@@ -283,19 +284,23 @@ class RaceDataPageClass extends React.Component<
     const raceInstanceId =
       initialValues?.raceMetaInfo?.race_instance_id ?? 'unknown';
     const payload = parsedRaceData.toJson();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
+    const json = JSON.stringify(payload, null, 2);
     const timestamp = new Date()
       .toISOString()
       .replace(/[:.]/g, '-')
       .replace('T', '_')
       .replace('Z', '');
 
+    const name = `race_data_${raceInstanceId}_${timestamp}.json`;
+    if (window.electron.saveJson) {
+      window.electron.saveJson({name, json}).catch(() => window.alert('比赛数据导出失败'));
+      return;
+    }
+    const blob = new Blob([json], {type: 'application/json;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `race_data_${raceInstanceId}_${timestamp}.json`;
+    anchor.download = name;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
@@ -348,8 +353,8 @@ class RaceDataPageClass extends React.Component<
                 重复模拟
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                直接根据当前 RaceData
-                构造练习请求，每场结果自动保存到同一个存档。
+                如所选账号有未结束的练习，开始模拟时会自动结束该场且不保存。
+                本次模拟使用当前 RaceData，结果统一保存到同一个存档。
                 关闭面板后继续在后台运行，可在顶部查看进度或停止。
               </p>
             </div>
@@ -419,20 +424,15 @@ class RaceDataPageClass extends React.Component<
                 <span className="mb-2 block text-sm font-semibold text-slate-800">
                   2. 模拟次数
                 </span>
-                <input
+                <EditableNumberInput
                   id="practice-simulation-count"
-                  type="number"
+                  integer
                   min={1}
                   max={1000}
                   value={simulationCount}
                   disabled={simulationBusy}
-                  onChange={(event) =>
-                    this.setState({
-                      simulationCount: Math.max(
-                        1,
-                        Math.min(1000, Number(event.target.value) || 1),
-                      ),
-                    })
+                  onValueChange={(count) =>
+                    this.setState({ simulationCount: count })
                   }
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
                 />
@@ -626,7 +626,7 @@ class RaceDataPageClass extends React.Component<
                 <Download size={16} />
                 导出 RaceData JSON
               </button>
-              {isPracticeRace && (
+              {isPracticeRace && window.electron.autoResearch && (
                 <button
                   type="button"
                   onClick={this.openSimulation}

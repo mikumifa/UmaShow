@@ -69,6 +69,76 @@ function setup() {
 
 beforeEach(() => jest.resetAllMocks());
 
+test('an idle account needs only the usual practice index request', async () => {
+  const { run, client } = setup();
+  expect(await run(1)).toMatchObject({ ok: true, completed: 1 });
+  expect(client.preparePracticeRace).toHaveBeenCalledTimes(1);
+  expect(client.endPracticeRace).toHaveBeenCalledTimes(1);
+});
+
+test('ends a previous practice and refreshes partners before saving only the new race', async () => {
+  const { run, client } = setup();
+  client.preparePracticeRace.mockResolvedValueOnce({ data: { state: 1 } });
+  expect(await run(1)).toMatchObject({ ok: true, completed: 1 });
+  const indexes = client.preparePracticeRace.mock.invocationCallOrder;
+  const ends = client.endPracticeRace.mock.invocationCallOrder;
+  const starts = client.startPracticeRace.mock.invocationCallOrder;
+  expect(indexes).toHaveLength(2);
+  expect(ends).toHaveLength(2);
+  expect(starts).toHaveLength(1);
+  expect(indexes[0]).toBeLessThan(ends[0]);
+  expect(ends[0]).toBeLessThan(indexes[1]);
+  expect(indexes[1]).toBeLessThan(starts[0]);
+  expect(starts[0]).toBeLessThan(ends[1]);
+  expect(persistRaceInfoToArchive).toHaveBeenCalledTimes(1);
+});
+
+test('does not repeatedly end a practice if it remains active', async () => {
+  const { run, client } = setup();
+  client.preparePracticeRace.mockResolvedValue({ data: { state: '1' } });
+  expect(await run(1)).toMatchObject({
+    ok: false,
+    completed: 0,
+    error: expect.stringContaining('仍未结束'),
+  });
+  expect(client.endPracticeRace).toHaveBeenCalledTimes(1);
+  expect(client.startPracticeRace).not.toHaveBeenCalled();
+  expect(persistRaceInfoToArchive).not.toHaveBeenCalled();
+});
+
+test.each([undefined, 2, true])(
+  'leaves unknown practice state %p alone',
+  async (state) => {
+    const { run, client } = setup();
+    client.preparePracticeRace.mockResolvedValueOnce({ data: { state } });
+    expect(await run(1)).toMatchObject({ ok: false, completed: 0 });
+    expect(client.endPracticeRace).not.toHaveBeenCalled();
+    expect(client.startPracticeRace).not.toHaveBeenCalled();
+  },
+);
+
+test('a failed cleanup does not start a new race or retry race_end', async () => {
+  const { run, client } = setup();
+  client.preparePracticeRace.mockResolvedValueOnce({ data: { state: 1 } });
+  client.endPracticeRace.mockRejectedValueOnce(new Error('race_end 失败'));
+  expect(await run(1)).toMatchObject({
+    ok: false,
+    completed: 0,
+    error: 'race_end 失败',
+  });
+  expect(client.endPracticeRace).toHaveBeenCalledTimes(1);
+  expect(client.startPracticeRace).not.toHaveBeenCalled();
+});
+
+test('stopping during cleanup prevents re-entry and the next start', async () => {
+  const { run, client, stop } = setup();
+  client.preparePracticeRace.mockResolvedValueOnce({ data: { state: 1 } });
+  client.endPracticeRace.mockImplementationOnce(async () => stop());
+  expect(await run(1)).toMatchObject({ cancelled: true, completed: 0 });
+  expect(client.preparePracticeRace).toHaveBeenCalledTimes(1);
+  expect(client.startPracticeRace).not.toHaveBeenCalled();
+});
+
 test('stopping during login does not create an archive or start a race', async () => {
   const { run, stop, status, client } = setup();
   const login = deferred<void>();

@@ -4,6 +4,7 @@ import {
   setSharedStorageItem,
 } from 'renderer/components/autoResearch/shared';
 import type { Dashboard } from 'renderer/components/autoResearch/types';
+import { sameTrainedUmaInstance } from './trainedUmaIdentity';
 
 export const FAVORITE_PARENTS_STORAGE_KEY = 'autoResearch.favoriteParents.v1';
 const FAVORITES_CHANGED_EVENT = 'umashow:favorite-parents-changed';
@@ -53,6 +54,8 @@ function writeStore(next: FavoriteStoreState) {
 export type FavoriteCandidateLike = {
   selection_id?: string;
   selectionId?: string;
+  instance_id?: number;
+  trainedCharaId?: number;
   viewer_id?: number;
   viewerId?: number;
   roleId?: string;
@@ -75,23 +78,43 @@ export function favoriteKeyForHorse(horse: FavoriteCandidateLike): string {
   const viewerId = Number(horse.viewer_id ?? horse.viewerId ?? 0) || 0;
   const cardId = Number(horse.card_id ?? horse.cardId ?? 0) || 0;
   const source = horse.source === 'own' ? 'own' : 'rental';
-  return `${source}:${viewerId}:${cardId}`;
+  const instanceId = horse.instance_id || horse.trainedCharaId || cardId;
+  return `${source}:${viewerId}:${instanceId}`;
+}
+
+function matchingFavoriteKeys(
+  entries: Record<string, FavoriteParentEntry>,
+  horse: FavoriteCandidateLike,
+): string[] {
+  const key = favoriteKeyForHorse(horse);
+  if (key.startsWith('own:')) {
+    return Object.keys(entries).filter((saved) =>
+      sameTrainedUmaInstance(saved, key),
+    );
+  }
+  if (entries[key]) return [key];
+  // A Bilibili listing identifies a player's representative by card only.
+  // Link it to a rental favorite only when the saved instance is unambiguous.
+  if (!key.startsWith('bili:')) return [];
+  const viewerId = Number(horse.viewer_id ?? horse.viewerId);
+  const cardId = Number(horse.card_id ?? horse.cardId);
+  const rentals = Object.keys(entries).filter(
+    (saved) =>
+      saved.startsWith('rental:') &&
+      entries[saved].viewerId === viewerId &&
+      entries[saved].cardId === cardId,
+  );
+  return rentals.length === 1 ? rentals : [];
 }
 
 export function isHorseFavorited(
   entries: Record<string, FavoriteParentEntry>,
   horse: FavoriteCandidateLike,
 ): boolean {
-  const key = favoriteKeyForHorse(horse);
-  if (entries[key]) return true;
-  const viewerId = Number(horse.viewer_id ?? horse.viewerId ?? 0) || 0;
-  const cardId = Number(horse.card_id ?? horse.cardId ?? 0) || 0;
-  if (viewerId > 0 && cardId > 0) {
-    return Object.values(entries).some(
-      (entry) => entry.viewerId === viewerId && entry.cardId === cardId,
-    );
-  }
-  return false;
+  return (
+    Boolean(entries[favoriteKeyForHorse(horse)]) ||
+    matchingFavoriteKeys(entries, horse).length > 0
+  );
 }
 
 export function toggleFavoriteHorse(
@@ -102,11 +125,7 @@ export function toggleFavoriteHorse(
   const key = favoriteKeyForHorse(horse);
   const viewerId = Number(horse.viewer_id ?? horse.viewerId ?? 0) || 0;
   const cardId = Number(horse.card_id ?? horse.cardId ?? 0) || 0;
-  const matchedKeys = Object.keys(store.entries).filter((entryKey) => {
-    if (entryKey === key) return true;
-    const entry = store.entries[entryKey];
-    return viewerId > 0 && cardId > 0 && entry.viewerId === viewerId && entry.cardId === cardId;
-  });
+  const matchedKeys = matchingFavoriteKeys(store.entries, horse);
 
   if (matchedKeys.length > 0) {
     const nextEntries = { ...store.entries };

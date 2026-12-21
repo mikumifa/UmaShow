@@ -127,6 +127,15 @@ export default function handlePracticeRaceSimulation(ipcMain: IpcMain) {
               archiveName: archive.name,
             });
 
+            const readPracticeState = async () => {
+              const { data } = await client.preparePracticeRace();
+              checkStopped();
+              // WorkPracticeRaceData.RaceState: None = 0, RaceStart = 1.
+              if (data?.state === 0 || data?.state === '0') return 0;
+              if (data?.state === 1 || data?.state === '1') return 1;
+              throw new Error('无法确认所选账号的练习状态，未开始新模拟');
+            };
+
             let lastSimulationStartedAt = 0;
             for (let index = 0; index < count; index += 1) {
               checkStopped();
@@ -150,12 +159,23 @@ export default function handlePracticeRaceSimulation(ipcMain: IpcMain) {
               // account-side partner_trained_chara_id 映射。完整顺序必须是：
               // index -> race_start -> race_end。
               // eslint-disable-next-line no-await-in-loop
-              const indexResult = await client.preparePracticeRace();
-              checkStopped();
-              if (Number(indexResult.data?.state ?? 0) !== 0) {
-                throw new Error(
-                  '所选账号当前有尚未结束的练习，请先在游戏中结束后重试',
-                );
+              if ((await readPracticeState()) === 1) {
+                progress({
+                  stage: 'prepare',
+                  detail: '正在结束上次未完成的练习',
+                  current: completed,
+                  total: count,
+                  archiveId: archive.id,
+                  archiveName: archive.name,
+                });
+                // eslint-disable-next-line no-await-in-loop
+                await client.endPracticeRace();
+                checkStopped();
+                // 只结束一次，重新进入练习首页确认状态并刷新借马映射。
+                // eslint-disable-next-line no-await-in-loop
+                if ((await readPracticeState()) !== 0) {
+                  throw new Error('上次练习仍未结束，未开始新模拟，请稍后重试');
+                }
               }
 
               progress({

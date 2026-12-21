@@ -19,6 +19,12 @@ def generate(master: Path) -> dict:
     with sqlite3.connect(f"file:{master}?mode=ro", uri=True) as db:
         db.row_factory = sqlite3.Row
         programs = {}
+        fan_sets = {}
+        for row in db.execute('SELECT * FROM single_mode_fan_count ORDER BY fan_set_id, "order"'):
+            rewards = fan_sets.setdefault(row['fan_set_id'], [])
+            if row['order'] != len(rewards) + 1:
+                raise ValueError(f"Unexpected placing in fan set {row['fan_set_id']}")
+            rewards.append(row['fan_count'])
         saddle_groups = {}
         g1_by_instance = {}
         for saddle in db.execute('SELECT * FROM single_mode_wins_saddle ORDER BY id'):
@@ -30,14 +36,12 @@ def generate(master: Path) -> dict:
                         g1_by_instance[instance] = saddle['id']
         for row in db.execute('''
             SELECT p.*, COALESCE(t.text, CAST(p.id AS TEXT)) name,
-                   r.grade, r.thumbnail_id, c.ground, c.distance,
-                   COALESCE(f.fan_count, 0) fans
+                   r.grade, r.thumbnail_id, r.entry_num, c.ground, c.distance
             FROM single_mode_program p
             JOIN race_instance i ON i.id=p.race_instance_id
             JOIN race r ON r.id=i.race_id
             JOIN race_course_set c ON c.id=r.course_set
             LEFT JOIN text_data t ON t.category=28 AND t."index"=i.id
-            LEFT JOIN single_mode_fan_count f ON f.fan_set_id=p.fan_set_id AND f."order"=1
             ORDER BY p.id
         '''):
             distance = row['distance']
@@ -45,7 +49,8 @@ def generate(master: Path) -> dict:
                 'programId': row['id'], 'name': row['name'], 'grade': row['grade'],
                 'ground': 'dirt' if row['ground'] == 2 else 'turf',
                 'distanceType': 'short' if distance <= 1400 else 'mile' if distance <= 1800 else 'middle' if distance <= 2400 else 'long',
-                'distance': distance, 'fans': row['fans'],
+                'distance': distance, 'fans': fan_sets[row['fan_set_id']][0],
+                'fanSetId': row['fan_set_id'], 'entryCount': row['entry_num'],
                 'requiredFans': row['need_fan_count'], 'thumbnailId': row['thumbnail_id'],
                 'permission': row['race_permission'], 'month': row['month'], 'half': row['half'],
                 'baseId': row['base_program_id'], 'programGroup': row['program_group'],
@@ -90,7 +95,8 @@ def generate(master: Path) -> dict:
                 key: row['proper_' + value] for key, value in keys.items()
             }})
     return {
-        'schemaVersion': 1, 'masterSha256': hashlib.sha256(master.read_bytes()).hexdigest(),
+        'schemaVersion': 2, 'masterSha256': hashlib.sha256(master.read_bytes()).hexdigest(),
+        'fanSets': fan_sets,
         'programs': programs, 'characters': charas, 'routes': routes,
         'scenarioEvents': scenario_events,
         'saddleGroups': saddle_groups,

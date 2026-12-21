@@ -19,11 +19,11 @@ const imageColumns: Array<[string, number[]]> = [
 ];
 
 test.each(imageColumns)(
-  '%s matches the supplied image, capped at 100%%',
+  '%s preserves the raw percentages in the supplied image',
   (pair, percentages) => {
     const ranks = [...pair].map((letter) => 7 - 'ABCDEFG'.indexOf(letter));
     expect(REFERENCE_WIN_RATES[ranks.join(':')]).toEqual(
-      percentages.map((value) => Math.min(100, value) / 100),
+      percentages.map((value) => value / 100),
     );
   },
 );
@@ -76,14 +76,13 @@ test('career goals add 10 percentage points to the actual streak rate, capped at
       ),
     ).toBeCloseTo(goal);
   });
-  [null, undefined, NaN, -0.1, 1.1, 0].forEach((value) => {
+  [null, undefined, NaN, -0.1, 1.11, 0].forEach((value) => {
     const probability = raceWinProbability(
       { ...race, isCareerGoal: true },
       6,
       aptitudes,
       { '7:6': value === undefined ? [0.8] : [0.8, 0.7, 0.6, 0.5, value] },
     );
-    if (value === 0) expect(probability).toBeCloseTo(0.1);
-    else expect(probability).toBeNull();
+    expect(probability).toBe(value === 0 ? 0.1 : null);
   });
 });

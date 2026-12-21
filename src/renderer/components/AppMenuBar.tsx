@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import type { PhoneStatus } from 'main/handle/PhoneLink';
 import {
   BarChart3,
   Bot,
-  CalendarClock,
   Check,
   ChevronDown,
   Copy,
@@ -63,12 +63,6 @@ const navigationItems = [
     icon: History,
     matches: ['/training-history'],
   },
-  {
-    label: '规划',
-    path: '/race-planner',
-    icon: CalendarClock,
-    matches: ['/race-planner'],
-  },
 ] as const;
 
 export default function AppMenuBar() {
@@ -80,6 +74,7 @@ export default function AppMenuBar() {
   const [info, setInfo] = useState<AppShellInfo | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
   const [changingPort, setChangingPort] = useState<number | null>(null);
+  const [phone, setPhone] = useState<PhoneStatus>();
   const { settings } = useMonteCarloRecommendation();
   const initialPlatform =
     window.electron?.appShell?.platform ||
@@ -89,6 +84,12 @@ export default function AppMenuBar() {
       : '');
   const platform = info?.platform || initialPlatform;
   const reserveMacTrafficLights = platform === 'darwin' && !fullScreen;
+
+  useEffect(() => {
+    const api = window.electron.appShell;
+    api.phoneStatus?.().then(setPhone).catch(console.warn);
+    return api.onPhoneStatus?.(setPhone);
+  }, []);
 
   useEffect(() => {
     window.electron.appShell
@@ -275,6 +276,14 @@ export default function AppMenuBar() {
           }`}
         >
           <Settings2 size={15} />
+          {phone?.code && (
+            <span className="font-bold text-amber-700">
+              手机配对 {phone.code}
+            </span>
+          )}
+          {phone?.connected && (
+            <span className="text-emerald-700">手机已连接</span>
+          )}
           <span className="hidden md:inline">应用</span>
           <ChevronDown
             size={14}
@@ -284,6 +293,66 @@ export default function AppMenuBar() {
 
         {menuOpen ? (
           <div className="uma-menu absolute right-0 top-full mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+            {phone && (
+              <div className="border-b border-slate-100 px-3 py-2.5 text-label text-slate-700">
+                <div className="flex items-center justify-between font-semibold">
+                  手机自动发现
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="手机自动发现"
+                    aria-checked={phone.enabled}
+                    className="rounded-md bg-slate-100 px-2 py-1"
+                    onClick={() =>
+                      window.electron.appShell.phoneConfigure(
+                        phone.enabled ? 'disable' : 'enable',
+                      )
+                    }
+                  >
+                    {phone.enabled ? '已开启' : '已关闭'}
+                  </button>
+                </div>
+                {phone.enabled && (
+                  <p className="mt-1">
+                    {phone.error ||
+                      (phone.connected
+                        ? '已连接 ' + phone.address
+                        : phone.code
+                          ? '请核对手机 ' +
+                            phone.address +
+                            ' 上的配对码，并在两端确认'
+                          : phone.address
+                            ? '等待手机确认'
+                            : '等待手机在同一 Wi-Fi 开启共享')}
+                  </p>
+                )}
+                {phone.code && (
+                  <button
+                    type="button"
+                    className="mt-2 w-full rounded-md bg-emerald-700 p-2 font-bold text-white"
+                    onClick={() =>
+                      window.electron.appShell.phoneConfigure(
+                        'trust',
+                        phone.code,
+                      )
+                    }
+                  >
+                    确认配对 {phone.code}
+                  </button>
+                )}
+                {phone.paired && (
+                  <button
+                    type="button"
+                    className="mt-1 text-rose-700"
+                    onClick={() =>
+                      window.electron.appShell.phoneConfigure('forget')
+                    }
+                  >
+                    取消手机配对
+                  </button>
+                )}
+              </div>
+            )}
             <div className="border-b border-slate-100 px-3 py-2.5">
               <div className="text-label font-semibold text-slate-800">
                 监听端口

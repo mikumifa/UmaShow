@@ -1,5 +1,6 @@
 /* eslint no-unused-vars: off */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+import type { PhoneStatus } from './handle/PhoneLink';
 import type {
   SimulationProgress,
   SimulationStatus,
@@ -51,6 +52,20 @@ const electronHandler = {
   },
   appShell: {
     platform: process.platform,
+    phoneStatus: (): Promise<PhoneStatus | undefined> =>
+      ipcRenderer.invoke('phone:status'),
+    phoneConfigure: (
+      action: 'enable' | 'disable' | 'forget' | 'trust',
+      code?: string,
+    ) => ipcRenderer.invoke('phone:configure', action, code),
+    onPhoneStatus: (callback: (state: PhoneStatus) => void) => {
+      const update = (_event: IpcRendererEvent, state: PhoneStatus) =>
+        callback(state);
+      ipcRenderer.on('phone:status', update);
+      return () => {
+        ipcRenderer.removeListener('phone:status', update);
+      };
+    },
     getInfo: () => ipcRenderer.invoke('app-shell:get-info'),
     setServerPort: (port: number) =>
       ipcRenderer.invoke('app-shell:set-server-port', port),

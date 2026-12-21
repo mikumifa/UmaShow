@@ -1,5 +1,10 @@
-include ':app'
-include ':capacitor-cordova-android-plugins'
-project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+// Each APK can be built independently. AutoUma needs cap sync, UmaShow needs the NDK.
+def tasks = gradle.startParameter.taskNames
+if (!tasks || !tasks.every { it.startsWith(':app:') }) include ':umashow'
+if (!tasks || !tasks.every { it.startsWith(':umashow:') }) {
+    include ':app'
+    include ':capacitor-cordova-android-plugins'
+    project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+}
 
 apply from: 'capacitor.settings.gradle'

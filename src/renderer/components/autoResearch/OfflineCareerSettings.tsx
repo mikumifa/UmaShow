@@ -72,13 +72,17 @@ import {
 import RaceSchedulePicker from './RaceSchedulePicker';
 import ReorderControls from './ReorderControls';
 import {
-  readPriorityGroups, writePriorityGroups, usesOfflineFactorTargets, type FactorPriorityGroup,
+  readPriorityGroups,
+  writePriorityGroups,
+  usesOfflineFactorTargets,
+  type FactorPriorityGroup,
 } from './offlineCareerSkills';
 import Toggle from './Toggle';
 import ErrorToast from './ErrorToast';
 import { OfflineScheduleHeader } from './OfflineDesignSettings';
 import type { SkillSourcesByGroup } from './obtainableSkills';
 import ParentFactorFilters from './ParentFactorFilters';
+import EditableNumberInput from './EditableNumberInput';
 import useScrollLoadMore from './useScrollLoadMore';
 
 type Props = {
@@ -227,7 +231,9 @@ const INITIAL_LINEAGE_PARENT_LIMIT = 48;
 const LINEAGE_PARENT_BATCH_SIZE = 60;
 
 function SettingWithHelp({
-  label, description, children,
+  label,
+  description,
+  children,
 }: {
   label: string;
   description: string;
@@ -250,7 +256,11 @@ function SettingWithHelp({
           <CircleAlert size={16} aria-hidden="true" />
         </button>
       </div>
-      <p id={descriptionId} hidden={!expanded} className="mt-1 text-label text-slate-600">
+      <p
+        id={descriptionId}
+        hidden={!expanded}
+        className="mt-1 text-label text-slate-600"
+      >
         {description}
       </p>
     </>
@@ -428,47 +438,80 @@ function OfflineCareerSettings({
 
   const updateFactorSelection = (update: Partial<OfflineFactorSelection>) =>
     setFactorSelection((current) => ({ ...current, ...update }));
-  const priorityGroups = useMemo(() => readPriorityGroups(factorSelection), [factorSelection]);
-  const editGroups = (edit: (groups: FactorPriorityGroup[]) => FactorPriorityGroup[]) =>
+  const priorityGroups = useMemo(
+    () => readPriorityGroups(factorSelection),
+    [factorSelection],
+  );
+  const editGroups = (
+    edit: (groups: FactorPriorityGroup[]) => FactorPriorityGroup[],
+  ) =>
     setFactorSelection((current) => ({
       ...current,
       ...writePriorityGroups(edit(readPriorityGroups(current))),
     }));
-  const addGroup = () => editGroups((groups) => [
-    ...groups, { id: Math.max(0, ...groups.map((group) => group.id)) + 1, targets: [] },
-  ]);
-  const moveGroup = (groupId: number, destination: number) => editGroups((groups) => {
-    const source = groups.findIndex((group) => group.id === groupId);
-    if (source < 0 || destination < 0 || destination >= groups.length) return groups;
-    const [group] = groups.splice(source, 1);
-    groups.splice(destination, 0, group);
-    return groups;
-  });
-  const moveTarget = (factorGroupId: number, destinationId: number) => editGroups((groups) => {
-    const destination = groups.find((group) => group.id === destinationId);
-    const source = groups.find((group) => group.targets.some((item) => item.factor_group_id === factorGroupId));
-    if (!source || !destination || source === destination) return groups;
-    const index = source.targets.findIndex((item) => item.factor_group_id === factorGroupId);
-    destination.targets.push(...source.targets.splice(index, 1));
-    return groups;
-  });
+  const addGroup = () =>
+    editGroups((groups) => [
+      ...groups,
+      { id: Math.max(0, ...groups.map((group) => group.id)) + 1, targets: [] },
+    ]);
+  const moveGroup = (groupId: number, destination: number) =>
+    editGroups((groups) => {
+      const source = groups.findIndex((group) => group.id === groupId);
+      if (source < 0 || destination < 0 || destination >= groups.length)
+        return groups;
+      const [group] = groups.splice(source, 1);
+      groups.splice(destination, 0, group);
+      return groups;
+    });
+  const moveTarget = (factorGroupId: number, destinationId: number) =>
+    editGroups((groups) => {
+      const destination = groups.find((group) => group.id === destinationId);
+      const source = groups.find((group) =>
+        group.targets.some((item) => item.factor_group_id === factorGroupId),
+      );
+      if (!source || !destination || source === destination) return groups;
+      const index = source.targets.findIndex(
+        (item) => item.factor_group_id === factorGroupId,
+      );
+      destination.targets.push(...source.targets.splice(index, 1));
+      return groups;
+    });
   const toggleTarget = (target: OfflineFactorTarget, groupId = 0) => {
     const toggle = (targets: OfflineFactorTarget[]) => {
-      const existing = targets.find((item) => item.factor_group_id === target.factor_group_id);
+      const existing = targets.find(
+        (item) => item.factor_group_id === target.factor_group_id,
+      );
       if (!existing) return [...targets, target];
       if (visibleTargetName(existing.name) === visibleTargetName(target.name)) {
         return targets.filter((item) => item !== existing);
       }
-      return targets.map((item) => item === existing ? { ...item, name: target.name } : item);
+      return targets.map((item) =>
+        item === existing ? { ...item, name: target.name } : item,
+      );
     };
     if (groupId) {
       editGroups((groups) => {
-        if (groups.some((group) => group.id !== groupId &&
-          group.targets.some((item) => item.factor_group_id === target.factor_group_id))) return groups;
-        return groups.map((group) => group.id === groupId ? { ...group, targets: toggle(group.targets) } : group);
+        if (
+          groups.some(
+            (group) =>
+              group.id !== groupId &&
+              group.targets.some(
+                (item) => item.factor_group_id === target.factor_group_id,
+              ),
+          )
+        )
+          return groups;
+        return groups.map((group) =>
+          group.id === groupId
+            ? { ...group, targets: toggle(group.targets) }
+            : group,
+        );
       });
     } else {
-      setFactorSelection((current) => ({ ...current, targets: toggle(current.targets) }));
+      setFactorSelection((current) => ({
+        ...current,
+        targets: toggle(current.targets),
+      }));
     }
   };
   const updateTargetWeight = (factorGroupId: number, weight: number) => {
@@ -481,7 +524,9 @@ function OfflineCareerSettings({
       ),
     }));
   };
-  const pickerGroup = priorityGroups.find((group) => group.id === skillPickerGroup);
+  const pickerGroup = priorityGroups.find(
+    (group) => group.id === skillPickerGroup,
+  );
   const selectedSkillNames = (pickerGroup?.targets ?? factorSelection.targets)
     .filter((target) => target.kind === 'skill')
     .map((target) => visibleTargetName(target.name));
@@ -490,10 +535,14 @@ function OfflineCareerSettings({
     [skills],
   );
   const prioritySkills = useMemo(
-    () => skills.filter(
-      (skill) => skill.rarity === 2 ||
-        (skill.rarity === 1 && !isInheritedUniqueSkill(skill) && !skill.name.endsWith('◎')),
-    ),
+    () =>
+      skills.filter(
+        (skill) =>
+          skill.rarity === 2 ||
+          (skill.rarity === 1 &&
+            !isInheritedUniqueSkill(skill) &&
+            !skill.name.endsWith('◎')),
+      ),
     [skills],
   );
   const tiersByGroup = useMemo(() => {
@@ -508,11 +557,14 @@ function OfflineCareerSettings({
   }, [prioritySkills]);
   const occupiedSkillGroups = useMemo(() => {
     const ranks = new Map<number, number>();
-    if (pickerGroup) priorityGroups.forEach((group, index) => {
-      if (group.id !== pickerGroup.id) {
-        group.targets.forEach((target) => ranks.set(target.factor_group_id, index + 1));
-      }
-    });
+    if (pickerGroup)
+      priorityGroups.forEach((group, index) => {
+        if (group.id !== pickerGroup.id) {
+          group.targets.forEach((target) =>
+            ranks.set(target.factor_group_id, index + 1),
+          );
+        }
+      });
     return ranks;
   }, [pickerGroup, priorityGroups]);
   const deferredSpecificLineageSearch = useDeferredValue(specificLineageSearch);
@@ -522,7 +574,8 @@ function OfflineCareerSettings({
   const selectedLineageParent = useMemo(
     () =>
       parents.find(
-        (parent) => parent.selection_id === factorSelection.lineage.selection_id,
+        (parent) =>
+          parent.selection_id === factorSelection.lineage.selection_id,
       ),
     [factorSelection.lineage.selection_id, parents],
   );
@@ -644,9 +697,7 @@ function OfflineCareerSettings({
         filteredLineageParents.length > visibleLineageLimit,
     ),
     onLoadMore: () =>
-      setVisibleLineageLimit(
-        (current) => current + LINEAGE_PARENT_BATCH_SIZE,
-      ),
+      setVisibleLineageLimit((current) => current + LINEAGE_PARENT_BATCH_SIZE),
     itemCount: visibleLineageParents.length,
     resetKey: `${specificLineagePickerOpen}:${filteredLineageParents.length}`,
   });
@@ -705,7 +756,8 @@ function OfflineCareerSettings({
     [parents, umas],
   );
   const lineageCharaById = useMemo(
-    () => new Map(lineageCharaOptions.map((option) => [option.chara_id, option])),
+    () =>
+      new Map(lineageCharaOptions.map((option) => [option.chara_id, option])),
     [lineageCharaOptions],
   );
   const deferredLineageTreeSearch = useDeferredValue(lineageTreeSearch);
@@ -879,23 +931,40 @@ function OfflineCareerSettings({
 
   const filteringFactors = usesOfflineFactorTargets(factorSelection);
   const ancestorMode = factorSelection.evaluation_mode === 'ancestor';
-  const targetTitle = ancestorMode ? '适应性与技能因子权重' : '适应性与技能优先级';
+  const targetTitle = ancestorMode
+    ? '适应性与技能因子权重'
+    : '适应性与技能优先级';
   const targetDescription = [
-    filteringFactors && (ancestorMode
-      ? '按两次继承的期望跳数加权累加。'
-      : '优先比较目标因子至少继承一次的概率，白因子兜底。'),
-    !factorOnly && (ancestorMode
-      ? '事件启发和结束点技能按技能权重从高到低，同权重按列表顺序。'
-      : '事件启发和结束点技能按优先级分组，同级技能并列。'),
+    filteringFactors &&
+      (ancestorMode
+        ? '按两次继承的期望跳数加权累加。'
+        : '优先比较目标因子至少继承一次的概率，白因子兜底。'),
+    !factorOnly &&
+      (ancestorMode
+        ? '事件启发和结束点技能按技能权重从高到低，同权重按列表顺序。'
+        : '事件启发和结束点技能按优先级分组，同级技能并列。'),
     !factorOnly && '结束时优先学同组金技能或双圈，满足条件的技能会自动进化。',
-  ].filter(Boolean).join('');
+  ]
+    .filter(Boolean)
+    .join('');
   const aptitudeChoices = (targets: OfflineFactorTarget[], groupId = 0) => (
-    <div role="group" aria-label="适应性" className="mt-2 flex flex-wrap gap-1.5">
+    <div
+      role="group"
+      aria-label="适应性"
+      className="mt-2 flex flex-wrap gap-1.5"
+    >
       {APTITUDE_FACTORS.map((target) => {
-        const selected = targets.some((item) => item.factor_group_id === target.factor_group_id);
-        const occupiedRank = groupId && !selected ? priorityGroups.findIndex((group) =>
-          group.targets.some((item) => item.factor_group_id === target.factor_group_id),
-        ) + 1 : 0;
+        const selected = targets.some(
+          (item) => item.factor_group_id === target.factor_group_id,
+        );
+        const occupiedRank =
+          groupId && !selected
+            ? priorityGroups.findIndex((group) =>
+                group.targets.some(
+                  (item) => item.factor_group_id === target.factor_group_id,
+                ),
+              ) + 1
+            : 0;
         return (
           <button
             key={target.factor_group_id}
@@ -904,7 +973,9 @@ function OfflineCareerSettings({
             disabled={Boolean(occupiedRank)}
             onClick={() => toggleTarget(target, groupId)}
             className={`rounded-full border px-2.5 py-1 text-caption disabled:opacity-45 ${
-              selected ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'
+              selected
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                : 'border-slate-200 text-slate-600'
             }`}
           >
             {target.name}
@@ -917,52 +988,102 @@ function OfflineCareerSettings({
   const targetCards = (targets: OfflineFactorTarget[], groupId = 0) => (
     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
       {targets.map((target) => {
-        const skill = target.kind === 'skill'
-          ? skillByName.get(visibleTargetName(target.name)) ?? skillByName.get(target.name)
-          : undefined;
+        const skill =
+          target.kind === 'skill'
+            ? (skillByName.get(visibleTargetName(target.name)) ??
+              skillByName.get(target.name))
+            : undefined;
         return (
           <div
             key={target.factor_group_id}
             draggable={Boolean(groupId)}
             onPointerDown={(event) => {
-              event.currentTarget.draggable = Boolean(groupId) && event.pointerType === 'mouse';
+              event.currentTarget.draggable =
+                Boolean(groupId) && event.pointerType === 'mouse';
             }}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('application/x-uma-factor-target', String(target.factor_group_id));
+              event.dataTransfer.setData(
+                'application/x-uma-factor-target',
+                String(target.factor_group_id),
+              );
             }}
             className={`plannerUiTheme flex min-w-0 flex-wrap items-start gap-2 rounded-lg border px-2.5 py-2 shadow-sm ${
-              skill?.rarity === 2 ? 'plannerSkillGoldSurface' : 'border-slate-200 bg-white'
+              skill?.rarity === 2
+                ? 'plannerSkillGoldSurface'
+                : 'border-slate-200 bg-white'
             }`}
           >
             <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-[11px]">
               <PlannerSkillCardContent
-                iconPath={target.kind === 'aptitude' ? RED_FACTOR_ICON_PATHS[target.factor_group_id] : skillIconPath(skill)}
-                name={skill ? <PrioritySkillName skill={skill} tiers={tiersByGroup.get(skill.group_id)} /> : target.name}
-                meta={skill ? <SkillMetadata skill={skill} /> : target.kind === 'aptitude' && '适应性因子'}
-                description={target.kind === 'skill' ? skill?.description || '暂无技能说明' : undefined}
+                iconPath={
+                  target.kind === 'aptitude'
+                    ? RED_FACTOR_ICON_PATHS[target.factor_group_id]
+                    : skillIconPath(skill)
+                }
+                name={
+                  skill ? (
+                    <PrioritySkillName
+                      skill={skill}
+                      tiers={tiersByGroup.get(skill.group_id)}
+                    />
+                  ) : (
+                    target.name
+                  )
+                }
+                meta={
+                  skill ? (
+                    <SkillMetadata skill={skill} />
+                  ) : (
+                    target.kind === 'aptitude' && '适应性因子'
+                  )
+                }
+                description={
+                  target.kind === 'skill'
+                    ? skill?.description || '暂无技能说明'
+                    : undefined
+                }
               />
             </div>
             <div className="ml-auto flex items-center gap-1">
               {ancestorMode ? (
                 <label className="flex flex-col text-label text-slate-500">
                   权重
-                  <input type="number" min={0} step={0.1} value={target.weight}
-                    onChange={(event) => updateTargetWeight(target.factor_group_id, Number(event.target.value))}
+                  <EditableNumberInput
+                    min={0}
+                    step={0.1}
+                    value={target.weight}
+                    onValueChange={(weight) =>
+                      updateTargetWeight(target.factor_group_id, weight)
+                    }
                     className="mt-0.5 w-16 rounded border border-slate-200 px-1.5 py-1 text-caption text-slate-700"
                   />
                 </label>
-              ) : priorityGroups.length > 1 && (
-                <select
-                  aria-label={`移动${target.name}到优先级组`}
-                  value={groupId}
-                  onChange={(event) => moveTarget(target.factor_group_id, Number(event.target.value))}
-                  className="rounded-md border border-slate-200 px-1 py-1 text-caption text-slate-600"
-                >
-                  {priorityGroups.map((group, i) => <option key={group.id} value={group.id}>第 {i + 1} 组</option>)}
-                </select>
+              ) : (
+                priorityGroups.length > 1 && (
+                  <select
+                    aria-label={`移动${target.name}到优先级组`}
+                    value={groupId}
+                    onChange={(event) =>
+                      moveTarget(
+                        target.factor_group_id,
+                        Number(event.target.value),
+                      )
+                    }
+                    className="rounded-md border border-slate-200 px-1 py-1 text-caption text-slate-600"
+                  >
+                    {priorityGroups.map((group, i) => (
+                      <option key={group.id} value={group.id}>
+                        第 {i + 1} 组
+                      </option>
+                    ))}
+                  </select>
+                )
               )}
-              <button type="button" aria-label={`移除${target.name}`} title="移除"
+              <button
+                type="button"
+                aria-label={`移除${target.name}`}
+                title="移除"
                 onClick={() => toggleTarget(target, groupId)}
                 className="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
               >
@@ -978,11 +1099,18 @@ function OfflineCareerSettings({
     <div className="lg:col-span-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <SettingWithHelp key={targetTitle} label={targetTitle} description={targetDescription}>
+          <SettingWithHelp
+            key={targetTitle}
+            label={targetTitle}
+            description={targetDescription}
+          >
             <strong className="text-data text-slate-800">{targetTitle}</strong>
           </SettingWithHelp>
         </div>
-        <PlannerButton size="small" onClick={ancestorMode ? () => setSkillPickerGroup(0) : addGroup}>
+        <PlannerButton
+          size="small"
+          onClick={ancestorMode ? () => setSkillPickerGroup(0) : addGroup}
+        >
           <Plus size={14} /> {ancestorMode ? '添加技能' : '新建优先级组'}
         </PlannerButton>
       </div>
@@ -991,40 +1119,70 @@ function OfflineCareerSettings({
           {aptitudeChoices(factorSelection.targets)}
           {targetCards(factorSelection.targets)}
         </div>
-      ) : priorityGroups.map((group, index) => (
-        <section key={group.id} aria-label={`优先级 ${index + 1}`}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes('application/x-uma-factor-target')) event.preventDefault();
-          }}
-          onDrop={(event) => {
-            const id = Number(event.dataTransfer.getData('application/x-uma-factor-target'));
-            if (id) {
-              event.preventDefault();
-              moveTarget(id, group.id);
-            }
-          }}
-          className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-white/60 p-3"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="mr-auto text-data font-semibold text-slate-800">优先级 {index + 1}</h4>
-            <PlannerButton size="small" onClick={() => setSkillPickerGroup(group.id)}>
-              <Plus size={14} /> 添加技能
-            </PlannerButton>
-            <ReorderControls label={`优先级组 ${index + 1}`} index={index} count={priorityGroups.length}
-              onMove={(destination) => moveGroup(group.id, destination)} />
-            <button type="button" aria-label={`删除优先级组 ${index + 1}`}
-              title={group.targets.length ? '移走组内项目后可删除空组' : '删除空组'}
-              disabled={group.targets.length > 0}
-              onClick={() => editGroups((groups) => groups.filter((item) => item.id !== group.id || item.targets.length))}
-              className="rounded-md p-1 text-slate-500 hover:text-red-600 disabled:opacity-40"
-            >
-              <X size={15} />
-            </button>
-          </div>
-          {aptitudeChoices(group.targets, group.id)}
-          {group.targets.length > 0 && targetCards(group.targets, group.id)}
-        </section>
-      ))}
+      ) : (
+        priorityGroups.map((group, index) => (
+          <section
+            key={group.id}
+            aria-label={`优先级 ${index + 1}`}
+            onDragOver={(event) => {
+              if (
+                event.dataTransfer.types.includes(
+                  'application/x-uma-factor-target',
+                )
+              )
+                event.preventDefault();
+            }}
+            onDrop={(event) => {
+              const id = Number(
+                event.dataTransfer.getData('application/x-uma-factor-target'),
+              );
+              if (id) {
+                event.preventDefault();
+                moveTarget(id, group.id);
+              }
+            }}
+            className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-white/60 p-3"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="mr-auto text-data font-semibold text-slate-800">
+                优先级 {index + 1}
+              </h4>
+              <PlannerButton
+                size="small"
+                onClick={() => setSkillPickerGroup(group.id)}
+              >
+                <Plus size={14} /> 添加技能
+              </PlannerButton>
+              <ReorderControls
+                label={`优先级组 ${index + 1}`}
+                index={index}
+                count={priorityGroups.length}
+                onMove={(destination) => moveGroup(group.id, destination)}
+              />
+              <button
+                type="button"
+                aria-label={`删除优先级组 ${index + 1}`}
+                title={
+                  group.targets.length ? '移走组内项目后可删除空组' : '删除空组'
+                }
+                disabled={group.targets.length > 0}
+                onClick={() =>
+                  editGroups((groups) =>
+                    groups.filter(
+                      (item) => item.id !== group.id || item.targets.length,
+                    ),
+                  )
+                }
+                className="rounded-md p-1 text-slate-500 hover:text-red-600 disabled:opacity-40"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {aptitudeChoices(group.targets, group.id)}
+            {group.targets.length > 0 && targetCards(group.targets, group.id)}
+          </section>
+        ))
+      )}
       {!ancestorMode && priorityGroups.length > 0 && (
         <PlannerButton size="small" className="mt-2 w-full" onClick={addGroup}>
           <Plus size={14} /> 新建优先级组
@@ -1054,10 +1212,14 @@ function OfflineCareerSettings({
             />
           </label>
         </h3>
-        {showTransferHint && createPortal(
-          <ErrorToast message="关闭「养成完成后直接转队」即可使用因子重抽。" onClose={dismissTransferHint} />,
-          document.body,
-        )}
+        {showTransferHint &&
+          createPortal(
+            <ErrorToast
+              message="关闭「养成完成后直接转队」即可使用因子重抽。"
+              onClose={dismissTransferHint}
+            />,
+            document.body,
+          )}
 
         {filteringFactors && (
           <div className="mt-4 autoResearchAdaptiveColumns grid items-start gap-x-6 gap-y-5">
@@ -1090,7 +1252,9 @@ function OfflineCareerSettings({
                       <button
                         type="button"
                         aria-pressed={factorSelection.evaluation_mode === mode}
-                        onClick={() => updateFactorSelection({ evaluation_mode: mode })}
+                        onClick={() =>
+                          updateFactorSelection({ evaluation_mode: mode })
+                        }
                         className="flex-1 rounded-md px-3 py-2 text-left text-data font-semibold text-slate-800"
                       >
                         {label}
@@ -1118,7 +1282,13 @@ function OfflineCareerSettings({
                       }`}
                     >
                       {label}
-                      <span>{stars === undefined ? '不限' : stars ? `${stars}★` : '不要'}</span>
+                      <span>
+                        {stars === undefined
+                          ? '不限'
+                          : stars
+                            ? `${stars}★`
+                            : '不要'}
+                      </span>
                       <ChevronDown size={12} aria-hidden="true" />
                       <select
                         aria-label={`${label}因子最低星数`}
@@ -1209,7 +1379,9 @@ function OfflineCareerSettings({
                         onSelect={() => setSpecificLineagePickerOpen(true)}
                         heading={
                           <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-                            {selectedLineageParentRental && <RentalParentBadge />}
+                            {selectedLineageParentRental && (
+                              <RentalParentBadge />
+                            )}
                             <span className="truncate">
                               {selectedLineageParentRental
                                 ? selectedLineageParent.owner_name || '未知玩家'
@@ -1437,7 +1609,10 @@ function OfflineCareerSettings({
               >
                 取消
               </button>
-              <span role="status" className="ml-auto whitespace-nowrap text-data text-slate-500">
+              <span
+                role="status"
+                className="ml-auto whitespace-nowrap text-data text-slate-500"
+              >
                 已选择 {editingRaceIds.length} 场
               </span>
               <button
@@ -1706,7 +1881,6 @@ function OfflineCareerSettings({
           searchPlaceholder="搜索马娘、因子、玩家或玩家 ID"
           searchAriaLabel="搜索已有马娘"
           onSearchChange={setSpecificLineageSearch}
-          meta={<span>找到 {filteredLineageParents.length} 个已有实例</span>}
         >
           <ParentSourceTabs
             value={specificLineageSource}
@@ -1913,8 +2087,15 @@ function OfflineCareerSettings({
       ) : null}
 
       <SkillSelector
-        open={filteringFactors && (ancestorMode ? skillPickerGroup === 0 : Boolean(pickerGroup))}
-        title={pickerGroup ? `优先级 ${priorityGroups.indexOf(pickerGroup) + 1} · 添加技能` : '选择目标技能'}
+        open={
+          filteringFactors &&
+          (ancestorMode ? skillPickerGroup === 0 : Boolean(pickerGroup))
+        }
+        title={
+          pickerGroup
+            ? `优先级 ${priorityGroups.indexOf(pickerGroup) + 1} · 添加技能`
+            : '选择目标技能'
+        }
         skills={prioritySkills}
         tiersByGroup={tiersByGroup}
         obtainableGroups={factorOnly ? undefined : obtainableGroups}
@@ -1925,12 +2106,15 @@ function OfflineCareerSettings({
         showSkillPoints={false}
         elevated
         onToggle={(skill) =>
-          toggleTarget({
-            factor_group_id: skill.group_id || Math.floor(skill.id / 10),
-            name: skill.name,
-            kind: 'skill',
-            weight: 1,
-          }, skillPickerGroup ?? 0)
+          toggleTarget(
+            {
+              factor_group_id: skill.group_id || Math.floor(skill.id / 10),
+              name: skill.name,
+              kind: 'skill',
+              weight: 1,
+            },
+            skillPickerGroup ?? 0,
+          )
         }
         onClose={() => setSkillPickerGroup(null)}
       />

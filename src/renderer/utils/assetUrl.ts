@@ -4,7 +4,8 @@ const MAX_ASSET_CACHE_SIZE = 4096;
 export default function assetUrl(assetPath: string) {
   const normalizedPath = assetPath.trim();
   if (!normalizedPath) return '';
-  const isAutoUma = document.documentElement.dataset.autouma === 'true';
+  const isAutoUma = document.documentElement.dataset.autouma === 'true' ||
+    document.documentElement.dataset.umashow === 'true';
   const cacheKey = `${isAutoUma ? '1' : '0'}:${normalizedPath}`;
   const cached = resolvedAssetUrlCache.get(cacheKey);
   if (cached !== undefined) return cached;

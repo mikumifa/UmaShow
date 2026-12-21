@@ -4,6 +4,7 @@ import { copyText } from 'autouma/clipboard';
 import { PlannerButton } from 'renderer/components/succession/PlannerComponents';
 import { storedPlayerToDashboardParent } from 'renderer/utils/bilibiliUmaLibrary';
 import { useFavoriteParents } from 'renderer/utils/favoriteParents';
+import { sameTrainedUmaInstance } from 'renderer/utils/trainedUmaIdentity';
 import {
   matchesParentFactorFilters,
   type ParentFactorFilter,
@@ -118,11 +119,9 @@ export default function BreedingLibraryApp({
       .forEach((entry) => {
         const live =
           allLocalBySelectionId.get(entry.selectionId) ||
-          (entry.viewerId > 0 && entry.cardId > 0
-            ? [...allLocalBySelectionId.values()].find(
-                (item) =>
-                  item.viewer_id === entry.viewerId &&
-                  item.card_id === entry.cardId,
+          (entry.source === 'own'
+            ? [...allLocalBySelectionId.values()].find((item) =>
+                sameTrainedUmaInstance(entry.selectionId, item.selection_id),
               )
             : undefined);
         const resolved = live || entry.snapshot;

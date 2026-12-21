@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   CloudDownload,
   CloudUpload,
+  Copy,
   Database,
   Play,
   Plus,
@@ -52,6 +53,7 @@ import {
 import { useFavoriteParents } from 'renderer/utils/favoriteParents';
 import AppFloatingAction from '../AppFloatingAction';
 import OfflineCareerSettings from './OfflineCareerSettings';
+import EditableNumberInput from './EditableNumberInput';
 import { localCatalog } from './catalog';
 import type { SkillSourcesByGroup } from './obtainableSkills';
 import OfflineDesignSettings, {
@@ -93,6 +95,7 @@ type CareerTabProps = {
   careerSaveOpen: boolean;
   accountCareerSettings: CareerSetting[];
   applyCareerSetting: (settingId: string) => void;
+  copyCareerSetting: (settingId: string) => Promise<void>;
   continueWithSetting: (settingId: string) => void;
   deleteCareerSetting: (settingId: string) => void;
   uploadCareerSetting: (settingId: string) => Promise<void>;
@@ -223,6 +226,7 @@ function CareerTab(props: CareerTabProps) {
     careerSaveOpen,
     accountCareerSettings,
     applyCareerSetting,
+    copyCareerSetting,
     continueWithSetting,
     deleteCareerSetting,
     uploadCareerSetting,
@@ -549,6 +553,7 @@ function CareerTab(props: CareerTabProps) {
       parentPickerSort !== 'score' ||
       parentPickerSortDirection !== 'desc',
   );
+  const copyingSetting = busy.startsWith('career-copy:');
   const visibleCareerSettings = useMemo(
     () => accountCareerSettings.filter((setting) => setting.mode === 'offline'),
     [accountCareerSettings],
@@ -686,6 +691,7 @@ function CareerTab(props: CareerTabProps) {
             <button
               type="button"
               onClick={() => setNewCareerDialogOpen(true)}
+              disabled={copyingSetting}
               className="uma-clay-button-primary inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 px-3 text-data font-semibold"
             >
               <Plus size={16} />
@@ -695,7 +701,7 @@ function CareerTab(props: CareerTabProps) {
           <button
             type="button"
             onClick={pullCloudConfiguration}
-            disabled={busy === 'cloud-config-pull'}
+            disabled={copyingSetting || busy === 'cloud-config-pull'}
             className={`uma-clay-button inline-flex min-h-10 items-center justify-center gap-1.5 px-3.5 text-data font-semibold disabled:opacity-50 ${readOnly ? 'flex-1' : 'shrink-0'}`}
           >
             <CloudDownload
@@ -711,7 +717,7 @@ function CareerTab(props: CareerTabProps) {
           <button
             type="button"
             onClick={pullCloudConfiguration}
-            disabled={busy === 'cloud-config-pull'}
+            disabled={copyingSetting || busy === 'cloud-config-pull'}
             className="uma-clay-button-primary text-label font-semibold disabled:opacity-50"
             title="拉取云端"
           >
@@ -771,6 +777,7 @@ function CareerTab(props: CareerTabProps) {
                         <input
                           key={`${setting.id}-${setting.name}`}
                           defaultValue={setting.name}
+                          disabled={copyingSetting}
                           onBlur={(event) =>
                             renameCareerSetting(setting.id, event.target.value)
                           }
@@ -796,7 +803,7 @@ function CareerTab(props: CareerTabProps) {
                     ) : null}
                   </div>
                 </div>
-                <div className="mt-auto flex gap-2 pt-3">
+                <div className="mt-auto flex flex-wrap gap-2 pt-3">
                   <button
                     type="button"
                     onClick={() =>
@@ -804,7 +811,7 @@ function CareerTab(props: CareerTabProps) {
                         ? continueWithSetting(setting.id)
                         : applyCareerSetting(setting.id)
                     }
-                    disabled={!presetExists}
+                    disabled={!presetExists || copyingSetting}
                     className="uma-clay-button-primary min-h-10 flex-1 px-3 py-2 text-data font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
                   >
                     {readOnly ? '选择并设置运行方式' : '进入详设'}
@@ -813,8 +820,26 @@ function CareerTab(props: CareerTabProps) {
                     <>
                       <button
                         type="button"
+                        onClick={() => copyCareerSetting(setting.id)}
+                        disabled={Boolean(busy)}
+                        aria-label={`复制详设${setting.name}`}
+                        title="复制并编辑育成设置"
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-2 text-caption font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:min-h-9"
+                      >
+                        {busy === `career-copy:${setting.id}` ? (
+                          <RefreshCw size={15} className="animate-spin" />
+                        ) : (
+                          <Copy size={15} />
+                        )}
+                        复制
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => uploadCareerSetting(setting.id)}
-                        disabled={busy === `career-cloud-upload:${setting.id}`}
+                        disabled={
+                          copyingSetting ||
+                          busy === `career-cloud-upload:${setting.id}`
+                        }
                         className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-indigo-200 bg-white px-3 py-2 text-caption font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 sm:min-h-9"
                         title={
                           cloudCareerConfigIds.has(setting.id)
@@ -828,6 +853,7 @@ function CareerTab(props: CareerTabProps) {
                       <button
                         type="button"
                         onClick={() => deleteCareerSetting(setting.id)}
+                        disabled={copyingSetting}
                         className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-red-200 bg-white px-3 py-2 text-data text-red-600 hover:bg-red-50 sm:min-h-9 sm:min-w-0"
                         aria-label={`删除详设${setting.name}`}
                       >
@@ -844,6 +870,7 @@ function CareerTab(props: CareerTabProps) {
             <button
               type="button"
               onClick={() => setNewCareerDialogOpen(true)}
+              disabled={copyingSetting}
               className="flex h-full min-h-40 flex-col items-center justify-center rounded-lg border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-4 text-center text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50"
             >
               <span className="flex h-11 w-11 items-center justify-center">
@@ -1696,15 +1723,11 @@ function CareerTab(props: CareerTabProps) {
                         {burnClocks ? (
                           <label className="mt-2 flex items-center gap-2 text-label text-slate-600">
                             每次育成最多使用
-                            <input
-                              type="number"
+                            <EditableNumberInput
+                              integer
                               min={1}
                               value={clockUseLimit}
-                              onChange={(event) =>
-                                setClockUseLimit(
-                                  Math.max(1, Number(event.target.value) || 1),
-                                )
-                              }
+                              onValueChange={setClockUseLimit}
                               className="w-16 rounded border border-slate-300 px-2 py-1 text-center text-data text-slate-800"
                             />
                             次

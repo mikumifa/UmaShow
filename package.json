@@ -61,8 +61,11 @@
     "test": "jest",
     "android:add": "npx cap add android",
     "android:sync": "npm run build:autouma:android && npx cap sync android",
-    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
-    "android:apk:release": "npm run android:sync && cd android && gradlew.bat assembleRelease",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat :app:assembleDebug",
+    "android:apk:release": "npm run android:sync && cd android && gradlew.bat :app:assembleRelease",
+    "build:umashow:android": "cross-env AUTOUMA_TARGET=umashow npm run build:autouma",
+    "umashow:apk": "npm run build:umashow:android && cd android && gradlew.bat :umashow:assembleDebug",
+    "umashow:apk:release": "npm run build:umashow:android && cd android && gradlew.bat :umashow:assembleRelease",
     "build:autouma:ios": "cross-env AUTOUMA_TARGET=ios npm run build:autouma",
     "ios:sync": "npm run build:autouma:ios && cap sync ios",
     "ios:ipa": "npm run ios:sync && bash .erb/scripts/package-ios.sh"

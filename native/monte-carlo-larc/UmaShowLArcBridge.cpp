@@ -513,6 +513,7 @@ struct RecommendationComputation
   int elapsedMs = 0;
 };
 
+#ifndef __ANDROID__
 class GraphModelCache
 {
 public:
@@ -556,6 +557,7 @@ GraphModelCache& graphModelCache()
   return cache;
 }
 
+#endif
 RecommendationComputation runBuiltinRecommendation(
   const Game& game,
   std::mt19937_64& random,
@@ -600,6 +602,7 @@ RecommendationComputation runBuiltinRecommendation(
   return computation;
 }
 
+#ifndef __ANDROID__
 RecommendationComputation runGraphRecommendation(
   const Game& game,
   std::mt19937_64& random,
@@ -699,6 +702,7 @@ RecommendationComputation runGraphRecommendation(
   return computation;
 }
 
+#endif
 RecommendationComputation computeRecommendation(
   const Game& game,
   std::mt19937_64& random,
@@ -719,6 +723,7 @@ RecommendationComputation computeRecommendation(
   const std::string modelPath = options.value("modelPath", "");
 
   RecommendationComputation computation;
+#ifndef __ANDROID__
   if (!modelPath.empty())
   {
     try
@@ -742,6 +747,7 @@ RecommendationComputation computeRecommendation(
         exception.what();
     }
   }
+#endif
   if (computation.actions.empty())
   {
     computation = runBuiltinRecommendation(
@@ -1313,6 +1319,39 @@ json handleRequest(
 
 } // namespace
 
+#ifdef __ANDROID__
+#include <jni.h>
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_io_github_mikumifa_umashow_MonitorPlugin_analyzeTurn(
+  JNIEnv* env, jclass, jstring database, jstring request)
+{
+  // All calls run on the single recommendation worker, outside the game.
+  static bool ready = false;
+  const char* path = env->GetStringUTFChars(database, nullptr);
+  const char* input = env->GetStringUTFChars(request, nullptr);
+  json result;
+  try
+  {
+    if (!ready) {
+      loadUmaShowDatabase(path);
+      ready = true;
+    }
+    result = analyze(json::parse(input));
+  }
+  catch (const std::exception& error)
+  {
+    result = {{"ok", false}, {"error", error.what()}};
+  }
+  catch (...)
+  {
+    result = {{"ok", false}, {"error", "凯旋门推荐计算失败"}};
+  }
+  env->ReleaseStringUTFChars(database, path);
+  env->ReleaseStringUTFChars(request, input);
+  return env->NewStringUTF(result.dump(-1, ' ', true).c_str());
+}
+#else
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv)
 #else
@@ -1369,3 +1408,4 @@ int main(int argc, char** argv)
   }
   return 0;
 }
+#endif

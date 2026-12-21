@@ -247,7 +247,6 @@ function AssetTracking({
                   </text>
                 ) : null}
               </svg>
-              <p className="historyChartNote">按游戏日记录 · 缺失日期不连线</p>
             </div>
           </div>
           <div className="historyAssetTableScroll">

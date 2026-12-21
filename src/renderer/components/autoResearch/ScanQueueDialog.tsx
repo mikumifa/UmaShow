@@ -42,11 +42,15 @@ export default function ScanQueueDialog({
   const queue = useSuccessionScanQueue();
   const [accounts, setAccounts] = useState<ScanAccount[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState(
-    () => defaultAccountId || localStorage.getItem('succession.playerScan.account') || '',
+    () =>
+      defaultAccountId ||
+      localStorage.getItem('succession.playerScan.account') ||
+      '',
   );
   const [playerIdsText, setPlayerIdsText] = useState('');
   const [updateExisting, setUpdateExisting] = useState(
-    () => localStorage.getItem('succession.playerScan.updateExisting') !== 'false',
+    () =>
+      localStorage.getItem('succession.playerScan.updateExisting') !== 'false',
   );
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -212,7 +216,7 @@ export default function ScanQueueDialog({
                 );
               }}
             />
-            <span>已有玩家时更新数据（关闭则跳过）</span>
+            <span>是否覆盖库中数据（关闭则跳过）</span>
           </label>
           <button
             type="button"

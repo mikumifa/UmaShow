@@ -116,7 +116,7 @@ export interface EvaluationInfoArray {
   evaluation: number;
   is_outing: number;
   story_step: number;
-  is_appear: number;
+  is_appear: number | boolean;
   group_outing_info_array: any[];
 }
 
@@ -311,7 +311,7 @@ export function isUMASingleModelResponse(
   payload: unknown,
 ): payload is UMASingleModelResponse {
   if (!payload || typeof payload !== 'object') return false;
-  const maybe = payload as Partial<UMASingleModelResponse>;
+  const maybe = payload as {response_code?: unknown; data?: Partial<Data>};
   const hasDataObject =
     maybe.data != null &&
     typeof maybe.data === 'object' &&

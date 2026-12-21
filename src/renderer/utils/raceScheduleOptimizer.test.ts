@@ -6,7 +6,10 @@ import {
 } from './raceScheduleOptimizer';
 import { recommendRaceInheritance } from './raceInheritanceRecommendation';
 import { buildPlanningCalendar, PLANNER_CATALOG } from './racePlannerCatalog';
-import { REFERENCE_WIN_RATE_MODEL_VERSION } from './raceWinRateModel';
+import {
+  REFERENCE_WIN_RATES,
+  REFERENCE_WIN_RATE_MODEL_VERSION,
+} from './raceWinRateModel';
 import { JEWEL_MODEL_VERSION } from './raceJewelModel';
 import rankings from '../data/race_planner_rankings.json';
 
@@ -51,7 +54,7 @@ test('fans applies support bonus and the 1.10 correction once to regular and aut
   expect(result.automaticRaces[0].expectedFans).toBeCloseTo(1155);
   expect(result.automaticRaces[0].totalExpectedFans).toBeCloseTo(1188);
   expect(result.expectedFans).toBeCloseTo(1188);
-  expect(result.expectedDrops).toBeCloseTo(0.06);
+  expect(result.expectedDrops).toBeCloseTo(0.052, 6);
   const empty = optimizeRaceSchedule({
     ...input,
     races: [],
@@ -79,7 +82,7 @@ test('career goals add 10 points at the real streak while ordinary fixed and sub
     0.8, 0.8, 0.6, 0.5, 0.2,
   ]);
   expect(result.steps.map((step) => step.streak)).toEqual([1, 2, 3, 4, 5]);
-  expect(result.expectedDrops).toBeCloseTo(0.117);
+  expect(result.expectedDrops).toBeCloseTo(0.029, 6);
 });
 
 test('jewel optimization rests to reset the new drop rates', () => {
@@ -87,30 +90,36 @@ test('jewel optimization rests to reset the new drop rates', () => {
     ...input,
     endTurn: 5,
     races: [1, 2, 3, 4, 5].map((turn) => ({ ...race, id: turn, turn })),
-    winRates: { '7:6': [1, 1, 1, 1, 1] },
+    aptitudes: { ...input.aptitudes, mile: 7 },
+    winRates: REFERENCE_WIN_RATES,
   });
-  expect(result.steps.map((step) => step.streak)).toEqual([1, 2, 3, 0, 1]);
+  expect(result.steps.map((step) => step.streak)).toEqual([1, 2, 0, 1, 2]);
   expect(result.expectedDrops).toBeCloseTo(0.2);
 });
 
-test('forced sixth and later races give zero drops, including goals; resting restores the first-race rate', () => {
+test('AA career goals use 5/5/5/4/1/1/1 percent on wins and a rest resets the streak', () => {
   const races = [1, 2, 3, 4, 5, 6, 7, 9].map((turn) => ({
     ...race,
     id: turn,
     turn,
-    isCareerGoal: turn === 6,
+    isCareerGoal: true,
   }));
   const result = optimizeRaceSchedule({
     ...input,
     endTurn: 9,
     races,
     fixedRaces: Object.fromEntries(races.map((item) => [item.turn, [item.id]])),
-    winRates: { '7:6': [1, 1, 1, 1, 1] },
+    aptitudes: { ...input.aptitudes, mile: 7 },
+    winRates: REFERENCE_WIN_RATES,
   });
   expect(result.steps.map((step) => step.streak)).toEqual([
     1, 2, 3, 4, 5, 6, 7, 0, 1,
   ]);
-  expect(result.expectedDrops).toBeCloseTo(0.22);
+  const drops = [0.05, 0.05, 0.05, 0.04, 0.009, 0.007, 0.007, 0, 0.05];
+  result.steps.forEach((step, i) =>
+    expect(step.expectedDrops).toBeCloseTo(drops[i], 6),
+  );
+  expect(result.expectedDrops).toBeCloseTo(0.263, 6);
 });
 
 test('catalog marks career goals independently of manually fixed races and includes programGroup domestic races like Japan Cup', () => {
@@ -183,7 +192,7 @@ test('four scenario races add their rewards without changing regular slots or st
     ]),
   );
   expect(result.steps.find((step) => step.turn === 24)?.race?.id).toBe(24);
-  expect(result.expectedDrops - baseline.expectedDrops).toBeCloseTo(0.20);
+  expect(result.expectedDrops - baseline.expectedDrops).toBeCloseTo(0.2);
   expect(result.expectedWins - baseline.expectedWins).toBeCloseTo(4);
   expect(result.expectedFans - baseline.expectedFans).toBeCloseTo(66770);
   expect(result.automaticRaces.map((step) => step.expectedDrops)).toEqual([
@@ -204,7 +213,7 @@ test('automatic races still pay on fixed rest dates with all ordinary win rates 
     automaticRaces,
   });
   expect(result.raceCount).toBe(0);
-  expect(result.expectedDrops).toBeCloseTo(0.20);
+  expect(result.expectedDrops).toBeCloseTo(0.2);
   expect(result.expectedWins).toBe(4);
   const partial = optimizeRaceSchedule({
     ...input,
@@ -222,7 +231,7 @@ test('inheritance recommends the minimum stars for an actual benefit and no fact
   expect(result.demands).toEqual([
     { type: 'mile', base: 6, target: 7, stars: 1, slots: 1 },
   ]);
-  expect(result.schedule.expectedDrops).toBe(0.05);
+  expect(result.schedule.expectedDrops).toBe(0.04);
   const tied = recommendRaceInheritance({
     ...input,
     winRates: { '7:6': [1, 1, 1, 1, 1], '7:7': [1, 1, 1, 1, 1] },
@@ -255,6 +264,79 @@ test.each(['fans', 'wins', 'jewels'] as const)(
     expect(noGI.steps[0].race?.grade).toBe(200);
   },
 );
+
+test('AC gets the Japan Cup runner-up reward on losses before applying both multipliers', () => {
+  const cup = buildPlanningCalendar(1001, 5).races.find(
+    (item) => item.programId === 79 && item.turn === 46,
+  )!;
+  expect(cup.fansByPlace?.slice(0, 3)).toEqual([30000, 12000, 7500]);
+  const result = optimizeRaceSchedule({
+    ...input,
+    objective: 'fans',
+    startTurn: 46,
+    endTurn: 46,
+    races: [cup],
+    aptitudes: { ...input.aptitudes, middle: 5 },
+    winRates: REFERENCE_WIN_RATES,
+    fanBonusPercent: 50,
+  });
+  expect(result.steps[0]).toMatchObject({
+    winProbability: 0.9,
+    lossPlace: 2,
+    lossFans: 12000,
+  });
+  expect(result.expectedFans).toBeCloseTo(
+    (30000 * 0.9 + 12000 * 0.1) * 1.5 * 1.1,
+  );
+});
+
+test.each([400, 700])(
+  'fans selects grade %i even with zero wins if placing pays more',
+  (grade) => {
+    const lowGrade = {
+      ...race,
+      id: 2,
+      grade,
+      distanceType: 'short' as const,
+      fans: 2000,
+      fansByPlace: [
+        2000, 800, 500, 300, 200, 180, 160, 140, 120, 100, 80, 60, 50, 40,
+      ],
+    };
+    const result = optimizeRaceSchedule({
+      ...input,
+      objective: 'fans',
+      endTurn: 1,
+      races: [{ ...race, fans: 30 }, lowGrade],
+      aptitudes: { ...input.aptitudes, turf: 5, short: 1, mile: 7 },
+      winRates: REFERENCE_WIN_RATES,
+    });
+    // CG at streak 1 would finish 18th in an 18-runner field.
+    expect(result.steps[0]).toMatchObject({
+      race: { grade },
+      winProbability: 0,
+      lossPlace: 14,
+      lossFans: 40,
+    });
+    expect(result.expectedFans).toBeCloseTo(40 * 1.1);
+  },
+);
+
+test('jewels skips even a lucrative OP if it would lower a later AA drop tier', () => {
+  const result = optimizeRaceSchedule({
+    ...input,
+    endTurn: 3,
+    races: [
+      { ...race, grade: 400, fans: 30000 },
+      { ...race, turn: 2, id: 2 },
+      { ...race, turn: 3, id: 3 },
+    ],
+    aptitudes: { ...input.aptitudes, mile: 7 },
+    winRates: REFERENCE_WIN_RATES,
+  });
+  expect(result.steps.map((step) => step.streak)).toEqual([0, 1, 2]);
+  expect(result.expectedDrops).toBeCloseTo(0.1, 6);
+});
 
 test('fans uses the actual winner reward and win probability before the grade preference', () => {
   const gi = { ...race, id: 100, grade: 100, fans: 10000 };
@@ -325,11 +407,11 @@ test('jewels never trades away expected drops for a larger fan reward', () => {
     },
   });
   expect(result.steps[0].race?.id).toBe(300);
-  expect(result.expectedDrops).toBeCloseTo(0.05);
+  expect(result.expectedDrops).toBeCloseTo(0.04);
   expect(result.expectedFans).toBeCloseTo(3900 * 1.1);
 });
 
-test('jewels excludes OP and Pre-OP races on elective turns and gives zero drops on Debut and fixed OP goals while allowing SP races', () => {
+test('jewels fills free turns with OP and Pre-OP for fans while only SP and GIII drop jewels', () => {
   const debut = {
     ...race,
     id: 1,
@@ -359,22 +441,19 @@ test('jewels excludes OP and Pre-OP races on elective turns and gives zero drops
     winRates: { '7:6': [1, 1, 1, 1, 1] },
   });
   expect(result.steps.map((step) => step.race?.id ?? null)).toEqual([
-    1,
-    null,
-    null,
-    4,
-    5,
-    6,
+    1, 2, 3, 4, 5, 6,
   ]);
-  expect(result.steps.map((step) => step.streak)).toEqual([1, 0, 0, 1, 2, 3]);
-  // Only turn 4 (SP, streak 1 -> 0.05) and turn 6 (GIII, streak 3 -> 0.05) drop jewels; Debut (turn 1) and OP goal (turn 5) drop 0.
-  expect(result.expectedDrops).toBeCloseTo(0.1);
+  expect(result.steps.map((step) => step.streak)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(result.steps.map((step) => step.expectedDrops)).toEqual([
+    0, 0, 0, 0.04, 0, 0.04,
+  ]);
+  expect(result.expectedDrops).toBeCloseTo(0.08);
 });
 
 test('jewels selects the highest-fan multi-turn schedule among distinct plans with equal maximum expected drops', () => {
   // Use win rates that make racing all 4 turns worse than taking one rest:
-  // 0.05 + 0.05 + 0.8 * 0.05 + 0.7 * 0.01 = 0.147 drops.
-  // [1, 2, rest, 4] and [1, rest, 3, 4] both achieve the strict maximum 0.15 drops;
+  // 0.04 + 0.04 + 0.8 * 0.01 + 0.7 * 0.01 = 0.095 drops.
+  // [1, 2, rest, 4] and [1, rest, 3, 4] both achieve the strict maximum 0.12 drops;
   // resting on turn 2 instead of turn 3 preserves turn 3's 30,000-fan GI.
   const races = [
     { ...race, id: 1, turn: 1, grade: 200, fans: 5000 },
@@ -389,7 +468,7 @@ test('jewels selects the highest-fan multi-turn schedule among distinct plans wi
     races,
     winRates: { '7:6': [1, 0.8, 0.7, 0.5, 0.3] },
   });
-  expect(result.expectedDrops).toBeCloseTo(0.15);
+  expect(result.expectedDrops).toBeCloseTo(0.12);
   expect(result.steps.map((step) => step.race?.id ?? null)).toEqual([
     1,
     null,
@@ -420,10 +499,9 @@ test('precomputed rankings cover every horse, match the catalog, and descend by 
   expect(rankings.winRateModelVersion).toBe(REFERENCE_WIN_RATE_MODEL_VERSION);
   expect(rankings.jewelModelVersion).toBe(JEWEL_MODEL_VERSION);
   expect(rankings.fanModel).toEqual(FAN_MODEL);
-  expect(rankings.gradeThreshold).toBe(100);
+  expect(Object.keys(rankings.rankings).sort()).toEqual(['fans', 'jewels']);
   const metrics = {
     fans: 'expectedFans',
-    wins: 'expectedWins',
     jewels: 'expectedDrops',
   } as const;
   (Object.keys(metrics) as Array<keyof typeof metrics>).forEach((objective) => {

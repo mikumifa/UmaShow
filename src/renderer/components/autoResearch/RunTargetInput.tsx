@@ -1,3 +1,5 @@
+import EditableNumberInput from './EditableNumberInput';
+
 export default function RunTargetInput({
   prefix,
   value,
@@ -24,17 +26,13 @@ export default function RunTargetInput({
   const content = (
     <>
       <span>{prefix}</span>
-      <input
-        type="number"
+      <EditableNumberInput
+        integer
         min={min}
         max={max}
         value={value}
         aria-label={`${prefix}${suffix}`}
-        onChange={(event) =>
-          onValueChange(
-            Math.max(min, Math.min(max, Number(event.currentTarget.value))),
-          )
-        }
+        onValueChange={onValueChange}
         className={`rounded-md border border-slate-200 bg-white font-semibold text-slate-800 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 ${
           compact ? 'w-16 px-2 py-1' : 'w-24 px-3 py-2'
         }`}

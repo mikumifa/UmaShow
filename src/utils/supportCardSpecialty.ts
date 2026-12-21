@@ -93,7 +93,7 @@ export const getSupportCardSpecialtySummary = ({
   supportCardLevels,
   liveSpecialtyRateBonus,
 }: {
-  supportCard: SupportCardMeta | undefined;
+  supportCard: (SupportCardMeta & { commandId?: number }) | undefined;
   exp: number;
   limitBreakCount: number;
   supportCardLevels: Record<string, Record<string, number>>;

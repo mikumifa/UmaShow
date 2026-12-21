@@ -164,7 +164,9 @@ test('one-click shares planning model, bonus and mandatory/script races, exporti
     expect(
       defaultBonus.schedule.expectedFans / result.schedule.expectedFans,
     ).toBeCloseTo(2.2 / 1.8);
-    expect(result.theoretical).toBeNull();
+    // AB and AA both win the ordinary race, but only AA gets the 5% tier.
+    expect(result.schedule.expectedDrops).toBeCloseTo(0.14, 6);
+    expect(result.theoretical?.schedule.expectedDrops).toBeCloseTo(0.15, 6);
     const needsMile = {
       ...aptitudeCharacter,
       aptitudes: { ...aptitudeCharacter.aptitudes, mile: 5 },
@@ -178,7 +180,9 @@ test('one-click shares planning model, bonus and mandatory/script races, exporti
     const attainable = designOfflineCareer(needsMile, design, [own1, own2]);
     expect(attainable.best?.parents).toEqual([own1, own2]);
     expect(attainable.demands).toEqual([]);
-    expect(attainable.schedule.expectedFans).toBeLessThan(theoretical.schedule.expectedFans);
+    expect(attainable.schedule.expectedFans).toBeLessThan(
+      theoretical.schedule.expectedFans,
+    );
     expect(attainable.theoretical).toEqual({
       schedule: theoretical.schedule,
       demands: theoretical.demands,
@@ -196,7 +200,7 @@ test('one-click uses persisted planner bonus including zero and migrates legacy 
   expect(storedPlannerFanBonus('{"version":2,"fanBonus":80}')).toBe(80);
 });
 
-test('one-click applies goal bonus at the actual streak and zero drops after five consecutive races', () => {
+test('one-click applies goal bonus at the actual streak and counts drops beyond five consecutive races', () => {
   const original = catalog.buildPlanningCalendar(character.id, 5, 0);
   const races = [1, 2, 3, 4, 5, 6, 7].map((turn) => ({
     ...planningInput.races[0],
@@ -229,7 +233,7 @@ test('one-click applies goal bonus at the actual streak and zero drops after fiv
     expect(steps.map((step) => step.streak)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(steps[3].winProbability).toBeCloseTo(0.9);
     expect(steps[5].winProbability).toBeCloseTo(0.5);
-    expect(result.schedule.expectedDrops).toBeCloseTo(0.1635);
+    expect(result.schedule.expectedDrops).toBeCloseTo(0.1155);
   } finally {
     spy.mockRestore();
   }
@@ -297,22 +301,23 @@ test('one-click selection leaves parents unfilled when only a rental can complet
   expect(best).toBeUndefined();
 });
 
-test('one-click jewel design excludes elective OP/Pre-OP races, includes Japan Cup, and picks higher-fan parents when drops tie', () => {
+test('one-click jewel design exports an OP race when it improves fans without costing drops', () => {
+  const creek = PLANNER_CATALOG.characters.find((item) => item.id === 1045)!;
   const plan = designOfflineCareer(
-    character,
+    creek,
     normalizeOfflineDesign({ goal: 'jewels' }),
     [],
+    0,
   );
-  const calendar = catalog.buildPlanningCalendar(character.id, 5, 0);
-  const extraRaces = plan.raceIds.map(
-    (id) => calendar.races.find((item) => item.id === id)!,
+  const extra = plan.schedule.steps.find(
+    (step) => step.race?.grade === 400 && !step.fixed,
   );
-  expect(extraRaces.length).toBeGreaterThan(0);
-  expect(
-    extraRaces.every((item) => [100, 200, 300, 1000].includes(item.grade)),
-  ).toBe(true);
-  expect(extraRaces.some((item) => item.name === '全国杯')).toBe(true);
+  expect(plan.raceIds).toContain(extra?.race?.id);
+  expect(extra?.expectedDrops).toBe(0);
+  expect(extra?.expectedFans).toBeCloseTo(2200);
+});
 
+test('one-click jewel design picks higher-fan parents when drops tie', () => {
   // Compare two owned parent pairs that yield identical expectedDrops on a 1-turn schedule,
   // where only the Middle-upgraded pair unlocks 100% win rate on the higher-fan GI (全国杯 2400m).
   const dualChara = {

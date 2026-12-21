@@ -1264,14 +1264,14 @@ export default function TrainingHistory() {
               />
               收藏
             </button>
-            <button
+            {document.documentElement.dataset.umashow !== 'true' && <button
               type="button"
               onClick={() => openRecordFolder(selected)}
               className={raceHeaderButtonClass}
             >
               <FolderOpen size={16} />
               打开文件夹
-            </button>
+            </button>}
             <button
               type="button"
               onClick={() => recalculateRecords([selected.id])}

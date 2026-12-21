@@ -149,9 +149,6 @@ function getSkillLaneColor(kind: SkillLaneKind, activeNow: boolean) {
 
 function getSkillLaneDisplayName(skill: SkillLaneRow) {
   if (skill.kind === 'targeted') return `被${skill.name}`;
-  if (skill.kind === 'race-event' && !skill.isRangeKnown) {
-    return `开始${skill.name}`;
-  }
   if (skill.kind === 'finish') return '有人完赛';
   return skill.name;
 }

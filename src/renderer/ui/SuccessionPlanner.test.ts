@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import SuccessionPlannerPage, {
   candidateMatchesExtraFactorFilters,
   capturedFactorBaseProbability,
@@ -10,30 +10,28 @@ import SuccessionPlannerPage, {
   capturedBlueFactorMinimumSlotCount,
   capturedBlueFactorTotals,
   capturedMemberMatchesSlotConstraint,
+  matchesTrainedInstanceLock,
   capturedReuseCombinationValid,
   capturedReusePairPolicy,
+  lineageBranchKey,
+  unorderedLineagePairKey,
   capturedTraversalCandidates,
   capturedSelectedSkillFactorCount,
   capturedScenarioFactors,
   capturedUmaMatchesGeneratedCandidate,
   combinedSkillTargetProbability,
   compareCombinedProbabilityPriority,
-  comparePendingBranchGreedyPriority,
   computeDesignMinimumRequirements,
   detailedCommonG1Count,
   isLegacyDefaultInheritanceAptitude,
   lineageSlotExcludedUmaIds,
   mergeScannedSuccessionPlayers,
   normalizeSuccessionIndex,
-  pendingCapturedParentPairOrientations,
-  pendingCapturedParentPairValid,
-  pendingParentAptitudeDemandSatisfied,
   parentPairCompatibilityTotal,
   parentFactorFiltersToExtraSearchFilters,
   parentUmaIdsMatchRequired,
   positionMinimumRequirementParts,
   probabilityAtLeastOnce,
-  selectGreedyPendingBranchCandidate,
   summarizeAlternativeFactorDemand,
   visibleCompleteDesignBranches,
   winSaddleCompatibilityBonus,
@@ -83,23 +81,6 @@ describe('parentPairCompatibilityTotal', () => {
   });
 });
 
-describe('pending parent aptitude demand', () => {
-  test('requires A/B red factors to cover the planned aptitude raises', () => {
-    expect(
-      pendingParentAptitudeDemandSatisfied({ turf: 4 }, [
-        { type: 'turf', stars: 2 },
-        { type: 'turf', stars: 2 },
-      ]),
-    ).toBe(true);
-    expect(
-      pendingParentAptitudeDemandSatisfied({ turf: 4 }, [
-        { type: 'turf', stars: 3 },
-        { type: 'mile', stars: 3 },
-      ]),
-    ).toBe(false);
-  });
-});
-
 const trainedUma = (
   trainedCharaId: number,
   cardId: number,
@@ -112,6 +93,95 @@ const trainedUma = (
   factor_info_array: [{ factor_id: factorId }],
   succession_chara_array: parents,
   win_saddle_id_array: winSaddleIds,
+});
+
+describe('lineage order and user locks', () => {
+  test('ignores sibling order while preserving records and ancestry', () => {
+    const a = lineageBranchKey('own:1', [['a'], ['b']]);
+    const b = lineageBranchKey('rental:2', [['c'], ['d']]);
+    const key = unorderedLineagePairKey(a, b);
+    expect(unorderedLineagePairKey(b, a)).toBe(key);
+    expect(lineageBranchKey('own:1', [['b'], ['a']])).toBe(a);
+    expect(lineageBranchKey('own:3', [['a'], ['b']])).not.toBe(a);
+    expect(
+      unorderedLineagePairKey(
+        lineageBranchKey('own:1', [['a'], ['c']]),
+        lineageBranchKey('rental:2', [['b'], ['d']]),
+      ),
+    ).not.toBe(key);
+  });
+
+  test('shows one unlocked result for an own and rental pair with asymmetric routes', async () => {
+    jest.useFakeTimers();
+    const previousElectron = (window as any).electron;
+    const ancestors = [
+      { ...trainedUma(3, 101001, 3103), position_id: 10 },
+      { ...trainedUma(4, 105301, 3103), position_id: 20 },
+    ];
+    (window as any).electron = {
+      utils: { getUmaDatabase: async () => ({ cards: {}, skills: {} }) },
+      ipcRenderer: { on: () => () => {}, sendMessage: () => {} },
+      packetListener: {
+        getSuccessionIndex: async () => ({
+          viewerId: 1,
+          data: {
+            trained_chara: [trainedUma(1, 105101, 3102, ancestors)],
+            succession_trained_chara_data: {
+              summary_user_info_array: [{ viewer_id: 9, friend_state: 3 }],
+              succession_trained_chara_array: [
+                { ...trainedUma(2, 100501, 3102, ancestors), viewer_id: 9 },
+              ],
+            },
+          },
+        }),
+      },
+    };
+    const storageKey = 'uma-tools:succession-planner:v1';
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          targetId: 1010,
+          lineage: {},
+          routes: {
+            paternal: 'short-mile-middle-dirt',
+            maternal: 'mile-middle-dirt',
+          },
+          capturedReuseMode: 'parents',
+          inheritanceAptitudes: ['short'],
+          inheritanceAptitudeDefaultsMigrated: true,
+        }),
+      );
+      const { getByRole, container } = render(
+        React.createElement<{ embedded: boolean }>(SuccessionPlannerPage, {
+          embedded: true,
+        }),
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      fireEvent.click(getByRole('button', { name: /计算最优种马路线/ }));
+      for (let step = 0; step < 5; step += 1) {
+        act(() => {
+          jest.runAllTimers();
+        });
+      }
+      const results = container.querySelectorAll('.successionOptimalResult');
+      expect(results).toHaveLength(1);
+      expect(results[0].textContent).toContain('西野花');
+      expect(results[0].textContent).toContain('富士奇石');
+      expect(results[0].textContent).not.toContain('已锁定');
+      for (const code of ['A', 'B', 'AA', 'AB', 'BA', 'BB']) {
+        expect(
+          results[0].querySelector(`[aria-label="查看${code}位更多选择"]`),
+        ).toBeTruthy();
+      }
+    } finally {
+      window.localStorage.removeItem(storageKey);
+      (window as any).electron = previousElectron;
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('capturedReuseCombinationValid', () => {
@@ -160,49 +230,6 @@ describe('capturedReuseCombinationValid', () => {
         branch(1001, 'rental', ['rental:9:2'], ['rental'], [1001, 1004, 1005]),
       ),
     ).toBe(false);
-  });
-});
-
-describe('pending parent greedy traversal', () => {
-  const priority = (
-    combinedProbability: number,
-    orderKey: string,
-    overrides: Partial<{
-      skillProbabilities: number[];
-      blueMinimumProgress: number;
-      compatibility: number;
-    }> = {},
-  ) => ({
-    combinedProbability,
-    skillProbabilities: overrides.skillProbabilities || [],
-    blueMinimumProgress: overrides.blueMinimumProgress || 0,
-    compatibility: overrides.compatibility || 0,
-    orderKey,
-  });
-
-  test('keeps only the best grandparent pair after comparing all pairs', () => {
-    const candidates = [
-      { value: 'first', priority: priority(0.2, 'first') },
-      { value: 'best', priority: priority(0.8, 'best') },
-      { value: 'last', priority: priority(0.5, 'last') },
-    ];
-
-    expect(selectGreedyPendingBranchCandidate(candidates)).toBe('best');
-  });
-
-  test('uses configured constraints and a stable key to break probability ties', () => {
-    expect(
-      comparePendingBranchGreedyPriority(
-        priority(0.5, 'later', { blueMinimumProgress: 3 }),
-        priority(0.5, 'earlier', { blueMinimumProgress: 2 }),
-      ),
-    ).toBe(1);
-    expect(
-      selectGreedyPendingBranchCandidate([
-        { value: 'later', priority: priority(0.5, 'later') },
-        { value: 'earlier', priority: priority(0.5, 'earlier') },
-      ]),
-    ).toBe('earlier');
   });
 });
 
@@ -263,73 +290,6 @@ describe('capturedReusePairPolicy', () => {
   });
 });
 
-describe('pendingCapturedParentPairValid', () => {
-  const record = (
-    selectionId: string,
-    umaId: number,
-    source: 'own' | 'rental',
-  ) => ({ selectionId, umaId, source });
-
-  test('requires at least one owned existing parent', () => {
-    expect(
-      pendingCapturedParentPairValid(
-        record('own:1', 1001, 'own'),
-        record('rental:2', 1002, 'rental'),
-        1000,
-      ),
-    ).toBe(true);
-    expect(
-      pendingCapturedParentPairValid(
-        record('rental:1', 1001, 'rental'),
-        record('rental:2', 1002, 'rental'),
-        1000,
-      ),
-    ).toBe(false);
-  });
-
-  test('rejects repeated records, characters, and the planned character', () => {
-    expect(
-      pendingCapturedParentPairValid(
-        record('own:1', 1001, 'own'),
-        record('own:1', 1002, 'own'),
-        1000,
-      ),
-    ).toBe(false);
-    expect(
-      pendingCapturedParentPairValid(
-        record('own:1', 1001, 'own'),
-        record('own:2', 1001, 'own'),
-        1000,
-      ),
-    ).toBe(false);
-    expect(
-      pendingCapturedParentPairValid(
-        record('own:1', 1000, 'own'),
-        record('own:2', 1002, 'own'),
-        1000,
-      ),
-    ).toBe(false);
-  });
-
-  test('deduplicates reverse order only for equivalent parent slots', () => {
-    const first = record('own:2', 1002, 'own');
-    const second = record('own:1', 1001, 'own');
-    expect(
-      pendingCapturedParentPairOrientations(first, second, true).map((pair) =>
-        pair.map((item) => item.selectionId),
-      ),
-    ).toEqual([['own:1', 'own:2']]);
-    expect(
-      pendingCapturedParentPairOrientations(first, second, false).map((pair) =>
-        pair.map((item) => item.selectionId),
-      ),
-    ).toEqual([
-      ['own:2', 'own:1'],
-      ['own:1', 'own:2'],
-    ]);
-  });
-});
-
 describe('capturedTraversalCandidates', () => {
   const candidates = [
     { selectionId: 'own:1', source: 'own' as const },
@@ -349,6 +309,16 @@ describe('capturedTraversalCandidates', () => {
 });
 
 describe('captured slot constraints', () => {
+  test('locks the selected training instance for both parent and grandparent positions', () => {
+    const lock = { selectionId: 'own:111:42', viewerId: 111, self: {} };
+    const member = { trainedCharaId: 42, ownerViewerId: 111 };
+    expect(matchesTrainedInstanceLock(member, 'own:0:42', lock)).toBe(true);
+    expect(matchesTrainedInstanceLock(member, 'own:111:99', lock)).toBe(false);
+    expect(matchesTrainedInstanceLock(member, 'rental:111:42', lock)).toBe(false);
+    expect(matchesTrainedInstanceLock(member, undefined, lock)).toBe(true);
+    expect(matchesTrainedInstanceLock({ ...member, trainedCharaId: 99 }, undefined, lock)).toBe(false);
+    expect(matchesTrainedInstanceLock({ ...member, trainedCharaId: 0 }, undefined, lock)).toBe(false);
+  });
   test('allows the target character again in an ancestor slot', () => {
     expect(
       capturedMemberMatchesSlotConstraint(
@@ -714,6 +684,150 @@ describe('captured factor display order', () => {
 });
 
 describe('normalizeSuccessionIndex', () => {
+  test('counts all owned instances of the planned character across outfits and sources', async () => {
+    const storageKey = 'uma-tools:succession-planner:v1';
+    const previous = localStorage.getItem(storageKey);
+    const previousElectron = window.electron;
+    (window as any).electron = {
+      utils: {
+        getUmaDatabase: async () => ({ cards: {}, charas: {}, skills: {} }),
+      },
+      ipcRenderer: { on: () => () => {}, sendMessage: () => {} },
+      packetListener: {
+        getSuccessionIndex: async () => ({
+          viewerId: 111,
+          data: {
+            trained_chara: [
+              {
+                ...trainedUma(1, 100101, 3202, [
+                  {
+                    position_id: 10,
+                    card_id: 100201,
+                    factor_info_array: [
+                      { factor_id: 1202 },
+                      { factor_id: 303 },
+                    ],
+                  },
+                  {
+                    position_id: 20,
+                    card_id: 100301,
+                    factor_info_array: [{ factor_id: 1202 }],
+                  },
+                ]),
+                viewer_id: 111,
+                factor_info_array: [
+                  { factor_id: 3202 },
+                  { factor_id: 202 },
+                  { factor_id: 2004502 },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+    };
+    const parent = (
+      instance_id: number,
+      card_id: number,
+      factorId: number,
+    ) => ({
+      source: 'own',
+      instance_id,
+      card_id,
+      factors: [{ id: factorId }],
+      // The target is allowed to appear as a grandparent.
+      ancestors: [100201, 100301].map((id) => ({
+        card_id: id,
+        factors: [{ id: 1202 }],
+      })),
+    });
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        targetId: 1002,
+        lineage: {
+          father: 1001,
+          paternalA: 1004,
+          paternalB: 1005,
+          mother: 1006,
+        },
+        fixedDressSlots: { paternalA: 100401 },
+        slotRouteOverrides: { paternalB: { routeId: 'none', minimums: {} } },
+        excludedCapturedSelectionIds: ['own:0:3'],
+        pendingCapturedParents: { paternal: { umaId: 1001 } },
+      }),
+    );
+    try {
+      const page = render(
+        React.createElement(SuccessionPlannerPage as React.FC<any>, {
+          embedded: true,
+          dashboardParents: [
+            parent(1, 100101, 3202),
+            parent(2, 100401, 3402),
+            parent(3, 100102, 3402),
+          ],
+        }),
+      );
+      await act(async () => {});
+      expect(JSON.parse(localStorage.getItem(storageKey)!)).not.toHaveProperty(
+        'pendingCapturedParents',
+      );
+      fireEvent.click(
+        page.getByRole('button', { name: '为父亲 A使用已有马娘填充' }),
+      );
+      const picker = within(
+        page.getByRole('dialog', { name: '选择父亲 A已有马娘' }),
+      );
+      fireEvent.click(picker.getByRole('button', { name: '自己的 (2)' }));
+      expect(picker.getAllByRole('button', { name: '查看详细' })).toHaveLength(
+        2,
+      );
+      expect(picker.getByText(/^契合度 \d+$/)).toBeTruthy();
+      expect(picker.getByText('已加入黑名单')).toBeTruthy();
+      expect(picker.queryByText(/共同 G1|当前位置/)).toBeNull();
+      fireEvent.click(picker.getByRole('button', { name: '筛选' }));
+      fireEvent.click(picker.getByLabelText('仅看可填充'));
+      expect(picker.getByRole('button', { name: '自己的 (1)' })).toBeTruthy();
+      fireEvent.click(picker.getByRole('button', { name: '长距离' }));
+      expect(picker.getByRole('button', { name: '自己的 (0)' })).toBeTruthy();
+      fireEvent.click(picker.getByRole('button', { name: '清空筛选' }));
+      expect(picker.getByRole('button', { name: '自己的 (2)' })).toBeTruthy();
+      const priorPlan = JSON.parse(localStorage.getItem(storageKey)!);
+      const card = picker.getByText(/^契合度 \d+$/).closest('article')!;
+      fireEvent.click(card);
+      expect(
+        page.container.querySelector(
+          '[data-lineage-slot="father"] .plannerFactorList',
+        )?.textContent,
+      ).toMatch(/耐力.*白因子/);
+      expect(
+        page.container.querySelector(
+          '[data-lineage-slot="paternalA"] .plannerFactorList',
+        )?.textContent,
+      ).toContain('力量');
+      page.unmount();
+      const reopened = render(
+        React.createElement(SuccessionPlannerPage as React.FC<any>, {
+          embedded: true,
+        }),
+      );
+      await act(async () => {});
+      fireEvent.click(reopened.getByRole('button', { name: '清除父亲 A' }));
+      const restored = JSON.parse(localStorage.getItem(storageKey)!);
+      expect(restored.lineage).toEqual(priorPlan.lineage);
+      expect(restored.slotRouteOverrides).toEqual(priorPlan.slotRouteOverrides);
+      expect(restored.fixedDressSlots).toEqual(priorPlan.fixedDressSlots);
+      expect(restored.trainedUmaSettings).toEqual(priorPlan.trainedUmaSettings);
+      expect(
+        reopened.getByRole('button', { name: '为父亲 A使用已有马娘填充' }),
+      ).toBeTruthy();
+    } finally {
+      (window as any).electron = previousElectron;
+      if (previous === null) localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey, previous);
+    }
+  });
+
   test('does not treat a different viewer in the owned array as the current player', () => {
     const parents = [
       {

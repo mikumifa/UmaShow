@@ -280,8 +280,10 @@ export async function extractCoreInfo(
     return;
   }
   const decoded = decodedData;
-  const rawData = decoded.data as Record<string, any>;
-  const normalizedData = normalizeSingleModeData(rawData);
+  const rawData = decoded.data;
+  const normalizedData = normalizeSingleModeData(rawData) as Partial<typeof rawData> & {
+    arc_data_set_load?: Record<string, unknown>;
+  };
   const chara = normalizedData.chara_info;
   if (!chara) return;
   const eventArrayIncluded =
@@ -312,7 +314,7 @@ export async function extractCoreInfo(
   const freeData = normalizedData.free_data_set;
   const liveData = normalizedData.live_data_set;
   const venusData = extractVenusData(normalizedData.venus_data_set);
-  const arcData = extractArcData(normalizedData.arc_data_set);
+  const arcData = extractArcData(normalizedData.arc_data_set ?? normalizedData.arc_data_set_load);
   const charaEffects: CharaEffect[] = (chara.chara_effect_id_array ?? [])
     .filter((id: unknown): id is number => typeof id === 'number')
     .map((id: number) => ({

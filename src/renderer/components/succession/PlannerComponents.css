@@ -563,6 +563,46 @@
   gap: 2px 8px;
 }
 
+.plannerUniqueSkillMeta,
+.plannerUniqueOwner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.plannerUniqueSkillMeta {
+  width: 100%;
+  gap: 8px;
+  height: 1.6em;
+}
+
+.plannerUniqueOwner {
+  font-weight: 600;
+}
+
+.plannerUniqueOwnerPortrait {
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  object-fit: contain;
+}
+
+.plannerUniqueSkillMeta > .plannerUniqueOwner {
+  flex: none;
+  max-width: 75%;
+}
+
+.plannerUniqueSkillMeta > span:last-child,
+.plannerUniqueOwner > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .successionPickerDialog.plannerSkillDialog {
   width: min(1680px, 100%);
   height: min(94vh, 1040px);

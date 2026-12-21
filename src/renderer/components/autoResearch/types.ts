@@ -317,6 +317,8 @@ export type Dashboard = {
     factor_summary: FactorSummary;
     ancestors: Array<{
       position_id: number;
+      instance_id?: number;
+      viewer_id?: number;
       card_id: number;
       chara_id: number;
       race_cloth_id: number;

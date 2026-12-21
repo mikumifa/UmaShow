@@ -4521,6 +4521,9 @@ export default function AutoResearch() {
         },
       },
     );
+    if (result.config?.config_id !== setting.id) {
+      throw new Error('云端未确认保存该育成设置');
+    }
     setCloudCareerConfigIds((current) => {
       const next = new Set(current);
       next.add(result.config.config_id);
@@ -4985,9 +4988,7 @@ export default function AutoResearch() {
     setError('');
   };
 
-  const applyCareerSetting = (settingId: string) => {
-    const setting = careerSettings.find((item) => item.id === settingId);
-    if (!setting) return;
+  const openCareerSetting = (setting: CareerSetting) => {
     const mode = setting.mode === 'offline' ? 'offline' : 'online';
     if (
       mode === 'online' &&
@@ -4996,7 +4997,7 @@ export default function AutoResearch() {
       setError(`养马详设绑定的预设不存在：${setting.preset_name}`);
       return;
     }
-    setSelectedCareerSettingId(settingId);
+    setSelectedCareerSettingId(setting.id);
     setCareerMode(mode);
     setCareerSettingName(setting.name);
     setPresetName(setting.preset_name);
@@ -5046,6 +5047,48 @@ export default function AutoResearch() {
     setCareerSaveOpen(true);
   };
 
+  const applyCareerSetting = (settingId: string) => {
+    const setting = accountCareerSettings.find((item) => item.id === settingId);
+    if (setting) openCareerSetting(setting);
+  };
+
+  const copyCareerSetting = async (settingId: string) => {
+    const source = accountCareerSettings.find((item) => item.id === settingId);
+    if (!source || busy) return;
+    const names = new Set(accountCareerSettings.map((item) => item.name));
+    const base = source.name.replace(/（副本(?: \d+)?）$/, '') || source.name;
+    let name = `${base}（副本）`;
+    for (let number = 2; names.has(name); number += 1) {
+      name = `${base}（副本 ${number}）`;
+    }
+
+    const busyKey = `career-copy:${source.id}`;
+    setBusy(busyKey);
+    setError('');
+    setSuccessMessage('');
+    try {
+      const copy: CareerSetting = {
+        ...structuredClone(source),
+        id: `${source.account_uid}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name,
+        updated_at: new Date().toISOString(),
+      };
+      await syncCareerSetting(copy);
+      setCareerSettings((current) => [copy, ...current]);
+      openCareerSetting(copy);
+      setSuccessMessage(`已复制，正在编辑“${name}”`);
+    } catch (caught) {
+      if (
+        configurationScope.current.accountId === selectedAccountId &&
+        configurationScope.current.address === configurationServer
+      ) {
+        setError(`复制育成设置失败：${(caught as Error).message}`);
+      }
+    } finally {
+      setBusy((current) => (current === busyKey ? '' : current));
+    }
+  };
+
   const createCareerSave = (goal: OfflineDesign['goal'] = 'breeding') => {
     const name = newCareerSaveName.trim();
     if (!name) {
@@ -5090,8 +5133,8 @@ export default function AutoResearch() {
     try {
       await syncCareerSetting({ ...setting, name });
     } catch (caught) { setError((caught as Error).message); return; }
-    setCareerSettings(
-      careerSettings.map((item) =>
+    setCareerSettings((current) =>
+      current.map((item) =>
         item.id === settingId ? { ...item, name } : item,
       ),
     );
@@ -8219,6 +8262,7 @@ export default function AutoResearch() {
                     applyCareerSetting={(id) =>
                       requestEditorLeave(() => applyCareerSetting(id))
                     }
+                    copyCareerSetting={copyCareerSetting}
                     continueWithSetting={openSavedRunDialog}
                     deleteCareerSetting={deleteCareerSetting}
                     uploadCareerSetting={uploadCareerSetting}

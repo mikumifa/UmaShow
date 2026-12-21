@@ -487,6 +487,7 @@ export function storedPlayerToDashboardParent(player: {
   )
     .slice(0, 2)
     .map((anc: any, index: number) => {
+      const positionId = Number(anc?.position_id || (index === 0 ? 10 : 20));
       const ancCardId = Number(anc?.card_id || 0);
       const ancCharaId = Number(
         anc?.chara_id || (ancCardId ? Math.floor(ancCardId / 100) : 0),
@@ -495,7 +496,15 @@ export function storedPlayerToDashboardParent(player: {
         anc?.factor_info_array ?? anc?.factors,
       );
       return {
-        position_id: Number(anc?.position_id || (index === 0 ? 10 : 20)),
+        position_id: positionId,
+        instance_id:
+          Number(
+            anc?.trained_chara_id ||
+              anc?.owner_trained_chara_id ||
+              (positionId === 10 && row.succession_trained_chara_id_1) ||
+              (positionId === 20 && row.succession_trained_chara_id_2),
+          ) || undefined,
+        viewer_id: Number(anc?.owner_viewer_id || anc?.viewer_id) || undefined,
         card_id: ancCardId,
         chara_id: ancCharaId,
         race_cloth_id: Number(anc?.race_cloth_id || 0),

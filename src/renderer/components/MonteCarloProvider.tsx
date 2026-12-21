@@ -426,15 +426,24 @@ const loadSettings = () => {
   }
 };
 
-const loadAutoRefine = () => {
+const loadAutoRefine = (fallback: boolean) => {
   try {
-    return localStorage.getItem(AUTO_REFINE_KEY) === 'true';
+    const stored = localStorage.getItem(AUTO_REFINE_KEY);
+    return stored == null ? fallback : stored === 'true';
   } catch {
-    return false;
+    return fallback;
   }
 };
 
-export function MonteCarloProvider({ children }: { children: ReactNode }) {
+export function MonteCarloProvider({
+  children,
+  defaultAutoRefine = false,
+  refinementActive = true,
+}: {
+  children: ReactNode;
+  defaultAutoRefine?: boolean;
+  refinementActive?: boolean;
+}) {
   const [status, setStatus] = useState<MonteCarloBridgeStatus | null>(null);
   const [settings, setSettings] = useState<UmaAiSettings>(loadSettings);
   const [capturedState, setCapturedState] =
@@ -443,7 +452,9 @@ export function MonteCarloProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [refining, setRefining] = useState(false);
   const [suspended, setSuspended] = useState(false);
-  const [autoRefine, setAutoRefineState] = useState(loadAutoRefine);
+  const [autoRefine, setAutoRefineState] = useState(() =>
+    loadAutoRefine(defaultAutoRefine),
+  );
   const [refinementStatus, setRefinementStatus] =
     useState<RecommendationRefinementStatus | null>(null);
   const [error, setError] = useState('');
@@ -851,6 +862,13 @@ export function MonteCarloProvider({ children }: { children: ReactNode }) {
   }, [analyzeCapturedState, busy, settings.enabled]);
 
   useEffect(() => {
+    // Pause additional passes while the monitor is hidden. Preserve both
+    // the user's preference and the accumulated result for this turn.
+    if (!refinementActive) {
+      autoRefinedSequenceRef.current = 0;
+      stopRefinement();
+      return;
+    }
     if (
       !autoRefine ||
       busy ||
@@ -869,6 +887,8 @@ export function MonteCarloProvider({ children }: { children: ReactNode }) {
     });
   }, [
     autoRefine,
+    refinementActive,
+    stopRefinement,
     busy,
     capturedState?.scenarioId,
     capturedState?.sequence,

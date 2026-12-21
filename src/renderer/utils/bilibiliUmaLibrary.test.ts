@@ -256,6 +256,35 @@ describe('favoriteParents store', () => {
     localStorage.clear();
   });
 
+  test.each(['own', 'rental'] as const)(
+    'favorites each %s training instance independently',
+    (source) => {
+      const first = {
+        selectionId: `${source}:123:1`,
+        viewerId: 123,
+        cardId: 105101,
+        source,
+      };
+      const second = { ...first, selectionId: `${source}:123:2` };
+      const entries = () =>
+        Object.fromEntries(
+          listFavoriteHorses().map((entry) => [entry.key, entry]),
+        );
+      expect(toggleFavoriteHorse(first)).toBe(true);
+      expect(isHorseFavorited(entries(), second)).toBe(false);
+      expect(toggleFavoriteHorse(second)).toBe(true);
+      expect(toggleFavoriteHorse(first)).toBe(false);
+      expect(isHorseFavorited(entries(), first)).toBe(false);
+      expect(isHorseFavorited(entries(), second)).toBe(true);
+      if (source === 'own') {
+        expect(toggleFavoriteHorse({ ...second, selectionId: 'own:0:2' })).toBe(
+          false,
+        );
+        expect(listFavoriteHorses()).toHaveLength(0);
+      }
+    },
+  );
+
   test('toggles favorites and matches across selectionId and viewerId+cardId', () => {
     const added = toggleFavoriteHorse({
       selection_id: 'rental:123456:100101',

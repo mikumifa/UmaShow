@@ -8,7 +8,7 @@ import type { DailyTasksConfig } from 'renderer/components/autoResearch/types';
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 
 jest.mock('renderer/utils/umdb', () => ({
-  UMDB: { data: { cards: {}, charas: {} } },
+  UMDB: { data: { cards: {}, charas: {} }, cardRarityData: {} },
   loadUMDB: jest.fn().mockResolvedValue({ cards: {}, charas: {} }),
 }));
 jest.mock('renderer/components/AppMenuPortal', () => ({
@@ -482,11 +482,88 @@ test('allows local login into Tools hub even when server is offline', async () =
   expect(await screen.findByRole('button', { name: /种马库/ })).toBeInTheDocument();
 });
 
-test('does not display a cloud sync success toast when uploading a career setting', async () => {
+beforeAll(() => {
   if (typeof globalThis.structuredClone !== 'function') {
     globalThis.structuredClone = <T,>(value: T): T =>
       JSON.parse(JSON.stringify(value));
   }
+});
+
+test('copies a career setting to an independent cloud ID and opens that copy', async () => {
+  const source = {
+    id: 'original',
+    account_uid: account.uid,
+    name: '挂钻',
+    mode: 'offline',
+    card_id: 100101,
+    deck_id: 2,
+    support_card_ids: [11, 12, 13, 14, 15],
+    offline_scenario_id: 1,
+    parent_key_1: 'own:123',
+    offline_design: { source: 'custom', goal: 'jewels', raceIds: [101, 202] },
+    factor_selection: { targets: [], mode: 'transfer' },
+  };
+  const { api, fetchMock } = setup(false, true, true, false, [
+    source,
+    { ...source, id: 'previous-copy', name: '挂钻（副本）' },
+  ]);
+  api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '123' });
+  const baseFetch = fetchMock.getMockImplementation()!;
+  const writes: Record<string, any>[] = [];
+  fetchMock.mockImplementation(async (url, init) => {
+    if (!String(url).endsWith('/configuration/career/upsert')) {
+      return baseFetch(url, init);
+    }
+    const body = JSON.parse(String(init?.body));
+    writes.push(body);
+    return {
+      ok: true,
+      json: async () => ({ success: true, config: body }),
+    };
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '复制详设挂钻' }));
+  expect(await screen.findByText('离线育成设置')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  const copy = writes[0];
+  expect(copy.config_id).toBeTruthy();
+  expect(['original', 'previous-copy']).not.toContain(copy.config_id);
+  expect(copy.uid).toBe(account.uid);
+  expect(copy.name).toBe('挂钻（副本 2）');
+  expect(copy.payload.setting).toMatchObject({
+    ...source,
+    id: copy.config_id,
+    name: copy.name,
+    updated_at: expect.any(String),
+  });
+  fireEvent.click(screen.getByRole('button', { name: '返回' }));
+  expect(await screen.findByDisplayValue('挂钻')).toBeVisible();
+  const name = screen.getByDisplayValue(copy.name);
+  fireEvent.change(name, { target: { value: '新赛程' } });
+  fireEvent.blur(name);
+  expect(await screen.findByRole('button', { name: '复制详设新赛程' })).toBeVisible();
+  expect(writes[1].config_id).toBe(copy.config_id);
+  expect(screen.getByDisplayValue('挂钻')).toBeVisible();
+});
+
+test('a failed cloud copy keeps the original and does not open a phantom setting', async () => {
+  const { api, fetchMock } = setup(false, true, true, true);
+  api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '123' });
+  const baseFetch = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url, init) => {
+    if (!String(url).endsWith('/configuration/career/upsert')) {
+      return baseFetch(url, init);
+    }
+    return { ok: false, json: async () => ({ detail: '写入失败' }) };
+  });
+  const button = await screen.findByRole('button', { name: '复制详设离线育成' });
+  fireEvent.click(button);
+  expect(await screen.findByText(/复制育成设置失败：.*写入失败/)).toBeVisible();
+  expect(button).toBeEnabled();
+  expect(screen.getAllByLabelText('详设名称')).toHaveLength(1);
+  expect(screen.queryByText('离线育成设置')).toBeNull();
+});
+
+test('does not display a cloud sync success toast when uploading a career setting', async () => {
   const { api, fetchMock } = setup(false, true, true, false, [
     {
       id: 'offline-sync-test',

@@ -650,38 +650,11 @@
 }
 
 .successionCapturedCompatibility {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 8px;
-}
-
-.successionCapturedCompatibility > span {
-  display: inline-grid;
-  width: fit-content;
-  max-width: 100%;
-  gap: 1px;
+  display: inline-block;
   padding: 4px 6px;
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   background: #f8fafc;
-}
-
-.successionCapturedCompatibility small,
-.successionCapturedCompatibility em {
-  color: #64748b;
-  font-size: var(--uma-type-caption);
-  line-height: 1.6;
-  font-style: normal;
-}
-
-.successionCapturedCompatibility em {
-  display: grid;
-  gap: 1px;
-}
-
-.successionCapturedCompatibility strong {
   color: #475569;
   font-size: var(--uma-type-caption);
   line-height: 1.45;
@@ -1108,14 +1081,6 @@
   .successionUseCapturedUma {
   color: var(--uma-accent);
   font-weight: 700;
-}
-
-.successionUmaSelectTitle
-  .successionUmaSelectActions
-  .successionPendingTrainingSwitch {
-  color: #b45309;
-  font-weight: 700;
-  cursor: pointer;
 }
 
 .successionUmaSelectTitle

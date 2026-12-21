@@ -6,14 +6,16 @@
  * Complexity: O(turns * 7 * racesPerTurn); no greedy decisions or beam pruning.
  *
  * Reference: https://tma.main.jp/uma/maximize_fan_independent_training.php
- * Fans use P(win) * winnerFans * support bonus * 1.10 empirical correction.
+ * Fans weight winner and estimated loss rewards before bonuses.
  * Non-race scenario fans are currently zero.
  * This model does not simulate fan-entry gates or non-race career objectives.
  */
 /* eslint-disable no-restricted-syntax, no-continue */
 import { expectedJewelDrops, SCENARIO_RACE_DROP_RATE } from './raceJewelModel';
+import { estimatedLossPlace } from './raceWinRateModel';
 
 export const FAN_MODEL = {
+  placementModel: 'aptitude-streak-v1',
   empiricalCorrection: 1.1,
   nonRaceScenarioFans: 0,
 } as const;
@@ -31,11 +33,14 @@ export type PlanningRace = {
   distanceType: Distance;
   distance: number;
   fans: number;
+  /** Indexed by placing minus one, limited to the race's field size. */
+  fansByPlace?: readonly number[];
   requiredFans: number;
   saddleId?: number;
   /** Character career goals add 10 percentage points after streak penalties. */
   isCareerGoal?: boolean;
 };
+/** Uncapped reference rates in fractions, including 1.05 and 1.10. */
 export type WinRates = Record<string, ReadonlyArray<number | null>>;
 export type AutomaticPlanningRace = {
   summaryOnly?: boolean;
@@ -69,6 +74,9 @@ export type ScheduleStep = {
   fixed: boolean;
   streak: number;
   winProbability: number;
+  expectedDrops: number;
+  lossPlace: number | null;
+  lossFans: number;
   expectedFans: number;
   totalExpectedFans: number;
   totalExpectedWins: number;
@@ -125,7 +133,7 @@ export function streakBucket(streak: number): number {
   return Math.max(0, Math.min(4, streak - 2));
 }
 
-export function raceWinProbability(
+function rawRaceWinRate(
   race: PlanningRace,
   streak: number,
   aptitudes: PlanningAptitudes,
@@ -138,9 +146,19 @@ export function raceWinProbability(
   return typeof value === 'number' &&
     Number.isFinite(value) &&
     value >= 0 &&
-    value <= 1
-    ? Math.min(1, value + (race.isCareerGoal ? 0.1 : 0))
+    value <= 1.1
+    ? value + (race.isCareerGoal ? 0.1 : 0)
     : null;
+}
+
+export function raceWinProbability(
+  race: PlanningRace,
+  streak: number,
+  aptitudes: PlanningAptitudes,
+  rates: WinRates,
+): number | null {
+  const rate = rawRaceWinRate(race, streak, aptitudes, rates);
+  return rate === null ? null : Math.min(1, rate);
 }
 
 type Node = ScheduleScore & {
@@ -256,6 +274,9 @@ export function optimizeRaceSchedule(input: ScheduleInput): ScheduleResult {
             fixed: false,
             streak: 0,
             winProbability: 0,
+            expectedDrops: 0,
+            lossPlace: null,
+            lossFans: 0,
             expectedFans: 0,
             totalExpectedFans: previous.expectedFans,
             totalExpectedWins: previous.expectedWins,
@@ -263,13 +284,13 @@ export function optimizeRaceSchedule(input: ScheduleInput): ScheduleResult {
         });
       for (const race of candidates) {
         const streak = Math.min(6, previous.streak + 1);
-        const probability = raceWinProbability(
+        const rawRate = rawRaceWinRate(
           race,
           streak,
           input.aptitudes,
           input.winRates,
         );
-        if (probability === null) {
+        if (rawRate === null) {
           missing.add(
             rateKey(
               input.aptitudes[race.ground],
@@ -278,14 +299,25 @@ export function optimizeRaceSchedule(input: ScheduleInput): ScheduleResult {
           );
           continue;
         }
-        const expectedDrops = expectedJewelDrops(
-          probability,
-          streak,
-          race.grade,
-        );
-        if (input.objective === 'jewels' && !fixedIds && expectedDrops <= 0)
-          continue;
-        const expectedFans = race.fans * probability * fanMultiplier;
+        const probability = Math.min(1, rawRate);
+        // Zero-drop races can improve fans. Their streak cost is accounted
+        // for by later turns, with drops taking strict priority over fans.
+        const expectedDrops = expectedJewelDrops(rawRate, race.grade);
+        const lossPlace =
+          probability < 1 && race.fansByPlace && race.fansByPlace.length > 1
+            ? estimatedLossPlace(
+                input.aptitudes[race.ground],
+                input.aptitudes[race.distanceType],
+                streakBucket(streak),
+                race.fansByPlace.length,
+              )
+            : null;
+        const lossFans = lossPlace
+          ? (race.fansByPlace?.[lossPlace - 1] ?? 0)
+          : 0;
+        const expectedFans =
+          (race.fans * probability + lossFans * (1 - probability)) *
+          fanMultiplier;
         const fans = previous.expectedFans + expectedFans;
         const wins =
           previous.expectedWins +
@@ -309,6 +341,9 @@ export function optimizeRaceSchedule(input: ScheduleInput): ScheduleResult {
             fixed: !!fixedIds,
             streak,
             winProbability: probability,
+            expectedDrops,
+            lossPlace,
+            lossFans,
             expectedFans,
             totalExpectedFans: fans,
             totalExpectedWins: wins,

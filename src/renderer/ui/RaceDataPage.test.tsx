@@ -42,25 +42,12 @@ jest.mock('renderer/components/RacePageLayout', () => ({
   ),
 }));
 
-test('a running dialog can close and reopen without stopping, and its task stays accessible after navigation', async () => {
-  const running: SimulationStatus = {
-    running: true,
-    stopping: false,
-    accountId: 'account',
-    progress: {
-      stage: 'save',
-      detail: '第 3 场已保存',
-      current: 3,
-      total: 20,
-      archiveId: 'archive',
-      archiveName: '测试模拟',
-    },
-  };
+async function openDialog(status: SimulationStatus) {
   let notify!: (status: SimulationStatus) => void;
-  const stop = jest.fn().mockResolvedValue({ ...running, stopping: true });
+  const stop = jest.fn().mockResolvedValue({ ...status, stopping: true });
   window.electron = {
     race: {
-      getRepeatSimulationStatus: jest.fn().mockResolvedValue(running),
+      getRepeatSimulationStatus: jest.fn().mockResolvedValue(status),
       onRepeatSimulationStatus: jest.fn((callback) => {
         notify = callback;
         return jest.fn();
@@ -97,6 +84,60 @@ test('a running dialog can close and reopen without stopping, and its task stays
   );
   await screen.findByText('比赛内容');
   fireEvent.click(screen.getByRole('button', { name: '重复模拟' }));
+  await screen.findByText('测试账号');
+  return { stop, notify };
+}
+
+test('simulation count stays empty during replacement and submits the new number', async () => {
+  await openDialog({ running: false, stopping: false });
+  const count = screen.getByLabelText('2. 模拟次数');
+  expect(count).toHaveValue(10);
+  fireEvent.change(count, { target: { value: '' } });
+  expect(count).toHaveValue(null);
+  fireEvent.change(count, { target: { value: '35' } });
+  fireEvent.blur(count);
+  expect(count).toHaveValue(35);
+  fireEvent.click(screen.getByRole('button', { name: '开始模拟' }));
+  expect(window.electron.race.repeatSimulation).toHaveBeenCalledWith(
+    expect.objectContaining({ count: 35 }),
+  );
+});
+
+test('simulation count restores empty edits and normalizes only when editing ends', async () => {
+  await openDialog({ running: false, stopping: false });
+  const count = screen.getByLabelText('2. 模拟次数');
+  fireEvent.change(count, { target: { value: '' } });
+  fireEvent.blur(count);
+  expect(count).toHaveValue(10);
+  count.focus();
+  fireEvent.change(count, { target: { value: '1234' } });
+  expect(count).toHaveValue(1234);
+  fireEvent.keyDown(count, { key: 'Enter' });
+  expect(count).toHaveValue(1000);
+  fireEvent.change(count, { target: { value: '0' } });
+  expect(count).toHaveValue(0);
+  fireEvent.blur(count);
+  expect(count).toHaveValue(1);
+  fireEvent.change(count, { target: { value: '25.9' } });
+  fireEvent.blur(count);
+  expect(count).toHaveValue(25);
+});
+
+test('a running dialog can close and reopen without stopping, and its task stays accessible after navigation', async () => {
+  const running: SimulationStatus = {
+    running: true,
+    stopping: false,
+    accountId: 'account',
+    progress: {
+      stage: 'save',
+      detail: '第 3 场已保存',
+      current: 3,
+      total: 20,
+      archiveId: 'archive',
+      archiveName: '测试模拟',
+    },
+  };
+  const { notify, stop } = await openDialog(running);
   let dialog = await screen.findByRole('dialog', { name: '重复模拟' });
   await waitFor(() =>
     expect(within(dialog).getByLabelText('2. 模拟次数')).toHaveValue(20),

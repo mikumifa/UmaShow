@@ -687,7 +687,7 @@ export default function RaceList() {
           return (
             <div
               key={item.filename}
-              className={`uma-clay-card group relative bg-white border rounded-xl p-1.5 flex items-start gap-3 transition-ui duration-200 hover:shadow-md
+              className={`uma-clay-card group relative bg-white border rounded-xl p-1.5 flex flex-col sm:flex-row items-start gap-3 transition-ui duration-200 hover:shadow-md
                   ${isSelected ? 'border-blue-400 ring-1 ring-blue-400 bg-blue-50/10' : 'border-gray-200'}
                 `}
               onMouseLeave={() => setHoveredHorsePreview(null)}
@@ -726,7 +726,7 @@ export default function RaceList() {
               </div>
 
               {/* 右侧：剩余信息区域 */}
-              <div className="flex-1 self-start py-2 flex flex-col justify-between pr-10">
+              <div className="min-w-0 w-full flex-1 self-start py-2 flex flex-col justify-between sm:pr-10">
                 {/* 这里可以放备注、ID或者文件名等辅助信息 */}
                 <div className="text-sm font-medium text-gray-400 font-mono truncate">
                   {item.filename}

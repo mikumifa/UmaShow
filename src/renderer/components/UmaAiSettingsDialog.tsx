@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FolderOpen, RotateCcw, Trash2, X } from 'lucide-react';
+import EditableNumberInput from './autoResearch/EditableNumberInput';
 import {
   DEFAULT_UMA_AI_SETTINGS,
   type UmaAiOptions,
@@ -31,13 +32,13 @@ function NumberField({
   return (
     <label className="block min-w-0">
       <span className="text-label font-semibold text-slate-700">{label}</span>
-      <input
-        type="number"
+      <EditableNumberInput
+        integer={Number.isInteger(step)}
         value={value}
         min={min}
         max={max}
         step={step}
-        onChange={(event) => onChange(Number(event.target.value))}
+        onValueChange={onChange}
         className="mt-1.5 h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-right font-mono tabular-nums text-data font-semibold text-slate-800 outline-none transition-colors focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100"
       />
       <span className="mt-1 block text-caption text-slate-400">
@@ -57,12 +58,12 @@ function AttributeField({ label, value, onChange }: AttributeFieldProps) {
   return (
     <label className="min-w-0">
       <span className="text-label font-semibold text-slate-700">{label}</span>
-      <input
-        type="number"
+      <EditableNumberInput
+        integer
         value={value}
         min={0}
         max={3000}
-        onChange={(event) => onChange(Number(event.target.value))}
+        onValueChange={onChange}
         className="mt-1.5 h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-right font-mono tabular-nums text-data font-semibold text-slate-800 outline-none transition-colors focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100"
       />
     </label>

@@ -21,7 +21,11 @@ import {
   SuccessionPickerFilterSheet,
 } from 'renderer/components/succession/SuccessionPicker';
 import useScrollLoadMore from './useScrollLoadMore';
-import { supportIconPath } from './SelectionCards';
+import {
+  characterIconPath,
+  supportIconPath,
+  umaSkinIconPath,
+} from './SelectionCards';
 import type { SkillSource, SkillSourcesByGroup } from './obtainableSkills';
 
 export type AutoResearchSkill = {
@@ -37,6 +41,7 @@ export type AutoResearchSkill = {
   tags: number[];
   icon_id: number;
   skill_category: number;
+  uniqueOwner?: { cardId: number; name: string };
 };
 
 type EffectFilter = {
@@ -269,6 +274,38 @@ function selectedTagLabels(
     .map((filter) => filter.label);
 }
 
+export function UniqueSkillOwner({
+  owner,
+}: {
+  owner: NonNullable<AutoResearchSkill['uniqueOwner']>;
+}) {
+  const portrait = umaSkinIconPath(owner.cardId);
+  const fallback = characterIconPath(owner.cardId);
+  const iconClass = 'plannerUniqueOwnerPortrait';
+  return (
+    <span className="plannerUniqueOwner" title={owner.name}>
+      {portrait && (
+        <AssetIcon
+          path={portrait}
+          alt=""
+          className={iconClass}
+          fallback={
+            fallback ? (
+              <AssetIcon
+                path={fallback}
+                alt=""
+                className={iconClass}
+                fallback={false}
+              />
+            ) : false
+          }
+        />
+      )}
+      <span>{owner.name}</span>
+    </span>
+  );
+}
+
 export function SkillMetadata({ skill, showSkillPoints = false }: {
   skill: AutoResearchSkill;
   showSkillPoints?: boolean;
@@ -277,6 +314,15 @@ export function SkillMetadata({ skill, showSkillPoints = false }: {
     ...selectedTagLabels(skill, RUNNING_STYLE_FILTERS),
     ...selectedTagLabels(skill, DISTANCE_FILTERS),
   ];
+  if (skill.uniqueOwner) {
+    const details = [skillEffectLabel(skill), ...tags].join(' · ');
+    return (
+      <span className="plannerUniqueSkillMeta" title={details}>
+        <UniqueSkillOwner owner={skill.uniqueOwner} />
+        <span>{details}</span>
+      </span>
+    );
+  }
   return (
     <>
       <span className={skill.rarity === 2 ? 'plannerSkillGoldText font-semibold' : ''}>
@@ -429,7 +475,9 @@ export default function SkillSelector({
       skill,
       inheritedUnique: isInheritedUniqueSkill(skill),
       effectId: skillEffectFilterId(skill),
-      normalizedName: normalizeSearch(skill.name),
+      normalizedName: normalizeSearch(
+        skill.uniqueOwner ? `${skill.name} ${skill.uniqueOwner.name}` : skill.name,
+      ),
       idString: String(skill.id),
     }));
   }, [open, skills]);
@@ -589,6 +637,9 @@ export default function SkillSelector({
     setDistanceFilters([]);
   };
 
+  const searchLabel = skills.some((skill) => skill.uniqueOwner)
+    ? '搜索技能或马娘名称'
+    : '搜索技能名称';
   return (
     <SuccessionPickerDialog
       ariaLabel={title}
@@ -599,8 +650,8 @@ export default function SkillSelector({
       overlayClassName={elevated ? 'plannerElevatedOverlay' : undefined}
       dialogClassName="plannerSkillDialog"
       searchValue={search}
-      searchPlaceholder="搜索技能名称"
-      searchAriaLabel="搜索技能名称"
+      searchPlaceholder={searchLabel}
+      searchAriaLabel={searchLabel}
       onSearchChange={setSearch}
       footer={
         <>

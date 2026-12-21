@@ -9,7 +9,9 @@ import TsconfigPathsPlugin from 'tsconfig-paths-webpack-plugin';
 import webpackPaths from './webpack.paths';
 
 const root = webpackPaths.rootPath;
-const autoUmaPath = path.join(webpackPaths.distPath, 'autouma');
+const show = process.env.AUTOUMA_TARGET === 'umashow';
+const app = show ? 'umashow' : 'autouma';
+const autoUmaPath = path.join(webpackPaths.distPath, app);
 const mobilePath = path.join(root, 'src', 'autouma', 'mobile');
 const target = process.env.AUTOUMA_TARGET;
 const nativeTarget = target === 'android' || target === 'ios';
@@ -18,12 +20,12 @@ const configuration: webpack.Configuration = {
   mode: 'production',
   target: 'web',
   stats: 'errors-warnings',
-  entry: path.join(root, 'src', 'autouma', 'index.tsx'),
+  entry: path.join(root, 'src', app, 'index.tsx'),
   output: {
     path: autoUmaPath,
     publicPath: './',
-    filename: 'autouma.[contenthash].js',
-    chunkFilename: 'autouma.[id].[contenthash].js',
+    filename: `${app}.[contenthash].js`,
+    chunkFilename: `${app}.[id].[contenthash].js`,
     clean: true,
   },
   module: {
@@ -103,7 +105,7 @@ const configuration: webpack.Configuration = {
       'crypto$': path.join(mobilePath, 'cryptoShim.ts'),
       'electron$': path.join(mobilePath, 'electronShim.ts'),
       'electron-log$': path.join(mobilePath, 'logShim.ts'),
-      'fs$': path.join(mobilePath, 'fsShim.ts'),
+      'fs$': show ? path.join(root, 'src/umashow/storage.ts') : path.join(mobilePath, 'fsShim.ts'),
     },
     fallback: {
       buffer: require.resolve('buffer/'),
@@ -121,6 +123,9 @@ const configuration: webpack.Configuration = {
   },
   plugins: [
     new webpack.EnvironmentPlugin({ NODE_ENV: 'production' }),
+    ...(show ? [new webpack.NormalModuleReplacementPlugin(
+      /\/StoryDetail$/, path.join(mobilePath, 'story.ts'),
+    )] : []),
     new webpack.NormalModuleReplacementPlugin(
       /AutoResearchLocalGameClient$/,
       path.join(mobilePath, 'localGame.ts'),
@@ -135,7 +140,7 @@ const configuration: webpack.Configuration = {
     new MiniCssExtractPlugin({ filename: 'style.[contenthash].css' }),
     new HtmlWebpackPlugin({
       filename: 'index.html',
-      template: path.join(root, 'src', 'autouma', 'index.ejs'),
+      template: path.join(root, 'src', app, 'index.ejs'),
       minify: {
         collapseWhitespace: true,
         removeComments: true,
@@ -170,7 +175,12 @@ const configuration: webpack.Configuration = {
           from: path.join(root, 'assets', 'trained_chr_icon'),
           to: 'trained_chr_icon',
         },
-        { from: path.join(root, 'web-assets'), to: '.' },
+        ...(show ? [
+          { from: path.join(root, 'assets/icon.png'), to: 'icon.png' },
+          { from: path.join(root, 'assets/order'), to: 'order' },
+          { from: path.join(root, 'web-assets/icons'), to: 'icons' },
+          { from: path.join(root, 'web-assets/succession'), to: 'succession' },
+        ] : [{ from: path.join(root, 'web-assets'), to: '.' }]),
       ],
     }),
   ],

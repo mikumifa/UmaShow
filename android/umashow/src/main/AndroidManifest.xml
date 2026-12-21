@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.bilibili.umamusu"/></queries>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <application android:label="UmaShow" android:theme="@style/UmaShowTheme"
+        android:icon="@drawable/umashow" android:allowBackup="false" android:resizeableActivity="true">
+        <meta-data android:name="xposedmodule" android:value="true"/>
+        <meta-data android:name="xposeddescription" android:value="闪耀！优俊少女 · 育成监控与比赛复盘"/>
+        <meta-data android:name="xposedminversion" android:value="93"/>
+        <meta-data android:name="xposedscope" android:resource="@array/scope"/>
+        <service android:name=".ReceiverService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <!-- A game-first cold start has no temporary URI grant yet. The provider
+             authenticates the Binder caller before returning any settings or file. -->
+        <provider android:name=".ProfileProvider" android:authorities="io.github.mikumifa.umashow.profile"
+            android:exported="true" android:grantUriPermissions="true"/>
+        <activity android:name=".MainActivity" android:launchMode="singleTask" android:exported="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density|locale|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

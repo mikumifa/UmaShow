@@ -28,7 +28,16 @@ import { handleBilibiliUmaLibrary } from './handle/BilibiliUmaLibrary';
 import handlePracticeRaceSimulation from './handle/PracticeRaceSimulation';
 import handleStoryDetail from './handle/StoryDetail';
 import handleMonteCarlo from './handle/MonteCarlo';
-import { getServerPort, SERVER_PORT_OPTIONS, setServerPort } from './config';
+import {
+  getServerPort,
+  SERVER_PORT_OPTIONS,
+  setServerPort,
+  getPhoneSettings,
+  savePhoneSettings,
+} from './config';
+import { startPhoneLink } from './handle/PhoneLink';
+import { receiveDisplayPacket } from './handle/DisplayPacket';
+import { captureMonteCarloState } from './handle/MonteCarloState';
 import { ASSET_SCHEME, registerAssetProtocol } from './handle/AssetProtocol';
 
 protocol.registerSchemesAsPrivileged([
@@ -47,6 +56,7 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow | null = null;
 let appUpdater: AppUpdater | null = null;
 let expressServer: ExpressServerController | null = null;
+let phone: ReturnType<typeof startPhoneLink> | undefined;
 let menuBuilder: MenuBuilder | null = null;
 
 const isDebug =
@@ -129,6 +139,8 @@ const createWindow = async () => {
   });
 
   mainWindow.on('closed', () => {
+    phone?.stop();
+    phone = undefined;
     mainWindow = null;
     const activeServer = expressServer;
     expressServer = null;
@@ -164,6 +176,29 @@ const createWindow = async () => {
     getServerPort(),
   );
   expressServer = activeExpressServer;
+  const display = mainWindow;
+  let pending = Promise.resolve();
+  phone = startPhoneLink(
+    getPhoneSettings(),
+    savePhoneSettings,
+    (state) => {
+      if (!display.isDestroyed())
+        display.webContents.send('phone:status', state);
+    },
+    (packet) => {
+      pending = pending
+        .then(async () => {
+          if (display.isDestroyed()) return;
+          await receiveDisplayPacket(packet, display, (data) =>
+            captureMonteCarloState(data, display),
+          );
+        })
+        .catch((error: unknown) => {
+          console.error('手机数据处理失败', error);
+        });
+    },
+  );
+  display.webContents.send('phone:status', phone.status());
   menuBuilder = new MenuBuilder(
     mainWindow,
     () => appUpdater?.checkForUpdates(true),
@@ -205,6 +240,10 @@ handlePracticeRaceSimulation(ipcMain);
 handleStoryDetail(ipcMain);
 handleMonteCarlo(ipcMain);
 ipcMain.handle('server:get-port', () => getServerPort());
+ipcMain.handle('phone:status', () => phone?.status());
+ipcMain.handle('phone:configure', (_event, action, code) =>
+  phone?.configure(action, code),
+);
 ipcMain.handle('app-shell:get-info', (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   return {

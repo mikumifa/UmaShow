@@ -2,6 +2,41 @@ cmake_minimum_required(VERSION 3.21)
 
 project(UmaShowMonteCarloLArc LANGUAGES CXX)
 
+set(LARC_SOURCES
+  External/mathFunctions.cpp
+  External/utils.cpp
+  GameDatabase/GameConfig.cpp
+  GameDatabase/GameConstants.cpp
+  GameDatabase/KnownSupportCards.cpp
+  GameDatabase/KnownUmas.cpp
+  GameDatabase/UmaData.cpp
+  Graph/GraphFeatures.cpp
+  Game/Action.cpp
+  Game/Game.cpp
+  Game/GamePrint.cpp
+  Game/Person.cpp
+  Game/Protocol.cpp
+  NeuralNet/Evaluator.cpp
+  NeuralNet/Model.cpp
+  NeuralNet/Model_noNN.cpp
+  NeuralNet/NNInput.cpp
+  NeuralNet/TrainingSample.cpp
+  Search/Search.cpp
+  Search/SearchParam.cpp
+  SupportCard/CardEffect.cpp
+  SupportCard/SupportCard.cpp
+  UmaShowLArcBridge.cpp
+)
+
+if(ANDROID)
+  add_library(larc SHARED ${LARC_SOURCES})
+  target_compile_features(larc PRIVATE cxx_std_17)
+  target_compile_options(larc PRIVATE -O2 -g0 -fexceptions -frtti)
+  target_compile_definitions(larc PRIVATE NDEBUG)
+  target_include_directories(larc PRIVATE External)
+  return()
+endif()
+
 if(NOT WIN32 AND NOT UNIX)
   message(FATAL_ERROR "UmaShowMonteCarloLArc supports Windows and Linux only")
 endif()
@@ -48,33 +83,7 @@ endif()
 
 find_package(Threads REQUIRED)
 
-add_executable(UmaShowMonteCarloLArc
-  External/mathFunctions.cpp
-  External/utils.cpp
-  GameDatabase/GameConfig.cpp
-  GameDatabase/GameConstants.cpp
-  GameDatabase/KnownSupportCards.cpp
-  GameDatabase/KnownUmas.cpp
-  GameDatabase/UmaData.cpp
-  Graph/GraphFeatures.cpp
-  Graph/GraphModel.cpp
-  Graph/GraphSearch.cpp
-  Game/Action.cpp
-  Game/Game.cpp
-  Game/GamePrint.cpp
-  Game/Person.cpp
-  Game/Protocol.cpp
-  NeuralNet/Evaluator.cpp
-  NeuralNet/Model.cpp
-  NeuralNet/Model_noNN.cpp
-  NeuralNet/NNInput.cpp
-  NeuralNet/TrainingSample.cpp
-  Search/Search.cpp
-  Search/SearchParam.cpp
-  SupportCard/CardEffect.cpp
-  SupportCard/SupportCard.cpp
-  UmaShowLArcBridge.cpp
-)
+add_executable(UmaShowMonteCarloLArc ${LARC_SOURCES} Graph/GraphModel.cpp Graph/GraphSearch.cpp)
 
 target_compile_features(UmaShowMonteCarloLArc PRIVATE cxx_std_17)
 if(WIN32)

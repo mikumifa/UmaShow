@@ -1,0 +1,9 @@
+<resources>
+    <string-array name="scope"><item>com.bilibili.umamusu</item></string-array>
+    <style name="UmaShowTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F4F8F7</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

@@ -16,7 +16,7 @@ import {
   type ScheduleInput,
 } from '../../src/renderer/utils/raceScheduleOptimizer';
 
-const objectives: ScheduleInput['objective'][] = ['fans', 'wins', 'jewels'];
+const objectives: ScheduleInput['objective'][] = ['fans', 'jewels'];
 const rankings = Object.fromEntries(
   objectives.map((objective) => {
     const rows = PLANNER_CATALOG.characters.flatMap((character) => {
@@ -64,7 +64,16 @@ const rankings = Object.fromEntries(
     rows.sort(
       (a, b) => compareScheduleScores(b, a, objective) || a.charaId - b.charaId,
     );
-    return [objective, rows];
+    const entries = rows.map((row) => ({
+      charaId: row.charaId,
+      name: row.name,
+      routeId: row.routeId,
+      expectedFans: row.expectedFans,
+      expectedDrops: row.expectedDrops,
+      raceCount: row.raceCount,
+      demands: row.demands,
+    }));
+    return [objective, entries];
   }),
 );
 objectives.forEach((objective) => {
@@ -79,7 +88,7 @@ const output = path.resolve(
 );
 fs.writeFileSync(
   output,
-  `${JSON.stringify({ masterSha256: PLANNER_CATALOG.masterSha256, winRateModelVersion: REFERENCE_WIN_RATE_MODEL_VERSION, jewelModelVersion: JEWEL_MODEL_VERSION, fanModel: FAN_MODEL, scenarioId: 5, gradeThreshold: 100, fanBonus: 0, rankings })}\n`,
+  `${JSON.stringify({ masterSha256: PLANNER_CATALOG.masterSha256, winRateModelVersion: REFERENCE_WIN_RATE_MODEL_VERSION, jewelModelVersion: JEWEL_MODEL_VERSION, fanModel: FAN_MODEL, scenarioId: 5, fanBonus: 0, rankings })}\n`,
   'utf8',
 );
 console.log(

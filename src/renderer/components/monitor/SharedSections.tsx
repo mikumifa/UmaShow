@@ -417,11 +417,13 @@ function hintDiscountPercent(level: number) {
 
 export function VitalPanel({
   charInfo,
+  showVital = true,
   showEffects = true,
   showPartnerBonds = true,
   onPartnerBondsChange,
 }: {
   charInfo: CharInfo;
+  showVital?: boolean;
   showEffects?: boolean;
   showPartnerBonds?: boolean;
   onPartnerBondsChange?: (visible: boolean) => void;
@@ -552,7 +554,7 @@ export function VitalPanel({
   return (
     <div className="flex items-center gap-3 w-full">
       <section className="flex-1 bg-white p-3 rounded-xl shadow-sm border border-gray-200 flex flex-col gap-2">
-        <div className="flex items-center gap-3">
+        {showVital && <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-green-600 font-bold shrink-0">
             <Battery size={22} />
             <span>体力</span>
@@ -582,9 +584,9 @@ export function VitalPanel({
               className="h-8 w-auto shrink-0 object-contain"
             />
           ) : null}
-        </div>
+        </div>}
 
-        <div className="flex min-h-5 items-center gap-2 pl-8">
+        <div className={`flex min-h-5 items-center gap-2 ${showVital ? 'pl-8' : 'flex-wrap'}`}>
           <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
             {showEffects
               ? (charInfo.charaEffects ?? []).map((effect) => (

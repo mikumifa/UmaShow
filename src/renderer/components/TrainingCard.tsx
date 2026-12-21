@@ -9,6 +9,7 @@ import {
   LiveCommands,
   type ArcData,
   type CharStats,
+  type NoteStat,
 } from '../../types/gameTypes';
 import { UMDB } from '../utils/umdb';
 import assetUrl from '../utils/assetUrl';
@@ -67,7 +68,7 @@ export enum TARGET_TYPE {
   UNKNOWN = 0,
 }
 
-const getStatConfig = (typeId: number) => {
+export const getStatConfig = (typeId: number) => {
   switch (typeId) {
     case TARGET_TYPE.SPEED:
       return {
@@ -256,6 +257,69 @@ export function StatTile({ value }: { value: number }) {
   );
 }
 
+export function arcTrainingPreview(
+  command: TrainingCommand,
+  partnerStats: PartnerStats,
+  arcData?: ArcData,
+) {
+  const arcCharaIdByTargetId = new Map(
+    (arcData?.evaluationInfo ?? []).map((item) => [
+      item.targetId,
+      item.charaId,
+    ]),
+  );
+  const arcRivalByCharaId = new Map(
+    (arcData?.rivals ?? []).map((rival) => [rival.charaId, rival]),
+  );
+  const getArcCharaId = (position: number) =>
+    arcCharaIdByTargetId.get(position) ??
+    (position >= 1000 ? position : undefined);
+  const isTagTrainingPartner = (position: number) => {
+    const partner = partnerStats.find((item) => item.position === position);
+    const supportCard = partner?.supportCardId
+      ? UMDB.supportCards[partner.supportCardId]
+      : undefined;
+    return Boolean(
+      partner &&
+        supportCard &&
+        partner.evaluation >= 80 &&
+        COMMAND_TARGET_TYPE_MAP[supportCard.commandId ?? 0] ===
+          COMMAND_TARGET_TYPE_MAP[command.commandId],
+    );
+  };
+  const tagTrainingPartnerCount =
+    command.trainingPartners.filter(isTagTrainingPartner).length;
+  const hasRainbowSupport = command.isEnable !== 0 && tagTrainingPartnerCount > 0;
+  const getArcGaugeState = (position: number) => {
+    const arcCharaId = getArcCharaId(position);
+    const arcRival = arcCharaId ? arcRivalByCharaId.get(arcCharaId) : undefined;
+    if (!arcRival) return null;
+    const blocked = Boolean(
+      arcData?.allRivalBoostBlocked ||
+        arcData?.rivalBoostBlockedCharaIds.includes(arcRival.charaId),
+    );
+    let gain = 1;
+    if (blocked || arcRival.rivalBoost >= ARC_STAR_GAUGE_MAX) {
+      gain = 0;
+    } else if (arcData?.spTagBoostType === 1) {
+      gain = isTagTrainingPartner(position) ? 2 : 1;
+    } else if (arcData?.spTagBoostType === 2) {
+      gain = tagTrainingPartnerCount > 0 ? 2 : 1;
+    } else if (arcData?.spTagBoostType === 3) {
+      gain = tagTrainingPartnerCount > 0 ? tagTrainingPartnerCount + 1 : 1;
+    }
+    const preview = clampArcStarGauge(arcRival.rivalBoost + gain);
+    return {
+      arcCharaId,
+      arcRival,
+      blocked,
+      preview,
+      gain: preview - clampArcStarGauge(arcRival.rivalBoost),
+    };
+  };
+  return { getArcCharaId, getArcGaugeState, hasRainbowSupport, isTagTrainingPartner };
+}
+
 export default function TrainingCard({
   command,
   partnerStats,
@@ -272,7 +336,7 @@ export default function TrainingCard({
   liveCommands?: LiveCommands;
   onHoverChange?: (command: TrainingCommand, isHovering: boolean) => void;
   currentStats?: CharStats;
-  currentNoteStat?: Record<NoteType, { value: number }>;
+  currentNoteStat?: NoteStat;
   warningNoteTypes?: NoteType[];
   liveSpecialtyRateBonus?: number;
   arcData?: ArcData;
@@ -343,61 +407,8 @@ export default function TrainingCard({
     mainStatValue = currentStats[mainStatKey as MainStatKey].value;
   }
 
-  const arcCharaIdByTargetId = new Map(
-    (arcData?.evaluationInfo ?? []).map((item) => [
-      item.targetId,
-      item.charaId,
-    ]),
-  );
-  const arcRivalByCharaId = new Map(
-    (arcData?.rivals ?? []).map((rival) => [rival.charaId, rival]),
-  );
-  const getArcCharaId = (position: number) =>
-    arcCharaIdByTargetId.get(position) ??
-    (position >= 1000 ? position : undefined);
-  const isTagTrainingPartner = (position: number) => {
-    const partner = partnerStats.find((item) => item.position === position);
-    const supportCard = partner?.supportCardId
-      ? UMDB.supportCards[partner.supportCardId]
-      : undefined;
-    return Boolean(
-      partner &&
-        supportCard &&
-        partner.evaluation >= 80 &&
-        COMMAND_TARGET_TYPE_MAP[supportCard.commandId] ===
-          COMMAND_TARGET_TYPE_MAP[command.commandId],
-    );
-  };
-  const tagTrainingPartnerCount =
-    command.trainingPartners.filter(isTagTrainingPartner).length;
-  const hasRainbowSupport = !isDisabled && tagTrainingPartnerCount > 0;
-  const getArcGaugeState = (position: number) => {
-    const arcCharaId = getArcCharaId(position);
-    const arcRival = arcCharaId ? arcRivalByCharaId.get(arcCharaId) : undefined;
-    if (!arcRival) return null;
-    const blocked = Boolean(
-      arcData?.allRivalBoostBlocked ||
-        arcData?.rivalBoostBlockedCharaIds.includes(arcRival.charaId),
-    );
-    let gain = 1;
-    if (blocked || arcRival.rivalBoost >= ARC_STAR_GAUGE_MAX) {
-      gain = 0;
-    } else if (arcData?.spTagBoostType === 1) {
-      gain = isTagTrainingPartner(position) ? 2 : 1;
-    } else if (arcData?.spTagBoostType === 2) {
-      gain = tagTrainingPartnerCount > 0 ? 2 : 1;
-    } else if (arcData?.spTagBoostType === 3) {
-      gain = tagTrainingPartnerCount > 0 ? tagTrainingPartnerCount + 1 : 1;
-    }
-    const preview = clampArcStarGauge(arcRival.rivalBoost + gain);
-    return {
-      arcCharaId,
-      arcRival,
-      blocked,
-      preview,
-      gain: preview - clampArcStarGauge(arcRival.rivalBoost),
-    };
-  };
+  const { getArcCharaId, getArcGaugeState, hasRainbowSupport } =
+    arcTrainingPreview(command, partnerStats, arcData);
   const hasArcFriend9043 = Boolean(
     arcData &&
       command.trainingPartners.some(

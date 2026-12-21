@@ -2,6 +2,8 @@ import data from 'renderer/data/race_planner_data.json';
 import { PlanningRace, Ground, Distance } from './raceScheduleOptimizer';
 
 export type RaceProgram = Omit<PlanningRace, 'id' | 'turn'> & {
+  fanSetId: number;
+  entryCount: number;
   ground: Ground;
   distanceType: Distance;
   thumbnailId: number;
@@ -36,6 +38,7 @@ export type PlanningScenarioEvent = {
 };
 export const PLANNER_CATALOG = data as unknown as {
   masterSha256: string;
+  fanSets: Record<number, number[]>;
   saddleGroups: Record<number, number>;
   programs: Record<string, RaceProgram>;
   characters: Array<{
@@ -79,6 +82,10 @@ export function planningDate(turn: number) {
 export function planningRace(program: RaceProgram, turn: number): PlanningRace {
   return {
     ...program,
+    fansByPlace: PLANNER_CATALOG.fanSets[program.fanSetId].slice(
+      0,
+      program.entryCount,
+    ),
     turn,
     id: (Math.floor((turn - 1) / 24) + 1) * 100000 + program.programId,
   };

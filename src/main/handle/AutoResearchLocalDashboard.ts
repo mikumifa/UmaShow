@@ -704,11 +704,10 @@ function factorSummary(factors: FactorInfo[]) {
 }
 
 function ancestors(
-  rows: unknown,
-  factorExtends: unknown,
+  root: UnknownRecord,
   master: MasterCatalog,
 ): Parent['ancestors'] {
-  return asRecords(rows)
+  return asRecords(root.succession_chara_array)
     .flatMap((row) => {
       const positionId = numberValue(row.position_id);
       if (positionId !== 10 && positionId !== 20) return [];
@@ -716,13 +715,27 @@ function ancestors(
       const rarity = numberValue(row.rarity);
       const factors = normalizeFactors(
         row.factor_info_array,
-        factorExtends,
+        root.factor_extend_array,
         positionId,
         master,
       );
       return [
         {
           position_id: positionId,
+          instance_id:
+            positiveNumber(
+              row.trained_chara_id ?? row.owner_trained_chara_id,
+            ) ||
+            positiveNumber(
+              root[
+                positionId === 10
+                  ? 'succession_trained_chara_id_1'
+                  : 'succession_trained_chara_id_2'
+              ],
+            ) ||
+            undefined,
+          viewer_id:
+            positiveNumber(row.owner_viewer_id ?? row.viewer_id) || undefined,
           card_id: cardId,
           chara_id: cardCharaId(cardId, master),
           race_cloth_id:
@@ -787,7 +800,7 @@ function publicParent(
     win_saddle_ids: positiveNumberArray(row.win_saddle_id_array),
     factors,
     factor_summary: factorSummary(factors),
-    ancestors: ancestors(row.succession_chara_array, factorExtends, master),
+    ancestors: ancestors(row, master),
   };
 }
 

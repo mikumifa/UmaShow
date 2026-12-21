@@ -1,0 +1,62 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'io.github.mikumifa.umashow'
+    compileSdk rootProject.ext.compileSdkVersion
+    ndkVersion '23.1.7779620'
+    defaultConfig {
+        applicationId 'io.github.mikumifa.umashow'
+        minSdk 26
+        targetSdk rootProject.ext.targetSdkVersion
+        versionCode = (project.findProperty('umashowVersionCode') ?: '1').toInteger()
+        versionName = project.findProperty('umashowVersionName') ?: '1.0'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+    }
+    signingConfigs {
+        release {
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+                storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.release }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('webAssets')
+}
+
+tasks.register('copyUmaShow', Sync) {
+    from('../../release/app/dist/umashow') { into 'public' }
+    into layout.buildDirectory.dir('webAssets')
+    doFirst {
+        if (!file('../../release/app/dist/umashow/index.html').isFile()) {
+            throw new GradleException('Run npm run build:umashow:android first')
+        }
+    }
+}
+preBuild.dependsOn copyUmaShow
+
+repositories {
+    maven { url 'https://api.xposed.info/' }
+}
+dependencies {
+    compileOnly 'de.robv.android.xposed:api:82'
+    implementation 'org.msgpack:msgpack-core:0.9.3'
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-app')
+    testImplementation "junit:junit:$junitVersion"
+}

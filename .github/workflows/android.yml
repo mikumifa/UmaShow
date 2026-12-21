@@ -1,4 +1,4 @@
-name: AutoUma Android
+name: UmaShow and AutoUma Android
 
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
           log-accepted-android-sdk-licenses: false
 
       - name: Install Android SDK 34
-        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.1.7779620" "cmake;3.22.1"
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
@@ -68,6 +68,9 @@ jobs:
       - name: Build and sync AutoUma Android
         run: npm run android:sync
 
+      - name: Build UmaShow Android
+        run: npm run build:umashow:android
+
       - name: Prepare Android signing key
         shell: bash
         env:
@@ -85,7 +88,9 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon \
+          ./gradlew :app:assembleRelease :umashow:assembleRelease --no-daemon \
+            -PumashowVersionName="${{ steps.release.outputs.version }}" \
+            -PumashowVersionCode="${{ steps.release.outputs.version_code }}" \
             -PautoumaVersionName="${{ steps.release.outputs.version }}" \
             -PautoumaVersionCode="${{ steps.release.outputs.version_code }}"
 
@@ -94,6 +99,8 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk \
             "AutoUma-v${{ steps.release.outputs.version }}-Android.apk"
+          cp android/umashow/build/outputs/apk/release/umashow-release.apk \
+            "UmaShow-v${{ steps.release.outputs.version }}-Android.apk"
 
       - name: Upload APK to draft GitHub Release
         uses: softprops/action-gh-release@v2
@@ -104,6 +111,8 @@ jobs:
           draft: true
           prerelease: false
           generate_release_notes: true
-          files: AutoUma-v${{ steps.release.outputs.version }}-Android.apk
+          files: |
+            AutoUma-v${{ steps.release.outputs.version }}-Android.apk
+            UmaShow-v${{ steps.release.outputs.version }}-Android.apk
           fail_on_unmatched_files: true
           overwrite_files: true

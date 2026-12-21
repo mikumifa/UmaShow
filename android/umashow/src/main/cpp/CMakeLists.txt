@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.18)
+project(umashow LANGUAGES CXX)
+add_library(umashow SHARED monitor.cpp display.cpp)
+target_compile_features(umashow PRIVATE cxx_std_17)
+target_compile_options(umashow PRIVATE -fexceptions)
+target_include_directories(umashow PRIVATE ../../../../../native/monte-carlo-larc/External)
+target_link_libraries(umashow PRIVATE dl log)
+add_subdirectory(../../../../../native/monte-carlo-larc larc)

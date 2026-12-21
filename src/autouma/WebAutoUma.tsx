@@ -1017,6 +1017,7 @@ export default function WebAutoUma() {
       (setting) => setting.mode === 'offline',
     ),
     applyCareerSetting: noop,
+    copyCareerSetting: noopAsync,
     continueWithSetting: openRunDialog,
     deleteCareerSetting: noop,
     uploadCareerSetting: noopAsync,
