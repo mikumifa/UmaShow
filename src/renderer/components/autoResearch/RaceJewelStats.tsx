@@ -9,6 +9,7 @@ const SCENARIO_LABELS: Record<number, string> = {
   4: '偶像杯',
   5: '荣耀女神杯',
   6: '凯旋门',
+  7: 'U.A.F.',
 };
 const resolveCardLabel = (cardId?: number) => {
   if (!cardId) return '未知马娘';

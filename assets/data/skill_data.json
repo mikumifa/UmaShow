@@ -976,17 +976,24 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "distance_rate>=45&distance_rate<=60&order>=3&order_rate<=50&hp_per<=70",
+        "condition": "distance_rate>=45&distance_rate<=60&order>=2&order_rate<=50&is_overtake==1&distance_type==1",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate>=45&distance_rate<=60&order>=2&order_rate<=50&is_overtake==1",
         "baseDuration": 50000,
         "effects": [
           {
             "type": 27,
             "modifier": 2500.0,
-            "target": 1
-          },
-          {
-            "type": 31,
-            "modifier": 3000.0,
             "target": 1
           }
         ]
@@ -1207,7 +1214,7 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "distance_rate>=50&distance_rate<=65&order>=2&order_rate<=40&change_order_onetime<0",
+        "condition": "distance_rate>=50&distance_rate<=65&order>=2&order_rate<=50&change_order_onetime<0",
         "baseDuration": 50000,
         "effects": [
           {
@@ -1244,16 +1251,16 @@
   },
   "100401": {
     "rarity": 5,
-    "iconId": 20043,
+    "iconId": 20013,
     "alternatives": [
       {
         "precondition": "",
-        "condition": "distance_rate>=50&order_rate>=40&order_rate<=70&is_overtake==1",
+        "condition": "distance_rate>=50&order_rate>=40&order_rate<=80&is_overtake==1",
         "baseDuration": 60000,
         "effects": [
           {
-            "type": 31,
-            "modifier": 3000.0,
+            "type": 27,
+            "modifier": 2500.0,
             "target": 1
           }
         ]
@@ -2132,6 +2139,71 @@
       }
     ]
   },
+  "100801": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "distance_rate>=50&order_rate_in20_continue==1&track_id>=10001&track_id<=10010&ground_type==2",
+        "condition": "is_other_character_activate_advantage_skill==31",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "distance_rate>=50&order_rate_in20_continue==1",
+        "condition": "is_other_character_activate_advantage_skill==31",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "100821": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&is_finalcorner==1&corner!=0&order_rate<=50&order_rate>=20",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_finalcorner==1&corner!=0&order_rate<=50&order_rate>=20",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "100831": {
     "rarity": 5,
     "iconId": 20013,
@@ -2386,6 +2458,36 @@
       }
     ]
   },
+  "100941": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51&order_rate<=80&order_rate>=40&distance_type==3",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51&order_rate<=80&order_rate>=40",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "100981": {
     "rarity": 5,
     "iconId": 20013,
@@ -2473,6 +2575,36 @@
           {
             "type": 27,
             "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "101021": {
+    "rarity": 5,
+    "iconId": 20023,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&order_rate>=40&order_rate<=80&infront_near_lane_time>=3&accumulatetime>=10@distance_rate<=50&order_rate>=40&order_rate<=80&behind_near_lane_time>=3&accumulatetime>=10",
+        "baseDuration": 0,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 150.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate<=60&distance_rate>=45&corner==0&is_activate_other_skill_detail==1",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
             "target": 1
           }
         ]
@@ -2627,18 +2759,143 @@
       }
     ]
   },
+  "101091": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&distance_rate<=50&corner!=0&order>=3&order_rate<=70@distance_type==2&distance_rate<=50&corner!=0&order>=3&order_rate<=70",
+        "baseDuration": 60000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&corner!=0&order>=3&order_rate<=70",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "101161": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&corner!=0&order_rate<=50",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&order_rate<=40&phase>=2&is_last_straight==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "101191": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate>=66&distance_rate<=68&order_rate>=50&remain_distance>=500",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&corner==0&track_id==10005&distance_type==3@is_activate_other_skill_detail==1&corner==0&track_id==10005&distance_type==4@is_activate_other_skill_detail==1&corner==0&track_id==10009&distance_type==3@is_activate_other_skill_detail==1&corner==0&track_id==10009&distance_type==4",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "101201": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "furlong==3&order_rate<=50&is_used_skill_id==203061&is_used_skill_id==203071",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 6500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "furlong==3&order_rate<=50",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "110011": {
     "rarity": 5,
     "iconId": 20023,
     "alternatives": [
       {
         "precondition": "",
-        "condition": "phase==1&order>=2&order_rate<=70&activate_count_middle>=2",
-        "baseDuration": 0,
+        "condition": "phase==1&order>=2&order_rate<=80&activate_count_middle>=2",
+        "baseDuration": 50000,
         "effects": [
           {
             "type": 9,
             "modifier": 550.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 2500.0,
             "target": 1
           }
         ]
@@ -3575,12 +3832,47 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "order_rate<=20&remain_distance<=401&remain_distance>=399",
+        "condition": "order<=3&remain_distance<=401&remain_distance>=399",
         "baseDuration": 10000,
         "effects": [
           {
             "type": 31,
             "modifier": 1000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110441": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase>=1&slope==2&order_rate>=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -200.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&phase>=2&is_last_straight==1&motivation>=4",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
             "target": 1
           }
         ]
@@ -3958,6 +4250,41 @@
       }
     ]
   },
+  "110651": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&blocked_side_continuetime>=2&order_rate<=50&phase==0&accumulatetime>=5",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -300.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "blocked_side_continuetime>=2&order_rate<=50&phase==0&accumulatetime>=5",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "110671": {
     "rarity": 5,
     "iconId": 20013,
@@ -4050,6 +4377,36 @@
       }
     ]
   },
+  "110721": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "distance_rate>=40&distance_rate<=50&blocked_side_continuetime>=2",
+        "condition": "distance_rate_after_random==50&lane_type==0",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "distance_rate>=40&distance_rate<=50&blocked_side_continuetime>=2",
+        "condition": "distance_rate_after_random==50",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "110741": {
     "rarity": 5,
     "iconId": 20023,
@@ -4109,6 +4466,71 @@
           {
             "type": 27,
             "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110851": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&distance_rate>=45&order_rate<=90&order_rate>=40&distance_type==2",
+        "baseDuration": 60000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&distance_rate>=45&order_rate<=90&order_rate>=40",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110991": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51&ground_type==2&corner!=3",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
             "target": 1
           }
         ]
@@ -4228,6 +4650,161 @@
       }
     ]
   },
+  "120301": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "order_rate<=40&phase>=2&corner!=0&is_finalcorner==1&track_id==10008&distance_type==4",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 5500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "order_rate<=40&phase>=2&corner!=0&is_finalcorner==1",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "120321": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase>=2&is_finalcorner==1&order_rate<=50&distance_type==3",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "phase>=2&is_finalcorner==1&order_rate<=50",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "120351": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "phase==1&change_order_onetime<0&order_rate>=40&order_rate<=80",
+        "condition": "corner==3&course_distance==2400&popularity<=3",
+        "baseDuration": 60000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "phase==1&change_order_onetime<0&order_rate>=40&order_rate<=80",
+        "condition": "corner==3",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "120371": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "is_finalcorner==1&corner!=0&order_rate<=80&order_rate>=40&distance_type==3&track_id==10006",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_finalcorner==1&corner!=0&order_rate<=80&order_rate>=40&distance_type==3",
+        "baseDuration": 50000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "120451": {
+    "rarity": 5,
+    "iconId": 20023,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase==1&distance_type==3&corner!=0&order_rate>=20&order_rate<=50@phase==1&distance_type==4&corner!=0&order_rate>=20&order_rate<=50",
+        "baseDuration": 60000,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 550.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "phase==1&corner!=0&order_rate>=20&order_rate<=50",
+        "baseDuration": 0,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 550.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "120601": {
     "rarity": 5,
     "iconId": 20013,
@@ -4252,6 +4829,24 @@
           {
             "type": 27,
             "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "120611": {
+    "rarity": 5,
+    "iconId": 20013,
+    "alternatives": [
+      {
+        "precondition": "remain_distance<=600&order_rate>=40&order_rate<=80&is_behind_in==1&change_order_onetime<0",
+        "condition": "is_lastspurt==1&phase==3",
+        "baseDuration": 60000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
             "target": 1
           }
         ]
@@ -4497,6 +5092,34 @@
           {
             "type": 2,
             "modifier": -400000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "200034": {
+    "rarity": 2,
+    "iconId": 10022,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "track_id==10006",
+        "baseDuration": -1,
+        "effects": [
+          {
+            "type": 2,
+            "modifier": 600000.0,
+            "target": 1
+          },
+          {
+            "type": 5,
+            "modifier": 600000.0,
+            "target": 1
+          },
+          {
+            "type": 1,
+            "modifier": 600000.0,
             "target": 1
           }
         ]
@@ -8408,6 +9031,24 @@
       }
     ]
   },
+  "201033": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&straight_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "201041": {
     "rarity": 1,
     "iconId": 20011,
@@ -9270,6 +9911,24 @@
           {
             "type": 27,
             "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "201243": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==1&straight_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
             "target": 1
           }
         ]
@@ -10610,6 +11269,24 @@
           {
             "type": 31,
             "modifier": 2000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "201582": {
+    "rarity": 2,
+    "iconId": 20042,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "up_slope_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
             "target": 1
           }
         ]
@@ -12613,7 +13290,7 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "phase_random==1&running_style==4&order_rate>=75",
+        "condition": "phase_random==1&running_style==4&order_rate>=50",
         "baseDuration": 24000,
         "effects": [
           {
@@ -12636,7 +13313,7 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "phase_random==1&running_style==4&order_rate>=75",
+        "condition": "phase_random==1&running_style==4&order_rate>=50",
         "baseDuration": 24000,
         "effects": [
           {
@@ -14173,6 +14850,24 @@
       }
     ]
   },
+  "202791": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "202792": {
     "rarity": 1,
     "iconId": 20011,
@@ -14359,6 +15054,29 @@
       }
     ]
   },
+  "202841": {
+    "rarity": 2,
+    "iconId": 20022,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&phase_random==1&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 550.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "202842": {
     "rarity": 1,
     "iconId": 20021,
@@ -14521,6 +15239,24 @@
       }
     ]
   },
+  "202901": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==4&phase_laterhalf_random==1&order_rate>=40",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "202902": {
     "rarity": 1,
     "iconId": 20011,
@@ -14562,6 +15298,29 @@
             "type": 21,
             "modifier": -350.0,
             "target": 10
+          }
+        ]
+      }
+    ]
+  },
+  "202921": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==4&phase_random==1",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -200.0,
+            "target": 1
           }
         ]
       }
@@ -14626,6 +15385,742 @@
             "type": 21,
             "modifier": -350.0,
             "target": 9
+          }
+        ]
+      }
+    ]
+  },
+  "202951": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&phase_laterhalf_random==0&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202952": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&phase_laterhalf_random==0&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202961": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_laterhalf_random==1&order_rate>=40",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202962": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_laterhalf_random==1&order_rate>=40",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202972": {
+    "rarity": 1,
+    "iconId": 20041,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==4&distance_type==4&phase_firstquarter_random==2&order_rate>=40",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 2000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202981": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase_laterhalf_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202982": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase_laterhalf_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202991": {
+    "rarity": 1,
+    "iconId": 10011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "corner_count==0",
+        "baseDuration": -1,
+        "effects": [
+          {
+            "type": 1,
+            "modifier": 600000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202992": {
+    "rarity": 1,
+    "iconId": 10011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "corner_count==0",
+        "baseDuration": -1,
+        "effects": [
+          {
+            "type": 1,
+            "modifier": 400000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "202993": {
+    "rarity": 1,
+    "iconId": 10014,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "corner_count==0",
+        "baseDuration": -1,
+        "effects": [
+          {
+            "type": 1,
+            "modifier": -400000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203001": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==4&phase>=2&corner!=0&is_overtake==1",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203002": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==4&phase>=2&corner!=0&is_overtake==1",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203011": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_random==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203012": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_random==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203021": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_random==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203022": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_random==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203031": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203032": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203041": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_firsthalf_random==2@distance_type==2&phase_firsthalf_random==2",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203042": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_firsthalf_random==2@distance_type==2&phase_firsthalf_random==2",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203051": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_laterhalf_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203052": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_laterhalf_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203061": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&furlong==1&near_infront_count==0&corner==0",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_type==1&furlong==1&near_infront_count==0",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203071": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&furlong==2&near_infront_count==0&corner==0",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_type==1&furlong==2&near_infront_count==0",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203081": {
+    "rarity": 2,
+    "iconId": 20042,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&running_style==2&phase_firsthalf_random==2&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203082": {
+    "rarity": 1,
+    "iconId": 20041,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&running_style==2&phase_firsthalf_random==2&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 2000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203092": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&straight_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203093": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&straight_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203102": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&all_corner_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203103": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&all_corner_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203111": {
+    "rarity": 2,
+    "iconId": 20042,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_firsthalf_random==2&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203112": {
+    "rarity": 1,
+    "iconId": 20041,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_firsthalf_random==2&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 2000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203121": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==1&running_style==2&distance_type==3&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203122": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==1&running_style==2&distance_type==3&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203132": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&is_last_straight==1&distance_diff_top_float<=25",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203141": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_random==1",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": 350.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203142": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_random==1",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": 50.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203151": {
+    "rarity": 2,
+    "iconId": 20012,
+    "alternatives": [
+      {
+        "precondition": "compete_fight_count>0",
+        "condition": "running_style==3&remain_distance<=200@running_style==4&remain_distance<=200",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "203152": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "compete_fight_count>0",
+        "condition": "running_style==3&remain_distance<=200@running_style==4&remain_distance<=200",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 1500.0,
+            "target": 1
           }
         ]
       }
@@ -15302,6 +16797,72 @@
       }
     ]
   },
+  "210321": {
+    "rarity": 2,
+    "iconId": 20242,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&is_lastspurt==1&phase_random==3@distance_type==2&is_lastspurt==1&phase_random==3",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "210322": {
+    "rarity": 1,
+    "iconId": 20241,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&is_lastspurt==1&phase_random==3@distance_type==2&is_lastspurt==1&phase_random==3",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "210331": {
+    "rarity": 1,
+    "iconId": 20251,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_random==1&base_power>=1200@distance_type==2&phase_random==1&base_power>=1200",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_random==1@distance_type==2&phase_random==1",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "300011": {
     "rarity": 1,
     "iconId": 10021,
@@ -15674,6 +17235,150 @@
           {
             "type": 27,
             "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "408011": {
+    "rarity": 6,
+    "iconId": 20246,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&near_count>=3&accumulatetime>=5@distance_type==2&near_count>=3&accumulatetime>=5",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "408021": {
+    "rarity": 6,
+    "iconId": 20256,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase>=2&order_rate>=50&is_overtake==1@distance_type==2&phase>=2&order_rate>=50&is_overtake==1",
+        "baseDuration": 20000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=200",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "408031": {
+    "rarity": 6,
+    "iconId": 20246,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_random==1@distance_type==2&phase_random==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "408041": {
+    "rarity": 6,
+    "iconId": 20246,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&all_corner_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "408051": {
+    "rarity": 6,
+    "iconId": 20256,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_random==2",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=200",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "408061": {
+    "rarity": 6,
+    "iconId": 20256,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&all_corner_random==1@distance_type==2&all_corner_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=200",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
             "target": 1
           }
         ]
@@ -16255,17 +17960,24 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "distance_rate>=45&distance_rate<=60&order>=3&order_rate<=50&hp_per<=70",
+        "condition": "distance_rate>=45&distance_rate<=60&order>=2&order_rate<=50&is_overtake==1&distance_type==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate>=45&distance_rate<=60&order>=2&order_rate<=50&is_overtake==1",
         "baseDuration": 30000,
         "effects": [
           {
             "type": 27,
             "modifier": 500.0,
-            "target": 1
-          },
-          {
-            "type": 31,
-            "modifier": 1000.0,
             "target": 1
           }
         ]
@@ -16486,7 +18198,7 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "distance_rate>=50&distance_rate<=65&order>=2&order_rate<=40&change_order_onetime<0",
+        "condition": "distance_rate>=50&distance_rate<=65&order>=2&order_rate<=50&change_order_onetime<0",
         "baseDuration": 30000,
         "effects": [
           {
@@ -16523,16 +18235,16 @@
   },
   "900401": {
     "rarity": 1,
-    "iconId": 20041,
+    "iconId": 20011,
     "alternatives": [
       {
         "precondition": "",
-        "condition": "distance_rate>=50&order_rate>=40&order_rate<=70&is_overtake==1",
+        "condition": "distance_rate>=50&order_rate>=40&order_rate<=80&is_overtake==1",
         "baseDuration": 36000,
         "effects": [
           {
-            "type": 31,
-            "modifier": 1000.0,
+            "type": 27,
+            "modifier": 500.0,
             "target": 1
           }
         ]
@@ -17399,6 +19111,54 @@
       }
     ]
   },
+  "900801": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "distance_rate>=50&order_rate_in20_continue==1",
+        "condition": "is_other_character_activate_advantage_skill==31",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "900821": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&is_finalcorner==1&corner!=0&order_rate<=50&order_rate>=20",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_finalcorner==1&corner!=0&order_rate<=50&order_rate>=20",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "900831": {
     "rarity": 1,
     "iconId": 20011,
@@ -17641,6 +19401,36 @@
       }
     ]
   },
+  "900941": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51&order_rate<=80&order_rate>=40&distance_type==3",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51&order_rate<=80&order_rate>=40",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "900981": {
     "rarity": 1,
     "iconId": 20011,
@@ -17706,6 +19496,36 @@
           {
             "type": 27,
             "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "901021": {
+    "rarity": 1,
+    "iconId": 20021,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&order_rate>=40&order_rate<=80&infront_near_lane_time>=3&accumulatetime>=10@distance_rate<=50&order_rate>=40&order_rate<=80&behind_near_lane_time>=3&accumulatetime>=10",
+        "baseDuration": 0,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 35.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate<=60&distance_rate>=45&corner==0&is_activate_other_skill_detail==1",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
             "target": 1
           }
         ]
@@ -17860,18 +19680,131 @@
       }
     ]
   },
+  "901091": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&distance_rate<=50&corner!=0&order>=3&order_rate<=70@distance_type==2&distance_rate<=50&corner!=0&order>=3&order_rate<=70",
+        "baseDuration": 36000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&corner!=0&order>=3&order_rate<=70",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "901161": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&corner!=0&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&order_rate<=40&phase>=2&is_last_straight==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "901191": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate>=66&distance_rate<=68&order_rate>=50&remain_distance>=500",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&corner==0&track_id==10005&distance_type==3@is_activate_other_skill_detail==1&corner==0&track_id==10005&distance_type==4@is_activate_other_skill_detail==1&corner==0&track_id==10009&distance_type==3@is_activate_other_skill_detail==1&corner==0&track_id==10009&distance_type==4",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "901201": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "furlong==3&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "910011": {
     "rarity": 1,
     "iconId": 20021,
     "alternatives": [
       {
         "precondition": "",
-        "condition": "phase==1&order>=2&order_rate<=70&activate_count_middle>=2",
-        "baseDuration": 0,
+        "condition": "phase==1&order>=2&order_rate<=80&activate_count_middle>=2",
+        "baseDuration": 30000,
         "effects": [
           {
             "type": 9,
             "modifier": 150.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 500.0,
             "target": 1
           }
         ]
@@ -18796,12 +20729,35 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "order_rate<=20&remain_distance<=401&remain_distance>=399",
+        "condition": "order<=3&remain_distance<=401&remain_distance>=399",
         "baseDuration": 6000,
         "effects": [
           {
             "type": 31,
             "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "910441": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase>=1&slope==2&order_rate>=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 1500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -200.0,
             "target": 1
           }
         ]
@@ -19162,6 +21118,41 @@
       }
     ]
   },
+  "910651": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&blocked_side_continuetime>=2&order_rate<=50&phase==0&accumulatetime>=5",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -300.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "blocked_side_continuetime>=2&order_rate<=50&phase==0&accumulatetime>=5",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "910671": {
     "rarity": 1,
     "iconId": 20011,
@@ -19254,6 +21245,24 @@
       }
     ]
   },
+  "910721": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "distance_rate>=40&distance_rate<=50&blocked_side_continuetime>=2",
+        "condition": "distance_rate_after_random==50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "910741": {
     "rarity": 1,
     "iconId": 20021,
@@ -19301,6 +21310,71 @@
           {
             "type": 27,
             "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "910851": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&distance_rate>=45&order_rate<=90&order_rate>=40&distance_type==2",
+        "baseDuration": 36000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate<=50&distance_rate>=45&order_rate<=90&order_rate>=40",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "910991": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51&ground_type==2&corner!=3",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 350.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_rate>=50&distance_rate<=51",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 500.0,
             "target": 1
           }
         ]
@@ -19420,6 +21494,137 @@
       }
     ]
   },
+  "920301": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "order_rate<=40&phase>=2&corner!=0&is_finalcorner==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "920321": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase>=2&is_finalcorner==1&order_rate<=50&distance_type==3",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "phase>=2&is_finalcorner==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "920351": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "phase==1&change_order_onetime<0&order_rate>=40&order_rate<=80",
+        "condition": "corner==3&course_distance==2400&popularity<=3",
+        "baseDuration": 36000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "phase==1&change_order_onetime<0&order_rate>=40&order_rate<=80",
+        "condition": "corner==3",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "920371": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "is_finalcorner==1&corner!=0&order_rate<=80&order_rate>=40&distance_type==3",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "920451": {
+    "rarity": 1,
+    "iconId": 20021,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase==1&distance_type==3&corner!=0&order_rate>=20&order_rate<=50@phase==1&distance_type==4&corner!=0&order_rate>=20&order_rate<=50",
+        "baseDuration": 36000,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 150.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "phase==1&corner!=0&order_rate>=20&order_rate<=50",
+        "baseDuration": 0,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 150.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "920601": {
     "rarity": 1,
     "iconId": 20011,
@@ -19444,6 +21649,24 @@
           {
             "type": 27,
             "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "920611": {
+    "rarity": 1,
+    "iconId": 20011,
+    "alternatives": [
+      {
+        "precondition": "remain_distance<=600&order_rate>=40&order_rate<=80&is_behind_in==1&change_order_onetime<0",
+        "condition": "is_lastspurt==1&phase==3",
+        "baseDuration": 36000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
             "target": 1
           }
         ]
@@ -21401,6 +23624,24 @@
       }
     ]
   },
+  "101402121": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_random==2",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "101402211": {
     "rarity": 6,
     "iconId": 20016,
@@ -21844,6 +24085,24 @@
       }
     ]
   },
+  "101902121": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&phase==1&change_order_onetime<0",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "101902211": {
     "rarity": 6,
     "iconId": 20016,
@@ -21938,6 +24197,24 @@
           {
             "type": 9,
             "modifier": 150.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "102002121": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==1&phase_random==1&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
             "target": 1
           }
         ]
@@ -22073,12 +24350,7 @@
         "effects": [
           {
             "type": 27,
-            "modifier": 3500.0,
-            "target": 1
-          },
-          {
-            "type": 9,
-            "modifier": 150.0,
+            "modifier": 4500.0,
             "target": 1
           }
         ]
@@ -22138,6 +24410,36 @@
           {
             "type": 8,
             "modifier": 50000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "102202221": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase_firsthalf_random==2&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=300",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
             "target": 1
           }
         ]
@@ -22595,17 +24897,40 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "running_style==2&phase_random==1",
-        "baseDuration": 30000,
+        "condition": "running_style==2&phase_laterhalf_random==1",
+        "baseDuration": 40000,
         "effects": [
           {
             "type": 9,
-            "modifier": 550.0,
+            "modifier": 350.0,
             "target": 1
           },
           {
             "type": 27,
-            "modifier": 1500.0,
+            "modifier": 2500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "102801221": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase_random==1&distance_type==1",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 5500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -200.0,
             "target": 1
           }
         ]
@@ -22647,6 +24972,36 @@
           {
             "type": 31,
             "modifier": 3000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "102901221": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&down_slope_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 3000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=300",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
             "target": 1
           }
         ]
@@ -22780,6 +25135,52 @@
           {
             "type": 27,
             "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "103003111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "up_slope_random_later_half==1&running_style==2",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "103003211": {
+    "rarity": 6,
+    "iconId": 10026,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "track_id==10008",
+        "baseDuration": -1,
+        "effects": [
+          {
+            "type": 2,
+            "modifier": 800000.0,
+            "target": 1
+          },
+          {
+            "type": 5,
+            "modifier": 800000.0,
+            "target": 1
+          },
+          {
+            "type": 1,
+            "modifier": 800000.0,
             "target": 1
           }
         ]
@@ -22966,6 +25367,71 @@
           {
             "type": 27,
             "modifier": 500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "103203111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase_laterhalf_random==1&order_rate<=50&distance_type==3",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 5000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase_laterhalf_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "103203211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "near_count>=3&accumulatetime>=5&course_distance==2000",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 11
+          },
+          {
+            "type": 27,
+            "modifier": 3000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "near_count>=3&accumulatetime>=5",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
             "target": 1
           }
         ]
@@ -23200,6 +25666,54 @@
       }
     ]
   },
+  "103503111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_laterhalf_random==1&order>=4&track_id==10006&course_distance==2400",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_laterhalf_random==1&order>=4",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "103503211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==3&phase_random==1&order_rate>=40&order_rate<=90",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "103601111": {
     "rarity": 6,
     "iconId": 20016,
@@ -23376,6 +25890,74 @@
           {
             "type": 27,
             "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "103703111": {
+    "rarity": 6,
+    "iconId": 10026,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "track_id==10006",
+        "baseDuration": -1,
+        "effects": [
+          {
+            "type": 2,
+            "modifier": 800000.0,
+            "target": 1
+          },
+          {
+            "type": 5,
+            "modifier": 800000.0,
+            "target": 1
+          },
+          {
+            "type": 1,
+            "modifier": 800000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "103703211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==3&phase_random==1&track_id==10006",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": 150.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "running_style==3&phase_random==1",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -300.0,
             "target": 1
           }
         ]
@@ -23944,6 +26526,76 @@
       }
     ]
   },
+  "104402111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "course_distance==2200&running_style==4&phase_firstquarter_random==2",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 5000.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -200.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "course_distance!=2200&running_style==4&phase_firsthalf_random==2",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "104402211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==4&phase_random==1",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": -200.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&phase>=2&is_last_straight==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "104501111": {
     "rarity": 6,
     "iconId": 20016,
@@ -24026,6 +26678,42 @@
       }
     ]
   },
+  "104503111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==1&running_style==2",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "104503211": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "distance_diff_top<=15&distance_rate>=60&phase==1",
+        "condition": "distance_type==4&running_style==2&phase==2",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "104601111": {
     "rarity": 6,
     "iconId": 20056,
@@ -24102,6 +26790,24 @@
           {
             "type": 9,
             "modifier": 150.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "104602121": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&phase==1&blocked_side_continuetime>=2",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
             "target": 1
           }
         ]
@@ -24426,7 +27132,7 @@
     "alternatives": [
       {
         "precondition": "",
-        "condition": "phase_random==1&running_style==4&order_rate>=75",
+        "condition": "phase_random==1&running_style==4&order_rate>=50",
         "baseDuration": 40000,
         "effects": [
           {
@@ -24629,6 +27335,29 @@
           {
             "type": 27,
             "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "105202121": {
+    "rarity": 6,
+    "iconId": 20056,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==2",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 28,
+            "modifier": 450.0,
+            "target": 1
+          },
+          {
+            "type": 31,
+            "modifier": 3000.0,
             "target": 1
           }
         ]
@@ -25187,6 +27916,24 @@
       }
     ]
   },
+  "105902121": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==3&distance_rate_after_random==50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "105902211": {
     "rarity": 6,
     "iconId": 20046,
@@ -25410,6 +28157,42 @@
       }
     ]
   },
+  "106103111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_random==2@distance_type==2&phase_random==2",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "106103211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&phase_laterhalf_random==1&order_rate>=40@distance_type==2&phase_laterhalf_random==1&order_rate>=40",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "106201111": {
     "rarity": 6,
     "iconId": 20026,
@@ -25497,6 +28280,36 @@
       }
     ]
   },
+  "106202221": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_firsthalf_random==2&order_rate>=40",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=300",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "106301111": {
     "rarity": 6,
     "iconId": 20026,
@@ -25568,6 +28381,24 @@
           {
             "type": 27,
             "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "106401221": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==4&phase==1&blocked_side_continuetime>=2",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
             "target": 1
           }
         ]
@@ -25662,6 +28493,42 @@
           {
             "type": 27,
             "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "106502111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==1&phase==0",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 5000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "106502211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_laterhalf_random==0&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
             "target": 1
           }
         ]
@@ -26027,6 +28894,24 @@
       }
     ]
   },
+  "106901121": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&running_style==2&phase_corner_random==1",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "106901211": {
     "rarity": 6,
     "iconId": 10016,
@@ -26121,6 +29006,29 @@
           {
             "type": 27,
             "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "107001221": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_firsthalf_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": 550.0,
             "target": 1
           }
         ]
@@ -26263,6 +29171,66 @@
         "precondition": "",
         "condition": "phase>=2&is_finalcorner==1&is_overtake==1&distance_type==3",
         "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "107202111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase>=2&is_finalcorner==1&corner!=0&remain_distance>=600&order_rate<=70@running_style==3&phase>=2&is_finalcorner==1&corner!=0&remain_distance>=600&order_rate<=70",
+        "baseDuration": 9000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&is_lastspurt==1&phase_firsthalf_random==3",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "107202211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&distance_rate>=50&is_overtake==1&lane_type==0@running_style==3&distance_rate>=50&is_overtake==1&lane_type==0",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "running_style==2&distance_rate>=50&is_overtake==1@running_style==3&distance_rate>=50&is_overtake==1",
+        "baseDuration": 24000,
         "effects": [
           {
             "type": 22,
@@ -26534,6 +29502,114 @@
       }
     ]
   },
+  "108001111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&activate_count_start>=3@distance_type==3&activate_count_start>=3",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 5000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_type==1&activate_count_start>=3@distance_type==4&activate_count_start>=3",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "108001211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&phase_laterhalf_random==0&order_rate<=50",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "108201111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase==1&change_order_onetime<0&base_wiz>=1200",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "phase==1&change_order_onetime<0",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "108201211": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_firsthalf_random==2&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=201&remain_distance>=199",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "108301111": {
     "rarity": 6,
     "iconId": 20046,
@@ -26730,6 +29806,42 @@
             "type": 21,
             "modifier": -1500.0,
             "target": 9
+          }
+        ]
+      }
+    ]
+  },
+  "108502111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==3&distance_type==2&phase>=2&is_overtake==1&distance_rate<=75@running_style==3&distance_type==2&phase_firsthalf_random==2",
+        "baseDuration": 20000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "108502211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_laterhalf_random==1&order_rate>=40",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
           }
         ]
       }
@@ -27034,6 +30146,77 @@
       }
     ]
   },
+  "109401111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&running_style==3&phase_laterhalf_random==1&order_rate>=40&base_power>=1200",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "distance_type==3&running_style==3&phase_laterhalf_random==1&order_rate>=40",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "109401211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_firsthalf_random==2&track_id==10006",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          },
+          {
+            "type": 31,
+            "modifier": 1000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "109401221": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==3&phase_firsthalf_random==2",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "109801111": {
     "rarity": 6,
     "iconId": 20016,
@@ -27123,6 +30306,66 @@
       }
     ]
   },
+  "109902111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&running_style==2&phase==1&is_activate_any_skill==1",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&phase>=2&is_activate_any_skill==1",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 2000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "109902211": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&running_style==2&phase_firstquarter_random==2&course_distance>=1800",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "ground_type==2&running_style==2&phase_firsthalf_random==2&course_distance<1800",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "110001111": {
     "rarity": 6,
     "iconId": 20016,
@@ -27135,6 +30378,29 @@
           {
             "type": 27,
             "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110001121": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "ground_type==2&is_overtake==1&accumulatetime>=5",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          },
+          {
+            "type": 9,
+            "modifier": 150.0,
             "target": 1
           }
         ]
@@ -27154,6 +30420,57 @@
             "type": 27,
             "modifier": 3500.0,
             "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110201111": {
+    "rarity": 6,
+    "iconId": 20026,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase==1&corner==0",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 550.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110201211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==3&phase_laterhalf_random==1&order_rate>=40",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          },
+          {
+            "type": 21,
+            "modifier": -1500.0,
+            "target": 9
+          },
+          {
+            "type": 21,
+            "modifier": -1500.0,
+            "target": 10
           }
         ]
       }
@@ -27261,6 +30578,29 @@
       }
     ]
   },
+  "110601121": {
+    "rarity": 6,
+    "iconId": 20026,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==3&phase_random==1&order_rate>=40",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 9,
+            "modifier": 150.0,
+            "target": 1
+          },
+          {
+            "type": 27,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
   "110601211": {
     "rarity": 6,
     "iconId": 20016,
@@ -27357,6 +30697,238 @@
           {
             "type": 27,
             "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110901111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==2&phase_laterhalf_random==1&order_rate<=50",
+        "baseDuration": 24000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "110901211": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&phase_firsthalf_random==2&order_rate<=50",
+        "baseDuration": 18000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&remain_distance<=201&remain_distance>=199",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 1500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "111601111": {
+    "rarity": 6,
+    "iconId": 20046,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==2&course_distance>=2000&infront_near_lane_time>=1&phase_firstquarter==2@running_style==2&course_distance>=2000&phase_firstquarter_random==2",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 4000.0,
+            "target": 1
+          },
+          {
+            "type": 28,
+            "modifier": 250.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "111601211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_random==1&running_style==2&distance_type==3",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "111601221": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "phase_laterhalf_random==1&running_style==2&course_distance>=2400&course_distance<=2500&base_power>=1200",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 5500.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "phase_laterhalf_random==1&running_style==2&course_distance>=2400&course_distance<=2500",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 27,
+            "modifier": 4500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "111901111": {
+    "rarity": 6,
+    "iconId": 10016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "rotation==1",
+        "baseDuration": -1,
+        "effects": [
+          {
+            "type": 1,
+            "modifier": 800000.0,
+            "target": 1
+          },
+          {
+            "type": 3,
+            "modifier": 800000.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "111901211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "running_style==4&phase>=2&corner!=0&is_overtake==1&track_id==10005&base_wiz>=1200",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 4000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "running_style==4&phase>=2&corner!=0&is_overtake==1",
+        "baseDuration": 40000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "112001111": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&running_style==1&phase==0",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 1000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&straight_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
+            "target": 1
+          }
+        ]
+      }
+    ]
+  },
+  "112001211": {
+    "rarity": 6,
+    "iconId": 20016,
+    "alternatives": [
+      {
+        "precondition": "",
+        "condition": "distance_type==1&running_style==1&phase==0",
+        "baseDuration": 12000,
+        "effects": [
+          {
+            "type": 31,
+            "modifier": 1000.0,
+            "target": 1
+          }
+        ]
+      },
+      {
+        "precondition": "",
+        "condition": "is_activate_other_skill_detail==1&straight_random==1",
+        "baseDuration": 30000,
+        "effects": [
+          {
+            "type": 22,
+            "modifier": 3500.0,
             "target": 1
           }
         ]

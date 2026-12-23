@@ -6,13 +6,37 @@ import { REFERENCE_WIN_RATES } from './raceWinRateModel';
 import { storedPlannerFanBonus } from './racePlannerPreferences';
 import {
   chooseOfflineParents,
+  defaultLocalScenario,
   designOfflineCareer,
   inheritedCareerAptitudes,
   normalizeOfflineDesign,
+  offlineScheduleError,
 } from './offlineCareerDesign';
 
 type Parent = Dashboard['parents'][number];
 const character = PLANNER_CATALOG.characters[0];
+test('UAF can use the local offline calendar and character goals', () => {
+  const scenario = defaultLocalScenario([
+    { id: 6, sort_id: 6, name: '凯旋门' },
+    { id: 7, sort_id: 7, name: 'U.A.F.' },
+  ]);
+  expect(scenario).toBe(7);
+  const calendar = catalog.buildPlanningCalendar(character.id, scenario);
+  expect(calendar.scenario).toMatchObject({ id: 7, endTurn: 72 });
+  expect(calendar.fixedRaces).toEqual(
+    catalog.buildPlanningCalendar(character.id, 1).fixedRaces,
+  );
+  expect(Object.keys(calendar.fixedRaces).length).toBeGreaterThan(1);
+  expect(
+    offlineScheduleError({
+      card_id: character.id * 100 + 1,
+      offline_scenario_id: scenario,
+      offline_race_deck_num: 0,
+      offline_design: normalizeOfflineDesign({ source: 'custom' }),
+    }),
+  ).toBe('');
+});
+
 const parent = (
   id: string,
   charaId: number,

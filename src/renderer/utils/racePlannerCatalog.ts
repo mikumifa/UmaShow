@@ -64,6 +64,7 @@ export const PLANNING_SCENARIOS = [
   { id: 4, name: '巅峰杯', endTurn: 72, characterGoals: false },
   { id: 5, name: '荣耀女神杯', endTurn: 72, characterGoals: true },
   { id: 6, name: '凯旋门', endTurn: 67, characterGoals: false },
+  { id: 7, name: 'U.A.F.', endTurn: 72, characterGoals: true },
 ] as const;
 
 const YEAR_OFFSETS: Record<number, number[]> = {

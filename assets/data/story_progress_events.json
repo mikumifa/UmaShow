@@ -23,6 +23,30 @@
     "step": 4,
     "total": 5
   },
+  "809002005": {
+    "supportCardId": 0,
+    "charaId": 9002,
+    "step": 1,
+    "total": 5
+  },
+  "809002006": {
+    "supportCardId": 0,
+    "charaId": 9002,
+    "step": 2,
+    "total": 5
+  },
+  "809002007": {
+    "supportCardId": 0,
+    "charaId": 9002,
+    "step": 3,
+    "total": 5
+  },
+  "809002008": {
+    "supportCardId": 0,
+    "charaId": 9002,
+    "step": 4,
+    "total": 5
+  },
   "809004005": {
     "supportCardId": 0,
     "charaId": 9004,
@@ -569,6 +593,18 @@
     "step": 2,
     "total": 2
   },
+  "820036001": {
+    "supportCardId": 20036,
+    "charaId": 0,
+    "step": 1,
+    "total": 2
+  },
+  "820036002": {
+    "supportCardId": 20036,
+    "charaId": 0,
+    "step": 2,
+    "total": 2
+  },
   "820037001": {
     "supportCardId": 20037,
     "charaId": 0,
@@ -1021,6 +1057,66 @@
   },
   "820074002": {
     "supportCardId": 20074,
+    "charaId": 0,
+    "step": 2,
+    "total": 2
+  },
+  "820075001": {
+    "supportCardId": 20075,
+    "charaId": 0,
+    "step": 1,
+    "total": 2
+  },
+  "820075002": {
+    "supportCardId": 20075,
+    "charaId": 0,
+    "step": 2,
+    "total": 2
+  },
+  "820076001": {
+    "supportCardId": 20076,
+    "charaId": 0,
+    "step": 1,
+    "total": 2
+  },
+  "820076002": {
+    "supportCardId": 20076,
+    "charaId": 0,
+    "step": 2,
+    "total": 2
+  },
+  "820077001": {
+    "supportCardId": 20077,
+    "charaId": 0,
+    "step": 1,
+    "total": 2
+  },
+  "820077002": {
+    "supportCardId": 20077,
+    "charaId": 0,
+    "step": 2,
+    "total": 2
+  },
+  "820078001": {
+    "supportCardId": 20078,
+    "charaId": 0,
+    "step": 1,
+    "total": 2
+  },
+  "820078002": {
+    "supportCardId": 20078,
+    "charaId": 0,
+    "step": 2,
+    "total": 2
+  },
+  "820079001": {
+    "supportCardId": 20079,
+    "charaId": 0,
+    "step": 1,
+    "total": 2
+  },
+  "820079002": {
+    "supportCardId": 20079,
     "charaId": 0,
     "step": 2,
     "total": 2
@@ -4351,6 +4447,480 @@
   },
   "830190003": {
     "supportCardId": 30190,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830191001": {
+    "supportCardId": 30191,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830191002": {
+    "supportCardId": 30191,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830191003": {
+    "supportCardId": 30191,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830192001": {
+    "supportCardId": 30192,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830192002": {
+    "supportCardId": 30192,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830192003": {
+    "supportCardId": 30192,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830193001": {
+    "supportCardId": 30193,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830193002": {
+    "supportCardId": 30193,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830193003": {
+    "supportCardId": 30193,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830194001": {
+    "supportCardId": 30194,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830194002": {
+    "supportCardId": 30194,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830194003": {
+    "supportCardId": 30194,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830195001": {
+    "supportCardId": 30195,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830195002": {
+    "supportCardId": 30195,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830195003": {
+    "supportCardId": 30195,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830196001": {
+    "supportCardId": 30196,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830196002": {
+    "supportCardId": 30196,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830196003": {
+    "supportCardId": 30196,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830197001": {
+    "supportCardId": 30197,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830197002": {
+    "supportCardId": 30197,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830197003": {
+    "supportCardId": 30197,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830198001": {
+    "supportCardId": 30198,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830198002": {
+    "supportCardId": 30198,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830198003": {
+    "supportCardId": 30198,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830199001": {
+    "supportCardId": 30199,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830199002": {
+    "supportCardId": 30199,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830199003": {
+    "supportCardId": 30199,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830200001": {
+    "supportCardId": 30200,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830200002": {
+    "supportCardId": 30200,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830200003": {
+    "supportCardId": 30200,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830201001": {
+    "supportCardId": 30201,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830201002": {
+    "supportCardId": 30201,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830201003": {
+    "supportCardId": 30201,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830202001": {
+    "supportCardId": 30202,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830202002": {
+    "supportCardId": 30202,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830202003": {
+    "supportCardId": 30202,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830203001": {
+    "supportCardId": 30203,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830203002": {
+    "supportCardId": 30203,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830203003": {
+    "supportCardId": 30203,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830204001": {
+    "supportCardId": 30204,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830204002": {
+    "supportCardId": 30204,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830204003": {
+    "supportCardId": 30204,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830205001": {
+    "supportCardId": 30205,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830205002": {
+    "supportCardId": 30205,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830205003": {
+    "supportCardId": 30205,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830206001": {
+    "supportCardId": 30206,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830206002": {
+    "supportCardId": 30206,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830206003": {
+    "supportCardId": 30206,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830207001": {
+    "supportCardId": 0,
+    "charaId": 9002,
+    "step": 5,
+    "total": 5
+  },
+  "830208001": {
+    "supportCardId": 30208,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830208002": {
+    "supportCardId": 30208,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830208003": {
+    "supportCardId": 30208,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830209001": {
+    "supportCardId": 30209,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830209002": {
+    "supportCardId": 30209,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830209003": {
+    "supportCardId": 30209,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830210001": {
+    "supportCardId": 30210,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830210002": {
+    "supportCardId": 30210,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830210003": {
+    "supportCardId": 30210,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830211001": {
+    "supportCardId": 30211,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830211002": {
+    "supportCardId": 30211,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830211003": {
+    "supportCardId": 30211,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830212001": {
+    "supportCardId": 30212,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830212002": {
+    "supportCardId": 30212,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830212003": {
+    "supportCardId": 30212,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830213001": {
+    "supportCardId": 30213,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830213002": {
+    "supportCardId": 30213,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830213003": {
+    "supportCardId": 30213,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830214001": {
+    "supportCardId": 30214,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830214002": {
+    "supportCardId": 30214,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830214003": {
+    "supportCardId": 30214,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830215001": {
+    "supportCardId": 30215,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830215002": {
+    "supportCardId": 30215,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830215003": {
+    "supportCardId": 30215,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830216001": {
+    "supportCardId": 30216,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830216002": {
+    "supportCardId": 30216,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830216003": {
+    "supportCardId": 30216,
+    "charaId": 0,
+    "step": 3,
+    "total": 3
+  },
+  "830221001": {
+    "supportCardId": 30221,
+    "charaId": 0,
+    "step": 1,
+    "total": 3
+  },
+  "830221002": {
+    "supportCardId": 30221,
+    "charaId": 0,
+    "step": 2,
+    "total": 3
+  },
+  "830221003": {
+    "supportCardId": 30221,
     "charaId": 0,
     "step": 3,
     "total": 3

@@ -173,7 +173,9 @@ def populate_charas(pb: data_pb2.UMDatabase, cursor: sqlite3.Cursor):
         c.name = row[1]
         c.cast_name = row[2]
         icon_filename = f"chr_icon_training_{c.id}.png"
-        icon_path = os.path.join(SOURCE_ICON_DIR, icon_filename)
+        icon_path = os.path.join(os.path.dirname(__file__), "..", "assets", "chr_icon", f"{c.id}.png")
+        if not os.path.isfile(icon_path):
+            icon_path = os.path.join(SOURCE_ICON_DIR, icon_filename)
 
         if os.path.exists(icon_path):
             try:

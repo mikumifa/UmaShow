@@ -63,19 +63,23 @@
     "102902": 2,
     "103001": 2,
     "103002": 2,
+    "103003": 2,
     "103101": 1,
     "103102": 1,
     "103201": 2,
     "103202": 2,
+    "103203": 2,
     "103301": 4,
     "103401": 4,
     "103402": 4,
     "103501": 3,
     "103502": 3,
+    "103503": 3,
     "103601": 4,
     "103602": 3,
     "103701": 3,
     "103702": 3,
+    "103703": 3,
     "103801": 2,
     "103802": 2,
     "103901": 3,
@@ -87,8 +91,10 @@
     "104201": 2,
     "104301": 2,
     "104401": 4,
+    "104402": 4,
     "104501": 2,
     "104502": 2,
+    "104503": 2,
     "104601": 1,
     "104602": 1,
     "104701": 2,
@@ -117,12 +123,14 @@
     "106003": 3,
     "106101": 3,
     "106102": 3,
+    "106103": 3,
     "106201": 3,
     "106202": 3,
     "106301": 2,
     "106401": 1,
     "106402": 1,
     "106501": 2,
+    "106502": 1,
     "106601": 1,
     "106701": 3,
     "106702": 3,
@@ -136,29 +144,40 @@
     "107101": 2,
     "107102": 2,
     "107201": 2,
+    "107202": 2,
     "107401": 3,
     "107402": 3,
     "107601": 3,
     "107701": 2,
     "107801": 2,
+    "108001": 1,
+    "108201": 2,
     "108301": 3,
     "108302": 3,
     "108401": 4,
     "108501": 3,
+    "108502": 3,
     "108601": 2,
     "108701": 1,
     "108801": 3,
     "108901": 2,
     "109101": 3,
     "109301": 2,
+    "109401": 3,
     "109801": 2,
     "109901": 2,
+    "109902": 2,
     "110001": 2,
+    "110201": 3,
     "110401": 1,
     "110501": 3,
     "110601": 3,
     "110701": 1,
     "110801": 4,
+    "110901": 2,
+    "111601": 2,
+    "111901": 4,
+    "112001": 1,
     "9100101": 3,
     "9101101": 3
   },
@@ -890,8 +909,7 @@
       "need_skill_point": 0,
       "disable_singlemode": 1,
       "tags": [
-        401,
-        403
+        401
       ],
       "icon_id": 20013,
       "skill_category": 5
@@ -1074,9 +1092,9 @@
       "need_skill_point": 0,
       "disable_singlemode": 1,
       "tags": [
-        403
+        401
       ],
-      "icon_id": 20043,
+      "icon_id": 20013,
       "skill_category": 5
     },
     "100411": {
@@ -1627,6 +1645,37 @@
       "icon_id": 20043,
       "skill_category": 5
     },
+    "100801": {
+      "name": "Info: Acquired",
+      "description": "到赛事后半段为止持续保持在前列\n且对手优俊少女发动加速技能时\n稍微冲向前方\n在URA的泥地比赛中速度也会略微提升",
+      "rarity": 5,
+      "group_id": 10080,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        403
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "100821": {
+      "name": "Shining Runway",
+      "description": "在最终弯道位于良好位置时\n短时间内速度提升\n在英里比赛中效果持续时间增加",
+      "rarity": 5,
+      "group_id": 10082,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
     "100831": {
       "name": "Mission: Triumph",
       "description": "在赛事中段左右或之后的直道上\n位于中间梯队时提升速度\n若该处为下坡则持续提升速度",
@@ -1765,6 +1814,21 @@
       "icon_id": 20013,
       "skill_category": 5
     },
+    "100941": {
+      "name": "Faith in the Feral",
+      "description": "在赛事半程位于中间梯队时\n速度提升\n在中距离比赛中速度大幅提升",
+      "rarity": 5,
+      "group_id": 10094,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
     "100981": {
       "name": "时来运转，龙腾九霄",
       "description": "在临近末期时的某处速度少量提升\n根据提升能力的技能发动次数\n提升速度和加速能力",
@@ -1811,6 +1875,22 @@
         403
       ],
       "icon_id": 20013,
+      "skill_category": 5
+    },
+    "101021": {
+      "name": "充满活力的飞驰乐章",
+      "description": "在赛事前半段位于中间梯队且前方或后方\n近距离长时间有其他优俊少女时\n略微恢复体力，之后在赛事中段左右的\n直道上短时间内速度大幅提升",
+      "rarity": 5,
+      "group_id": 10102,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402
+      ],
+      "icon_id": 20023,
       "skill_category": 5
     },
     "101041": {
@@ -1890,6 +1970,66 @@
       "icon_id": 20013,
       "skill_category": 5
     },
+    "101091": {
+      "name": "延续·传承×梦想·未来",
+      "description": "在赛事前半段的弯道位于中间梯队时\n少量提升速度\n在短距离或英里比赛中持续少量提升速度",
+      "rarity": 5,
+      "group_id": 10109,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "101161": {
+      "name": "烈华的洗礼",
+      "description": "在赛事前半段的弯道位于前列时\n速度少量提升\n之后在末期的最后直道上位于前列时\n短时间内速度大幅提升",
+      "rarity": 5,
+      "group_id": 10116,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "101191": {
+      "name": "“那么，旅途愉快”",
+      "description": "进入末期并位于后方时若距离终点较远\n短时间内稍微冲向前方，在中山或阪神\n赛场的中距离或长距离比赛中\n之后会在直道上短时间内大幅冲向前方",
+      "rarity": 5,
+      "group_id": 10119,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        403
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "101201": {
+      "name": "无二无三的唯一之路",
+      "description": "在第4弗隆位于前列时短时间内速度提升\n若同时发动了“无二”与“无三”\n技能效果量发生改变\n短时间内速度巨幅提升",
+      "rarity": 5,
+      "group_id": 10120,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
     "110011": {
       "name": "激萌♪海中潜游",
       "description": "在赛事中期使用2次技能\n且位于中间梯队时恢复体力\n速度少量提升",
@@ -1900,6 +2040,7 @@
       "need_skill_point": 0,
       "disable_singlemode": 1,
       "tags": [
+        401,
         402
       ],
       "icon_id": 20023,
@@ -2491,6 +2632,22 @@
       "icon_id": 20043,
       "skill_category": 5
     },
+    "110441": {
+      "name": "特制魔法materialize",
+      "description": "在赛事中期以后的下坡位于后方时\n少量消耗体力，短时间内冲向前方\n之后若干劲为上佳或极佳\n在末期的最后直道上短时间内速度提升",
+      "rarity": 5,
+      "group_id": 11044,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        403
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
     "110451": {
       "name": "绕圈圈木乃伊戏法♡",
       "description": "在最后直道处于良好位置\n与前方的优俊少女距离很近时\n容易突围",
@@ -2707,6 +2864,21 @@
       "icon_id": 20013,
       "skill_category": 5
     },
+    "110651": {
+      "name": "混搭舞曲嗨起来！",
+      "description": "在赛事初期位于前列进行名次争夺时\n提升速度\n在英里比赛中则消耗体力大幅提升速度",
+      "rarity": 5,
+      "group_id": 11065,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
     "110671": {
       "name": "拨云见日金甲箭",
       "description": "在赛事中段左右处于中间梯队时\n绽放璀璨的光芒，速度提升\n并少量恢复体力",
@@ -2769,6 +2941,21 @@
       "icon_id": 20013,
       "skill_category": 5
     },
+    "110721": {
+      "name": "刚勇果断，烈火之刀",
+      "description": "在赛事中段左右进行过名次争夺后\n在赛事后半段的某处速度提升\n发动技能时若位于内侧则效果提升",
+      "rarity": 5,
+      "group_id": 11072,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
     "110741": {
       "name": "Illuminate you",
       "description": "在中期位于中间梯队时略微降低速度\n大幅恢复体力\n耐力十二分强大时\n之后在末期长时间内持续略微冲向前方",
@@ -2790,6 +2977,36 @@
       "description": "在赛事半程位于中间梯队时\n在最后直道上速度提升\n在中山赛场的中距离比赛中\n速度极大幅提升",
       "rarity": 5,
       "group_id": 11083,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "110851": {
+      "name": "苍炎",
+      "description": "在赛事中段左右位于中间梯队时\n速度少量提升\n在英里比赛中技能效果提升\n且持续时间增加",
+      "rarity": 5,
+      "group_id": 11085,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "110991": {
+      "name": "一跃而起☆蹦跳贝壳！",
+      "description": "在赛事半程速度少量提升\n若在泥地比赛中发动技能\n且发动时不在第3弯道\n速度额外略微提升",
+      "rarity": 5,
+      "group_id": 11099,
       "grade_value": 340,
       "disp_order": 10,
       "need_skill_point": 0,
@@ -2863,11 +3080,103 @@
       "icon_id": 20013,
       "skill_category": 5
     },
+    "120301": {
+      "name": "蓝天下的烹饪♪",
+      "description": "在末期的最终弯道位于前列时速度提升\n在京都赛场的长距离比赛中\n速度极大幅提升",
+      "rarity": 5,
+      "group_id": 12030,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "120321": {
+      "name": "超光速微粒子的可能性",
+      "description": "从末期的最终弯道起位于前列时\n短时间内速度大幅提升\n在中距离比赛中效果改变为\n短时间内大幅冲向前方",
+      "rarity": 5,
+      "group_id": 12032,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "120351": {
+      "name": "GO！Full-send",
+      "description": "在赛事中期位于中间梯队赶超成功时\n在第3弯道短时间内速度提升\n在2400米的比赛中人气较高时\n持续提升速度",
+      "rarity": 5,
+      "group_id": 12035,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "120371": {
+      "name": "海风的Geschenk",
+      "description": "在中距离比赛的最终弯道处\n位于中间梯队时会冲向前方\n在东京赛场的比赛中\n会大幅冲向前方",
+      "rarity": 5,
+      "group_id": 12037,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        403
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "120451": {
+      "name": "忍法·微笑结心之印",
+      "description": "在赛事中期的弯道位于良好位置时\n恢复体力\n在中距离或长距离比赛中\n还将持续少量提升速度",
+      "rarity": 5,
+      "group_id": 12045,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402
+      ],
+      "icon_id": 20023,
+      "skill_category": 5
+    },
     "120601": {
       "name": "软糯Q弹·晴空万里",
       "description": "从赛事末期的最终弯道起位于中间梯队\n之后的位置时，短时间内速度大幅提升\n在中距离比赛中效果改变为\n短时间内大幅冲向前方",
       "rarity": 5,
       "group_id": 12060,
+      "grade_value": 340,
+      "disp_order": 10,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20013,
+      "skill_category": 5
+    },
+    "120611": {
+      "name": "通往理想的winding road",
+      "description": "在剩余600米位于中间梯队自外侧赶超时\n在最后冲刺阶段的关键时刻\n持续提升速度",
+      "rarity": 5,
+      "group_id": 12061,
       "grade_value": 340,
       "disp_order": 10,
       "need_skill_point": 0,
@@ -3064,6 +3373,24 @@
         402
       ],
       "icon_id": 10024,
+      "skill_category": 0
+    },
+    "200034": {
+      "name": "府中奇才",
+      "description": "会变得擅长东京赛场的比赛\n耐力、智力、速度提升",
+      "rarity": 2,
+      "group_id": 20003,
+      "grade_value": 461,
+      "disp_order": 1059,
+      "need_skill_point": 130,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402,
+        405,
+        604
+      ],
+      "icon_id": 10022,
       "skill_category": 0
     },
     "200041": {
@@ -6456,6 +6783,22 @@
       "icon_id": 20011,
       "skill_category": 4
     },
+    "201033": {
+      "name": "豪风一闪",
+      "description": "直线上速度提升<英里>",
+      "rarity": 2,
+      "group_id": 20103,
+      "grade_value": 508,
+      "disp_order": 20145,
+      "need_skill_point": 150,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 4
+    },
     "201041": {
       "name": "英里弯道◎",
       "description": "在弯道上的速度少量提升\n<英里>",
@@ -7216,6 +7559,22 @@
         401
       ],
       "icon_id": 20011,
+      "skill_category": 4
+    },
+    "201243": {
+      "name": "阵风一闪",
+      "description": "直线上速度提升\n<战术：领跑>",
+      "rarity": 2,
+      "group_id": 20124,
+      "grade_value": 508,
+      "disp_order": 20575,
+      "need_skill_point": 150,
+      "disable_singlemode": 1,
+      "tags": [
+        101,
+        401
+      ],
+      "icon_id": 20012,
       "skill_category": 4
     },
     "201251": {
@@ -8371,6 +8730,21 @@
         403
       ],
       "icon_id": 20041,
+      "skill_category": 4
+    },
+    "201582": {
+      "name": "究极爬坡者",
+      "description": "上坡时加速能力提升",
+      "rarity": 2,
+      "group_id": 20158,
+      "grade_value": 508,
+      "disp_order": 21245,
+      "need_skill_point": 160,
+      "disable_singlemode": 1,
+      "tags": [
+        403
+      ],
+      "icon_id": 20042,
       "skill_category": 4
     },
     "201591": {
@@ -11408,6 +11782,22 @@
       "icon_id": 20041,
       "skill_category": 3
     },
+    "202791": {
+      "name": "绝佳时机",
+      "description": "在赛事中期时速度提升",
+      "rarity": 2,
+      "group_id": 20279,
+      "grade_value": 508,
+      "disp_order": 22760,
+      "need_skill_point": 160,
+      "disable_singlemode": 1,
+      "tags": [
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
     "202792": {
       "name": "中期能手",
       "description": "在赛事中期时速度略微提升",
@@ -11564,6 +11954,24 @@
         502
       ],
       "icon_id": 20011,
+      "skill_category": 2
+    },
+    "202841": {
+      "name": "泥地妙手",
+      "description": "在赛事中期位于前列时\n恢复体力，速度提升<泥地>",
+      "rarity": 2,
+      "group_id": 20284,
+      "grade_value": 508,
+      "disp_order": 22860,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        302,
+        401,
+        402,
+        502
+      ],
+      "icon_id": 20022,
       "skill_category": 2
     },
     "202842": {
@@ -11723,6 +12131,23 @@
       "icon_id": 20021,
       "skill_category": 1
     },
+    "202901": {
+      "name": "飞翔脚",
+      "description": "临近赛事末期位于中间梯队之后的位置时\n速度提升\n<战术：后追>",
+      "rarity": 2,
+      "group_id": 20290,
+      "grade_value": 508,
+      "disp_order": 22980,
+      "need_skill_point": 180,
+      "disable_singlemode": 1,
+      "tags": [
+        104,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
     "202902": {
       "name": "动力十足",
       "description": "临近赛事末期位于中间梯队之后的位置时\n速度略微提升\n<战术：后追>",
@@ -11757,6 +12182,23 @@
       ],
       "icon_id": 20011,
       "skill_category": 3
+    },
+    "202921": {
+      "name": "心无旁骛",
+      "description": "在赛事中期使用少量体力\n速度大幅提升<战术：后追>",
+      "rarity": 2,
+      "group_id": 20292,
+      "grade_value": 508,
+      "disp_order": 23020,
+      "need_skill_point": 160,
+      "disable_singlemode": 1,
+      "tags": [
+        104,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
     },
     "202922": {
       "name": "毫无保留",
@@ -11809,6 +12251,668 @@
       ],
       "icon_id": 20011,
       "skill_category": 2
+    },
+    "202951": {
+      "name": "泥地开拓者",
+      "description": "临近赛事中期位于前列时\n速度提升<泥地>",
+      "rarity": 2,
+      "group_id": 20295,
+      "grade_value": 508,
+      "disp_order": 23080,
+      "need_skill_point": 160,
+      "disable_singlemode": 1,
+      "tags": [
+        301,
+        401,
+        502
+      ],
+      "icon_id": 20012,
+      "skill_category": 1
+    },
+    "202952": {
+      "name": "先驱",
+      "description": "临近赛事中期位于前列时\n速度略微提升<泥地>",
+      "rarity": 1,
+      "group_id": 20295,
+      "grade_value": 217,
+      "disp_order": 23090,
+      "need_skill_point": 160,
+      "disable_singlemode": 0,
+      "tags": [
+        301,
+        401,
+        502
+      ],
+      "icon_id": 20011,
+      "skill_category": 1
+    },
+    "202961": {
+      "name": "热情",
+      "description": "临近赛事末期位于中间梯队之后的位置时\n速度提升\n<英里>",
+      "rarity": 2,
+      "group_id": 20296,
+      "grade_value": 508,
+      "disp_order": 23100,
+      "need_skill_point": 180,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "202962": {
+      "name": "沸腾的信念",
+      "description": "临近赛事末期位于中间梯队之后的位置时\n速度略微提升\n<英里>",
+      "rarity": 1,
+      "group_id": 20296,
+      "grade_value": 217,
+      "disp_order": 23110,
+      "need_skill_point": 180,
+      "disable_singlemode": 0,
+      "tags": [
+        202,
+        302,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "202972": {
+      "name": "把握良机",
+      "description": "在赛事末期一开始便较早位于中间梯队\n之后的位置时，加速能力略微提升\n<后追·长距离>",
+      "rarity": 1,
+      "group_id": 20297,
+      "grade_value": 217,
+      "disp_order": 23130,
+      "need_skill_point": 160,
+      "disable_singlemode": 0,
+      "tags": [
+        104,
+        204,
+        303,
+        403
+      ],
+      "icon_id": 20041,
+      "skill_category": 3
+    },
+    "202981": {
+      "name": "刹那流星",
+      "description": "临近赛事末期位于前列时\n速度提升\n<战术：跟前>",
+      "rarity": 2,
+      "group_id": 20298,
+      "grade_value": 508,
+      "disp_order": 23140,
+      "need_skill_point": 180,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "202982": {
+      "name": "飞跃的预感",
+      "description": "临近赛事末期位于前列时\n速度略微提升\n<战术：跟前>",
+      "rarity": 1,
+      "group_id": 20298,
+      "grade_value": 217,
+      "disp_order": 23150,
+      "need_skill_point": 180,
+      "disable_singlemode": 0,
+      "tags": [
+        102,
+        302,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "202991": {
+      "name": "直线赛道◎",
+      "description": "会变得擅长直线赛道",
+      "rarity": 1,
+      "group_id": 20299,
+      "grade_value": 174,
+      "disp_order": 1052,
+      "need_skill_point": 90,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        608
+      ],
+      "icon_id": 10011,
+      "skill_category": 0
+    },
+    "202992": {
+      "name": "直线赛道○",
+      "description": "会变得稍微擅长直线赛道",
+      "rarity": 1,
+      "group_id": 20299,
+      "grade_value": 129,
+      "disp_order": 1053,
+      "need_skill_point": 70,
+      "disable_singlemode": 0,
+      "tags": [
+        401,
+        608
+      ],
+      "icon_id": 10011,
+      "skill_category": 0
+    },
+    "202993": {
+      "name": "直线赛道×",
+      "description": "会变得稍微不擅长直线赛道",
+      "rarity": 1,
+      "group_id": 20299,
+      "grade_value": -129,
+      "disp_order": 1054,
+      "need_skill_point": 40,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 10014,
+      "skill_category": 0
+    },
+    "203001": {
+      "name": "尽在掌握",
+      "description": "在赛事末期弯道处试图赶超时\n短时间内稍微冲向前方\n<战术：后追>",
+      "rarity": 2,
+      "group_id": 20300,
+      "grade_value": 508,
+      "disp_order": 23160,
+      "need_skill_point": 180,
+      "disable_singlemode": 1,
+      "tags": [
+        104,
+        303,
+        403
+      ],
+      "icon_id": 20012,
+      "skill_category": 3
+    },
+    "203002": {
+      "name": "手段高明",
+      "description": "在赛事末期弯道处试图赶超时\n短时间内极小幅冲向前方\n<战术：后追>",
+      "rarity": 1,
+      "group_id": 20300,
+      "grade_value": 217,
+      "disp_order": 23170,
+      "need_skill_point": 180,
+      "disable_singlemode": 0,
+      "tags": [
+        104,
+        303,
+        403
+      ],
+      "icon_id": 20011,
+      "skill_category": 3
+    },
+    "203011": {
+      "name": "闪电速攻",
+      "description": "在赛事中期时速度提升<短距离>",
+      "rarity": 2,
+      "group_id": 20301,
+      "grade_value": 508,
+      "disp_order": 23180,
+      "need_skill_point": 140,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "203012": {
+      "name": "爆发力",
+      "description": "在赛事中期时速度略微提升\n<短距离>",
+      "rarity": 1,
+      "group_id": 20301,
+      "grade_value": 217,
+      "disp_order": 23190,
+      "need_skill_point": 140,
+      "disable_singlemode": 0,
+      "tags": [
+        201,
+        302,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "203021": {
+      "name": "翱翔",
+      "description": "在赛事中期时速度提升<英里>",
+      "rarity": 2,
+      "group_id": 20302,
+      "grade_value": 508,
+      "disp_order": 23200,
+      "need_skill_point": 140,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "203022": {
+      "name": "破风",
+      "description": "在赛事中期时速度略微提升\n<英里>",
+      "rarity": 1,
+      "group_id": 20302,
+      "grade_value": 217,
+      "disp_order": 23210,
+      "need_skill_point": 140,
+      "disable_singlemode": 0,
+      "tags": [
+        202,
+        302,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "203031": {
+      "name": "正面进攻",
+      "description": "在赛事中期位于前列时\n速度提升",
+      "rarity": 2,
+      "group_id": 20303,
+      "grade_value": 508,
+      "disp_order": 23220,
+      "need_skill_point": 180,
+      "disable_singlemode": 1,
+      "tags": [
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "203032": {
+      "name": "坦率的一步",
+      "description": "在赛事中期位于前列时\n速度略微提升",
+      "rarity": 1,
+      "group_id": 20303,
+      "grade_value": 217,
+      "disp_order": 23230,
+      "need_skill_point": 180,
+      "disable_singlemode": 0,
+      "tags": [
+        302,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "203041": {
+      "name": "心潮澎湃",
+      "description": "在赛事末期一开始冲向前方\n<短距离/英里>",
+      "rarity": 2,
+      "group_id": 20304,
+      "grade_value": 508,
+      "disp_order": 23240,
+      "need_skill_point": 180,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        303,
+        403
+      ],
+      "icon_id": 20012,
+      "skill_category": 3
+    },
+    "203042": {
+      "name": "心跳不已",
+      "description": "在赛事末期一开始略微冲向前方\n<短距离/英里>",
+      "rarity": 1,
+      "group_id": 20304,
+      "grade_value": 217,
+      "disp_order": 23250,
+      "need_skill_point": 180,
+      "disable_singlemode": 0,
+      "tags": [
+        201,
+        202,
+        303,
+        403
+      ],
+      "icon_id": 20011,
+      "skill_category": 3
+    },
+    "203051": {
+      "name": "不忘初心",
+      "description": "临近赛事末期位于前列时\n速度提升<中距离>",
+      "rarity": 2,
+      "group_id": 20305,
+      "grade_value": 508,
+      "disp_order": 23260,
+      "need_skill_point": 160,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "203052": {
+      "name": "坚定不移的信念",
+      "description": "临近赛事末期位于前列时\n速度略微提升<中距离>",
+      "rarity": 1,
+      "group_id": 20305,
+      "grade_value": 217,
+      "disp_order": 23270,
+      "need_skill_point": 160,
+      "disable_singlemode": 0,
+      "tags": [
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "203061": {
+      "name": "无二",
+      "description": "在第2弗隆前方开阔时\n速度极小幅提升\n发动技能时若不位于弯道\n效果提升<短距离>",
+      "rarity": 1,
+      "group_id": 20306,
+      "grade_value": 217,
+      "disp_order": 23280,
+      "need_skill_point": 120,
+      "disable_singlemode": 0,
+      "tags": [
+        201,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 4
+    },
+    "203071": {
+      "name": "无三",
+      "description": "在第3弗隆前方开阔时\n速度极小幅提升\n发动技能时若不位于弯道\n效果提升<短距离>",
+      "rarity": 1,
+      "group_id": 20307,
+      "grade_value": 217,
+      "disp_order": 23290,
+      "need_skill_point": 120,
+      "disable_singlemode": 0,
+      "tags": [
+        201,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 4
+    },
+    "203081": {
+      "name": "脚踏大地",
+      "description": "在赛事末期一开始位于前列时\n加速能力提升<跟前·泥地>",
+      "rarity": 2,
+      "group_id": 20308,
+      "grade_value": 508,
+      "disp_order": 23300,
+      "need_skill_point": 170,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        303,
+        403,
+        502
+      ],
+      "icon_id": 20042,
+      "skill_category": 3
+    },
+    "203082": {
+      "name": "倾尽所有",
+      "description": "在赛事末期一开始位于前列时\n加速能力略微提升<跟前·泥地>",
+      "rarity": 1,
+      "group_id": 20308,
+      "grade_value": 217,
+      "disp_order": 23310,
+      "need_skill_point": 170,
+      "disable_singlemode": 0,
+      "tags": [
+        102,
+        303,
+        403,
+        502
+      ],
+      "icon_id": 20041,
+      "skill_category": 3
+    },
+    "203092": {
+      "name": "泥地直线◎",
+      "description": "直线上速度少量提升<泥地>",
+      "rarity": 1,
+      "group_id": 20309,
+      "grade_value": 262,
+      "disp_order": 23330,
+      "need_skill_point": 110,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        502
+      ],
+      "icon_id": 20011,
+      "skill_category": 4
+    },
+    "203093": {
+      "name": "泥地直线○",
+      "description": "直线上速度略微提升<泥地>",
+      "rarity": 1,
+      "group_id": 20309,
+      "grade_value": 217,
+      "disp_order": 23340,
+      "need_skill_point": 100,
+      "disable_singlemode": 0,
+      "tags": [
+        401,
+        502
+      ],
+      "icon_id": 20011,
+      "skill_category": 4
+    },
+    "203102": {
+      "name": "泥地弯道◎",
+      "description": "弯道上速度少量提升<泥地>",
+      "rarity": 1,
+      "group_id": 20310,
+      "grade_value": 262,
+      "disp_order": 23360,
+      "need_skill_point": 110,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        502
+      ],
+      "icon_id": 20011,
+      "skill_category": 4
+    },
+    "203103": {
+      "name": "泥地弯道○",
+      "description": "弯道上速度略微提升<泥地>",
+      "rarity": 1,
+      "group_id": 20310,
+      "grade_value": 217,
+      "disp_order": 23370,
+      "need_skill_point": 100,
+      "disable_singlemode": 0,
+      "tags": [
+        401,
+        502
+      ],
+      "icon_id": 20011,
+      "skill_category": 4
+    },
+    "203111": {
+      "name": "贯彻王道",
+      "description": "在赛事末期一开始位于前列时\n加速能力提升<中距离>",
+      "rarity": 2,
+      "group_id": 20311,
+      "grade_value": 508,
+      "disp_order": 23380,
+      "need_skill_point": 160,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        303,
+        403
+      ],
+      "icon_id": 20042,
+      "skill_category": 3
+    },
+    "203112": {
+      "name": "正面突破",
+      "description": "在赛事末期一开始位于前列时\n加速能力略微提升<中距离>",
+      "rarity": 1,
+      "group_id": 20311,
+      "grade_value": 217,
+      "disp_order": 23390,
+      "need_skill_point": 160,
+      "disable_singlemode": 0,
+      "tags": [
+        203,
+        303,
+        403
+      ],
+      "icon_id": 20041,
+      "skill_category": 3
+    },
+    "203121": {
+      "name": "强者的证明",
+      "description": "在赛事中期位于前列时\n速度提升<跟前·中距离>",
+      "rarity": 2,
+      "group_id": 20312,
+      "grade_value": 508,
+      "disp_order": 23400,
+      "need_skill_point": 170,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "203122": {
+      "name": "再攀高峰",
+      "description": "在赛事中期位于前列时\n速度略微提升<跟前·中距离>",
+      "rarity": 1,
+      "group_id": 20312,
+      "grade_value": 217,
+      "disp_order": 23410,
+      "need_skill_point": 170,
+      "disable_singlemode": 0,
+      "tags": [
+        102,
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "203132": {
+      "name": "致胜一击",
+      "description": "在最后直道位于领先位置\n或距离领先选手1身位以内时\n速度少量提升<战术：跟前>",
+      "rarity": 1,
+      "group_id": 20313,
+      "grade_value": 217,
+      "disp_order": 23430,
+      "need_skill_point": 180,
+      "disable_singlemode": 0,
+      "tags": [
+        102,
+        303,
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 3
+    },
+    "203141": {
+      "name": "聪慧清澄",
+      "description": "在赛事中期短时间内\n速度少量提升\n少量恢复体力<中距离>",
+      "rarity": 2,
+      "group_id": 20314,
+      "grade_value": 633,
+      "disp_order": 23440,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        302,
+        401,
+        402
+      ],
+      "icon_id": 20012,
+      "skill_category": 2
+    },
+    "203142": {
+      "name": "克己之心",
+      "description": "在赛事中期短时间内\n速度极小幅提升\n极小幅恢复体力<中距离>",
+      "rarity": 1,
+      "group_id": 20314,
+      "grade_value": 263,
+      "disp_order": 23450,
+      "need_skill_point": 200,
+      "disable_singlemode": 0,
+      "tags": [
+        203,
+        302,
+        401,
+        402
+      ],
+      "icon_id": 20011,
+      "skill_category": 2
+    },
+    "203151": {
+      "name": "释放本能",
+      "description": "进行追逐竞争且剩余距离不足200米时\n冲向前方<居中/后追>",
+      "rarity": 2,
+      "group_id": 20315,
+      "grade_value": 508,
+      "disp_order": 23460,
+      "need_skill_point": 180,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        104,
+        303,
+        403
+      ],
+      "icon_id": 20012,
+      "skill_category": 3
+    },
+    "203152": {
+      "name": "毫无保留的激情",
+      "description": "进行追逐竞争且剩余距离不足200米时\n略微冲向前方<居中/后追>",
+      "rarity": 1,
+      "group_id": 20315,
+      "grade_value": 217,
+      "disp_order": 23470,
+      "need_skill_point": 180,
+      "disable_singlemode": 0,
+      "tags": [
+        103,
+        104,
+        303,
+        403
+      ],
+      "icon_id": 20011,
+      "skill_category": 3
     },
     "210011": {
       "name": "燃烧青春·速",
@@ -12383,6 +13487,63 @@
       "icon_id": 20231,
       "skill_category": 4
     },
+    "210321": {
+      "name": "我们的奔跑之途",
+      "description": "在最后冲刺阶段冲向前方\n累计获得的料理积分越高\n效果越强<短距离/英里>",
+      "rarity": 2,
+      "group_id": 21032,
+      "grade_value": 633,
+      "disp_order": 31033,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        303,
+        403,
+        808
+      ],
+      "icon_id": 20242,
+      "skill_category": 3
+    },
+    "210322": {
+      "name": "祝愿永远健康",
+      "description": "在最后冲刺阶段略微冲向前方\n<短距离/英里>",
+      "rarity": 1,
+      "group_id": 21032,
+      "grade_value": 263,
+      "disp_order": 31034,
+      "need_skill_point": 200,
+      "disable_singlemode": 0,
+      "tags": [
+        201,
+        202,
+        303,
+        403,
+        808
+      ],
+      "icon_id": 20241,
+      "skill_category": 3
+    },
+    "210331": {
+      "name": "美食的奥秘",
+      "description": "在赛事中期略微冲向前方\n力量十二分强大时稍微冲向前方\n<短距离/英里>",
+      "rarity": 1,
+      "group_id": 21033,
+      "grade_value": 217,
+      "disp_order": 31035,
+      "need_skill_point": 170,
+      "disable_singlemode": 0,
+      "tags": [
+        201,
+        202,
+        302,
+        403,
+        808
+      ],
+      "icon_id": 20251,
+      "skill_category": 2
+    },
     "300011": {
       "name": "无尽渴求",
       "description": "因对比赛的渴望\n变得稍微容易发挥能力",
@@ -12721,6 +13882,118 @@
       ],
       "icon_id": 20226,
       "skill_category": 2
+    },
+    "408011": {
+      "name": "敬爱！优俊少女狂热粉",
+      "description": "附近有很多优俊少女时\n速度大幅提升<短距离/英里>",
+      "rarity": 6,
+      "group_id": 40801,
+      "grade_value": 633,
+      "disp_order": 21260,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        401,
+        808
+      ],
+      "icon_id": 20246,
+      "skill_category": 4
+    },
+    "408021": {
+      "name": "让你久等啦！",
+      "description": "在赛事末期位于后方并试图赶超时\n加速能力提升\n之后剩余200米时\n速度略微提升<短距离/英里>",
+      "rarity": 6,
+      "group_id": 40802,
+      "grade_value": 633,
+      "disp_order": 22060,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        303,
+        401,
+        403,
+        808
+      ],
+      "icon_id": 20256,
+      "skill_category": 3
+    },
+    "408031": {
+      "name": "在这里换个口味！",
+      "description": "在赛事中期速度大幅提升\n<短距离/英里>",
+      "rarity": 6,
+      "group_id": 40803,
+      "grade_value": 633,
+      "disp_order": 22760,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        302,
+        401,
+        808
+      ],
+      "icon_id": 20246,
+      "skill_category": 2
+    },
+    "408041": {
+      "name": "速食三星过弯",
+      "description": "弯道上速度大幅提升\n<短距离>",
+      "rarity": 6,
+      "group_id": 40804,
+      "grade_value": 633,
+      "disp_order": 20025,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        401,
+        808
+      ],
+      "icon_id": 20246,
+      "skill_category": 4
+    },
+    "408051": {
+      "name": "耕耘！开垦冲刺",
+      "description": "在赛事末期加速能力提升\n之后剩余200米时\n速度略微提升<短距离>",
+      "rarity": 6,
+      "group_id": 40805,
+      "grade_value": 633,
+      "disp_order": 2520,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        303,
+        401,
+        403,
+        808
+      ],
+      "icon_id": 20256,
+      "skill_category": 3
+    },
+    "408061": {
+      "name": "曲线金牌主厨",
+      "description": "弯道上加速能力提升\n之后剩余200米时\n速度略微提升\n<短距离/英里>",
+      "rarity": 6,
+      "group_id": 40806,
+      "grade_value": 633,
+      "disp_order": 1920,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        401,
+        403,
+        808
+      ],
+      "icon_id": 20256,
+      "skill_category": 4
     },
     "900011": {
       "name": "璀璨流星",
@@ -13143,8 +14416,7 @@
       "need_skill_point": 200,
       "disable_singlemode": 1,
       "tags": [
-        401,
-        403
+        401
       ],
       "icon_id": 20011,
       "skill_category": 5
@@ -13327,9 +14599,9 @@
       "need_skill_point": 200,
       "disable_singlemode": 1,
       "tags": [
-        403
+        401
       ],
-      "icon_id": 20041,
+      "icon_id": 20011,
       "skill_category": 5
     },
     "900411": {
@@ -13880,6 +15152,36 @@
       "icon_id": 20041,
       "skill_category": 5
     },
+    "900801": {
+      "name": "Info: Acquired",
+      "description": "到赛事后半段为止持续保持在前列\n且对手优俊少女发动加速技能时\n极小幅冲向前方",
+      "rarity": 1,
+      "group_id": 90080,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        403
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "900821": {
+      "name": "Shining Runway",
+      "description": "在最终弯道位于良好位置时\n短时间内速度略微提升\n在英里比赛中效果持续时间增加",
+      "rarity": 1,
+      "group_id": 90082,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
     "900831": {
       "name": "Mission: Triumph",
       "description": "在赛事中段左右或之后的直道上\n位于中间梯队时略微提升速度\n若该处为下坡则持续略微提升速度",
@@ -14018,6 +15320,21 @@
       "icon_id": 20011,
       "skill_category": 5
     },
+    "900941": {
+      "name": "Faith in the Feral",
+      "description": "在赛事半程位于中间梯队时\n速度略微提升\n在中距离比赛中速度少量提升",
+      "rarity": 1,
+      "group_id": 90094,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
     "900981": {
       "name": "时来运转，龙腾九霄",
       "description": "在临近末期时的某处\n速度极小幅提升",
@@ -14063,6 +15380,22 @@
         403
       ],
       "icon_id": 20011,
+      "skill_category": 5
+    },
+    "901021": {
+      "name": "充满活力的飞驰乐章",
+      "description": "在赛事前半段位于中间梯队且前方或后方\n近距离长时间有其他优俊少女时\n极略微恢复体力，之后在赛事中段左右的\n直道上短时间内速度少量提升",
+      "rarity": 1,
+      "group_id": 90102,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402
+      ],
+      "icon_id": 20021,
       "skill_category": 5
     },
     "901041": {
@@ -14142,6 +15475,66 @@
       "icon_id": 20011,
       "skill_category": 5
     },
+    "901091": {
+      "name": "延续·传承×梦想·未来",
+      "description": "在赛事前半段的弯道位于中间梯队时\n极小幅提升速度\n在短距离或英里比赛中\n持续极小幅提升速度",
+      "rarity": 1,
+      "group_id": 90109,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "901161": {
+      "name": "烈华的洗礼",
+      "description": "在赛事前半段的弯道位于前列时\n速度极小幅提升\n之后在末期的最后直道上位于前列时\n短时间内速度少量提升",
+      "rarity": 1,
+      "group_id": 90116,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "901191": {
+      "name": "“那么，旅途愉快”",
+      "description": "进入末期并位于后方时若距离终点较远\n短时间内会极小幅冲向前方，在中山\n或阪神赛场的中距离或长距离比赛中\n之后会在直道上短时间内稍微冲向前方",
+      "rarity": 1,
+      "group_id": 90119,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        403
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "901201": {
+      "name": "无二无三的唯一之路",
+      "description": "在第4弗隆位于前列时\n短时间内速度略微提升",
+      "rarity": 1,
+      "group_id": 90120,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
     "910011": {
       "name": "激萌♪海中潜游",
       "description": "在赛事中期使用2次技能\n且位于中间梯队时略微恢复体力\n速度极小幅提升",
@@ -14152,6 +15545,7 @@
       "need_skill_point": 200,
       "disable_singlemode": 1,
       "tags": [
+        401,
         402
       ],
       "icon_id": 20021,
@@ -14743,6 +16137,21 @@
       "icon_id": 20041,
       "skill_category": 5
     },
+    "910441": {
+      "name": "特制魔法materialize",
+      "description": "在赛事中期以后的下坡位于后方时\n消耗少量体力，短时间内略微冲向前方",
+      "rarity": 1,
+      "group_id": 91044,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        403
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
     "910451": {
       "name": "绕圈圈木乃伊戏法♡",
       "description": "在最后直道处于良好位置\n与前方的优俊少女距离很近时\n极小幅容易突围",
@@ -14958,6 +16367,21 @@
       "icon_id": 20011,
       "skill_category": 5
     },
+    "910651": {
+      "name": "混搭舞曲嗨起来！",
+      "description": "在赛事初期位于前列进行名次争夺时\n略微提升速度\n在英里比赛中则消耗体力少量提升速度",
+      "rarity": 1,
+      "group_id": 91065,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
     "910671": {
       "name": "拨云见日金甲箭",
       "description": "在赛事中段左右处于中间梯队时\n速度略微提升\n并极小幅恢复体力",
@@ -15020,6 +16444,21 @@
       "icon_id": 20011,
       "skill_category": 5
     },
+    "910721": {
+      "name": "刚勇果断，烈火之刀",
+      "description": "在赛事中段左右进行过名次争夺后\n在赛事后半段的某处速度略微提升",
+      "rarity": 1,
+      "group_id": 91072,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
     "910741": {
       "name": "Illuminate you",
       "description": "在中期位于中间梯队时略微降低速度\n少量恢复体力\n耐力十二分强大时\n之后在末期长时间内持续极略微冲向前方",
@@ -15041,6 +16480,36 @@
       "description": "在赛事半程位于中间梯队时\n在最后直道上速度略微提升",
       "rarity": 1,
       "group_id": 91083,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "910851": {
+      "name": "苍炎",
+      "description": "在赛事中段左右位于中间梯队时\n速度极小幅提升\n在英里赛中技能效果提升且持续时间增加",
+      "rarity": 1,
+      "group_id": 91085,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "910991": {
+      "name": "一跃而起☆蹦跳贝壳！",
+      "description": "在赛事半程速度极小幅提升\n若在泥地比赛中发动技能\n且发动时不在第3弯道\n速度额外极略微提升",
+      "rarity": 1,
+      "group_id": 91099,
       "grade_value": 180,
       "disp_order": 30,
       "need_skill_point": 200,
@@ -15114,11 +16583,103 @@
       "icon_id": 20011,
       "skill_category": 5
     },
+    "920301": {
+      "name": "蓝天下的烹饪♪",
+      "description": "在末期的最终弯道位于前列时\n速度略微提升",
+      "rarity": 1,
+      "group_id": 92030,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "920321": {
+      "name": "超光速微粒子的可能性",
+      "description": "从末期的最终弯道起位于前列时\n短时间内速度少量提升\n在中距离比赛中效果改变为\n短时间内稍微冲向前方",
+      "rarity": 1,
+      "group_id": 92032,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "920351": {
+      "name": "GO！Full-send",
+      "description": "在赛事中期位于中间梯队赶超成功时\n在第3弯道短时间内速度略微提升\n在2400米的比赛中人气较高时\n持续略微提升速度",
+      "rarity": 1,
+      "group_id": 92035,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "920371": {
+      "name": "海风的Geschenk",
+      "description": "在中距离比赛的最终弯道处\n位于中间梯队时会略微冲向前方",
+      "rarity": 1,
+      "group_id": 92037,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        403
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "920451": {
+      "name": "忍法·微笑结心之印",
+      "description": "在赛事中期的弯道位于良好位置时\n略微恢复体力\n在中距离或长距离比赛中\n还将持续极小幅提升速度",
+      "rarity": 1,
+      "group_id": 92045,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402
+      ],
+      "icon_id": 20021,
+      "skill_category": 5
+    },
     "920601": {
       "name": "软糯Q弹·晴空万里",
       "description": "从末期的最终弯道起位于中间梯队\n之后的位置时，短时间内速度少量提升\n在中距离比赛中效果改变为\n短时间内稍微冲向前方",
       "rarity": 1,
       "group_id": 92060,
+      "grade_value": 180,
+      "disp_order": 30,
+      "need_skill_point": 200,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20011,
+      "skill_category": 5
+    },
+    "920611": {
+      "name": "通往理想的winding road",
+      "description": "在剩余600米位于中间梯队自外侧赶超时\n在最后冲刺阶段的关键时刻\n持续略微提升速度",
+      "rarity": 1,
+      "group_id": 92061,
       "grade_value": 180,
       "disp_order": 30,
       "need_skill_point": 200,
@@ -16147,7 +17708,7 @@
         402
       ],
       "icon_id": 20026,
-      "skill_category": 4
+      "skill_category": 2
     },
     "100801211": {
       "name": "超群的强劲脚力",
@@ -16652,6 +18213,23 @@
       "icon_id": 20046,
       "skill_category": 3
     },
+    "101402121": {
+      "name": "神鹰跳跃术",
+      "description": "在赛事末期短时间内\n冲向前方<英里>",
+      "rarity": 6,
+      "group_id": 10140212,
+      "grade_value": 633,
+      "disp_order": 2620,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        303,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 3
+    },
     "101402211": {
       "name": "登天神鹰",
       "description": "在最终弯道从外侧赶超成功时\n短时间内速度提升\n<战术：居中>",
@@ -17017,6 +18595,23 @@
       "icon_id": 20016,
       "skill_category": 2
     },
+    "101902121": {
+      "name": "热血沸腾起来啦！！",
+      "description": "在赛事中期赶超成功时\n短时间内速度提升<泥地>",
+      "rarity": 6,
+      "group_id": 10190212,
+      "grade_value": 633,
+      "disp_order": 2150,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        302,
+        401,
+        502
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
     "101902211": {
       "name": "寻求感动，复活——！",
       "description": "在赛事中期位于后方时\n速度提升\n体力略微恢复<泥地>",
@@ -17100,6 +18695,23 @@
         302,
         401,
         402
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "102002121": {
+      "name": "惊喜大成功☆",
+      "description": "在赛事中期位于前列时\n速度大幅提升\n<战术：领跑>",
+      "rarity": 6,
+      "group_id": 10200212,
+      "grade_value": 633,
+      "disp_order": 2300,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        101,
+        302,
+        401
       ],
       "icon_id": 20016,
       "skill_category": 2
@@ -17219,8 +18831,7 @@
       "tags": [
         102,
         303,
-        401,
-        402
+        401
       ],
       "icon_id": 20016,
       "skill_category": 3
@@ -17272,6 +18883,24 @@
         303,
         403,
         405
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
+    "102202221": {
+      "name": "奔向理想的决心",
+      "description": "在赛事末期一开始位于前列时\n加速能力提升\n之后剩余300米时\n速度略微提升<战术：跟前>",
+      "rarity": 6,
+      "group_id": 10220222,
+      "grade_value": 633,
+      "disp_order": 21440,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        303,
+        401,
+        403
       ],
       "icon_id": 20046,
       "skill_category": 3
@@ -17656,6 +19285,24 @@
       "icon_id": 20026,
       "skill_category": 2
     },
+    "102801221": {
+      "name": "力士出击！",
+      "description": "在赛事中期使用少量体力\n极大幅提升速度<跟前·短距离>",
+      "rarity": 6,
+      "group_id": 10280122,
+      "grade_value": 633,
+      "disp_order": 20800,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        201,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
     "102901111": {
       "name": "憧憬的城市少女",
       "description": "最后冲刺阶段前方被阻挡时\n短时间内加速能力提升\n稍微容易取得好路线",
@@ -17683,6 +19330,23 @@
       "disable_singlemode": 1,
       "tags": [
         102,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 4
+    },
+    "102901221": {
+      "name": "决心的坚毅少女",
+      "description": "下坡时加速能力少量提升\n之后剩余300米时\n速度略微提升<战术：跟前>",
+      "rarity": 6,
+      "group_id": 10290122,
+      "grade_value": 394,
+      "disp_order": 20780,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        401,
         403
       ],
       "icon_id": 20046,
@@ -17789,6 +19453,40 @@
       ],
       "icon_id": 30056,
       "skill_category": 2
+    },
+    "103003111": {
+      "name": "在山顶开动啦",
+      "description": "在赛事后半段的上坡时加速能力提升\n<战术：跟前>",
+      "rarity": 6,
+      "group_id": 10300311,
+      "grade_value": 633,
+      "disp_order": 21245,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 4
+    },
+    "103003211": {
+      "name": "淀之祝福",
+      "description": "会变得擅长京都赛场的赛事\n速度、耐力、智力大幅提升",
+      "rarity": 6,
+      "group_id": 10300321,
+      "grade_value": 508,
+      "disp_order": 1145,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402,
+        405,
+        604
+      ],
+      "icon_id": 10026,
+      "skill_category": 0
     },
     "103101111": {
       "name": "活泼优俊大姐姐",
@@ -17932,6 +19630,39 @@
       ],
       "icon_id": 20016,
       "skill_category": 2
+    },
+    "103203111": {
+      "name": "超越光速的粒子",
+      "description": "临近赛事末期位于前列时\n速度大幅提升\n在中距离比赛中技能效果提升\n<战术：跟前>",
+      "rarity": 6,
+      "group_id": 10320311,
+      "grade_value": 633,
+      "disp_order": 23140,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "103203211": {
+      "name": "观察实验对象",
+      "description": "附近有很多优俊少女时速度提升\n在2000米的比赛中速度大幅提升\n且自身以外的团队成员\n速度略微提升",
+      "rarity": 6,
+      "group_id": 10320321,
+      "grade_value": 633,
+      "disp_order": 21260,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 4
     },
     "103301111": {
       "name": "沉默的誓言",
@@ -18122,6 +19853,40 @@
       "icon_id": 20016,
       "skill_category": 3
     },
+    "103503111": {
+      "name": "兴！奋！无！比！！",
+      "description": "临近赛事末期位于第4名或更靠后时\n速度提升，在东京赛场的2400米比赛中\n速度大幅提升\n<中距离>",
+      "rarity": 6,
+      "group_id": 10350311,
+      "grade_value": 633,
+      "disp_order": 21630,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "103503211": {
+      "name": "Dreamer's Path",
+      "description": "在赛事中期位于中间梯队时\n短时间内速度提升\n<战术：居中>",
+      "rarity": 6,
+      "group_id": 10350321,
+      "grade_value": 633,
+      "disp_order": 22480,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
     "103601111": {
       "name": "提振精神",
       "description": "在赛事中期位于后方时\n速度提升\n体力略微恢复<中距离>",
@@ -18273,6 +20038,42 @@
       ],
       "icon_id": 20016,
       "skill_category": 4
+    },
+    "103703111": {
+      "name": "Ritter von Fuchu",
+      "description": "会变得擅长东京赛场的赛事\n速度、耐力、智力大幅提升",
+      "rarity": 6,
+      "group_id": 10370311,
+      "grade_value": 508,
+      "disp_order": 1059,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402,
+        405,
+        604
+      ],
+      "icon_id": 10026,
+      "skill_category": 0
+    },
+    "103703211": {
+      "name": "闪光的奔流",
+      "description": "在赛事中期使用体力\n短时间内大幅提升速度\n在东京赛场的比赛中不使用体力\n略微恢复体力<战术：居中>",
+      "rarity": 6,
+      "group_id": 10370321,
+      "grade_value": 633,
+      "disp_order": 21710,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        302,
+        401,
+        402
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
     },
     "103801111": {
       "name": "#可爱的干扰♪",
@@ -18718,6 +20519,41 @@
       "icon_id": 20016,
       "skill_category": 3
     },
+    "104402111": {
+      "name": "希尔芙魔法",
+      "description": "在赛事末期一开始加速能力提升\n在2200米的比赛中使用少量体力\n在末期一开始加速能力便较早大幅提升\n<战术：后追>",
+      "rarity": 6,
+      "group_id": 10440211,
+      "grade_value": 633,
+      "disp_order": 22220,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        104,
+        303,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
+    "104402211": {
+      "name": "紧急魔力增幅",
+      "description": "在赛事中期使用少量体力大幅提升速度\n之后在末期的最后直道上\n速度略微提升\n<战术：后追>",
+      "rarity": 6,
+      "group_id": 10440221,
+      "grade_value": 633,
+      "disp_order": 23020,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        104,
+        302,
+        303,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
     "104501111": {
       "name": "甜～美幻术",
       "description": "在赛事末期位于前列时\n短时间内速度提升\n<战术：跟前>",
@@ -18784,6 +20620,41 @@
       "icon_id": 30056,
       "skill_category": 2
     },
+    "104503111": {
+      "name": "滔滔流水",
+      "description": "在赛事中期时速度大幅提升\n<战术：跟前>",
+      "rarity": 6,
+      "group_id": 10450311,
+      "grade_value": 633,
+      "disp_order": 22000,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "104503211": {
+      "name": "神仙蝶变之术",
+      "description": "临近赛事末期位于领先位置\n或距离领先选手6身位以内时\n赛事末期加速能力提升<跟前·长距离>",
+      "rarity": 6,
+      "group_id": 10450321,
+      "grade_value": 633,
+      "disp_order": 22200,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        204,
+        303,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
     "104601111": {
       "name": "备受瞩目的优俊偶像登场★",
       "description": "在赛事初期短时间内\n很容易取得好路线",
@@ -18847,6 +20718,23 @@
         302,
         401,
         402,
+        502
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "104602121": {
+      "name": "迈向最高峰的舞台！",
+      "description": "在赛事中期进行名次争夺时\n速度大幅提升<泥地>",
+      "rarity": 6,
+      "group_id": 10460212,
+      "grade_value": 633,
+      "disp_order": 21360,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        302,
+        401,
         502
       ],
       "icon_id": 20016,
@@ -19232,6 +21120,22 @@
       ],
       "icon_id": 20056,
       "skill_category": 1
+    },
+    "105202121": {
+      "name": "因为我想赢嘛！",
+      "description": "在赛事末期容易取得好路线\n加速能力少量提升",
+      "rarity": 6,
+      "group_id": 10520212,
+      "grade_value": 394,
+      "disp_order": 2130,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        303,
+        403
+      ],
+      "icon_id": 20056,
+      "skill_category": 3
     },
     "105202211": {
       "name": "我会加油的嘛！",
@@ -19634,6 +21538,22 @@
       "icon_id": 20016,
       "skill_category": 4
     },
+    "105902121": {
+      "name": "心怀自信，迈步向前",
+      "description": "在赛事后半段大幅冲向前方\n<战术：居中>",
+      "rarity": 6,
+      "group_id": 10590212,
+      "grade_value": 633,
+      "disp_order": 21670,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 4
+    },
     "105902211": {
       "name": "起死回生的一步",
       "description": "在赛事末期一开始位于中间梯队之后\n的位置时，短时间内加速能力提升<中距离>",
@@ -19822,6 +21742,42 @@
       "icon_id": 10016,
       "skill_category": 0
     },
+    "106103111": {
+      "name": "无人可挡",
+      "description": "在赛事末期加速能力提升\n<短距离/英里>",
+      "rarity": 6,
+      "group_id": 10610311,
+      "grade_value": 633,
+      "disp_order": 2620,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        303,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
+    "106103211": {
+      "name": "不屈的证明",
+      "description": "临近赛事末期位于中间梯队之后的位置时\n速度大幅提升<短距离/英里>",
+      "rarity": 6,
+      "group_id": 10610321,
+      "grade_value": 633,
+      "disp_order": 22680,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        201,
+        202,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
     "106201111": {
       "name": "就做我自己",
       "description": "在赛事中期被包围时\n体力恢复，速度略微提升",
@@ -19892,6 +21848,24 @@
       "icon_id": 20046,
       "skill_category": 3
     },
+    "106202221": {
+      "name": "不妙不妙！",
+      "description": "在赛事末期一开始位于中间梯队之后\n的位置时加速能力提升\n之后剩余300米时\n速度略微提升<中距离>",
+      "rarity": 6,
+      "group_id": 10620222,
+      "grade_value": 633,
+      "disp_order": 21590,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        303,
+        401,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
     "106301111": {
       "name": "彻底管理计划",
       "description": "在赛事半程\n大幅恢复体力\n<跟前/居中>",
@@ -19948,6 +21922,23 @@
       "description": "在赛事中期领先一段距离时\n短时间内速度提升<长距离>",
       "rarity": 6,
       "group_id": 10640121,
+      "grade_value": 633,
+      "disp_order": 20480,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        204,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "106401221": {
+      "name": "爆嗨风格",
+      "description": "在赛事中期进行名次争夺时\n速度大幅提升<长距离>",
+      "rarity": 6,
+      "group_id": 10640122,
       "grade_value": 633,
       "disp_order": 20480,
       "need_skill_point": 0,
@@ -20028,6 +22019,40 @@
       ],
       "icon_id": 20016,
       "skill_category": 2
+    },
+    "106502111": {
+      "name": "引领潮流☆",
+      "description": "起跑时加速能力大幅提升\n<战术：领跑>",
+      "rarity": 6,
+      "group_id": 10650211,
+      "grade_value": 394,
+      "disp_order": 2280,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        101,
+        301,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 1
+    },
+    "106502211": {
+      "name": "英里神，横空☆出世",
+      "description": "临近赛事中期位于前方时\n速度大幅提升<英里>",
+      "rarity": 6,
+      "group_id": 10650221,
+      "grade_value": 633,
+      "disp_order": 2580,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        301,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 1
     },
     "106601111": {
       "name": "输出1000万%！！",
@@ -20306,6 +22331,24 @@
       "icon_id": 20016,
       "skill_category": 3
     },
+    "106901121": {
+      "name": "百忧不如一跑",
+      "description": "在赛事中期的弯道\n大幅冲向前方<跟前·中距离>",
+      "rarity": 6,
+      "group_id": 10690112,
+      "grade_value": 633,
+      "disp_order": 2380,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        203,
+        302,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
     "106901211": {
       "name": "今朝樱花正盛放",
       "description": "会变得擅长春季的赛事\n速度和力量大幅提升",
@@ -20386,6 +22429,24 @@
         203,
         302,
         401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "107001221": {
+      "name": "追忆的梦幻曲",
+      "description": "在赛事中期一开始位于前列时\n速度略微提升，恢复体力\n<中距离>",
+      "rarity": 6,
+      "group_id": 10700122,
+      "grade_value": 633,
+      "disp_order": 2660,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        302,
+        401,
+        402
       ],
       "icon_id": 20016,
       "skill_category": 2
@@ -20511,6 +22572,42 @@
       ],
       "icon_id": 20016,
       "skill_category": 3
+    },
+    "107202111": {
+      "name": "将之疾刃",
+      "description": "在末期的最终弯道位于中间梯队之前\n的位置且距离终点较远时，加速能力提升\n之后在最后冲刺阶段的关键时刻\n速度略微提升<跟前/居中>",
+      "rarity": 6,
+      "group_id": 10720211,
+      "grade_value": 633,
+      "disp_order": 22620,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        103,
+        303,
+        401,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
+    "107202211": {
+      "name": "无双的追击",
+      "description": "在赛事后半段试图赶超时冲向前方\n位于内侧时效果提升\n<跟前/居中>",
+      "rarity": 6,
+      "group_id": 10720221,
+      "grade_value": 633,
+      "disp_order": 22180,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        103,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 4
     },
     "107401111": {
       "name": "不屈的大小姐",
@@ -20701,6 +22798,75 @@
       "icon_id": 20016,
       "skill_category": 4
     },
+    "108001111": {
+      "name": "情报达人",
+      "description": "在赛事初期发动多个技能时\n加速能力提升\n在英里或中距离比赛中技能效果提升",
+      "rarity": 6,
+      "group_id": 10800111,
+      "grade_value": 633,
+      "disp_order": 21275,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        203,
+        301,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 1
+    },
+    "108001211": {
+      "name": "探求“未知”",
+      "description": "临近赛事中期位于前列时\n速度大幅提升<泥地>",
+      "rarity": 6,
+      "group_id": 10800121,
+      "grade_value": 633,
+      "disp_order": 23080,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        301,
+        401,
+        502
+      ],
+      "icon_id": 20016,
+      "skill_category": 1
+    },
+    "108201111": {
+      "name": "让内心尽情闪耀！",
+      "description": "在赛事中期赶超成功时\n短时间内速度提升\n智力十二分强大时\n技能效果提升",
+      "rarity": 6,
+      "group_id": 10820111,
+      "grade_value": 633,
+      "disp_order": 2150,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "108201211": {
+      "name": "Enjoy the Flight",
+      "description": "在赛事末期一开始位于前列时\n加速能力提升，之后在剩余200米处\n速度略微提升<英里>",
+      "rarity": 6,
+      "group_id": 10820121,
+      "grade_value": 633,
+      "disp_order": 22540,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        303,
+        401,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
     "108301111": {
       "name": "质朴刚毅",
       "description": "最后冲刺阶段位于中间梯队之后时\n使用少量体力，提升加速能力\n在中山赛场中不使用体力\n略微恢复体力<居中·长距离>",
@@ -20847,6 +23013,41 @@
       ],
       "icon_id": 20046,
       "skill_category": 3
+    },
+    "108502111": {
+      "name": "霹雳闪电",
+      "description": "在赛事末期一开始试图赶超\n或赛事末期一开始时\n加速能力提升<居中·英里>",
+      "rarity": 6,
+      "group_id": 10850211,
+      "grade_value": 633,
+      "disp_order": 22060,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        202,
+        303,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
+    "108502211": {
+      "name": "直至化为灰烬",
+      "description": "临近赛事末期位于中间梯队之后的位置时\n短时间内速度提升<英里>",
+      "rarity": 6,
+      "group_id": 10850221,
+      "grade_value": 633,
+      "disp_order": 23100,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
     },
     "108601111": {
       "name": "纯爱",
@@ -21059,6 +23260,58 @@
       "icon_id": 20046,
       "skill_category": 3
     },
+    "109401111": {
+      "name": "猛袭之牙",
+      "description": "临近赛事末期位于中间梯队之后的位置时\n短时间内速度提升\n力量十二分强大时技能效果提升\n<居中·中距离>",
+      "rarity": 6,
+      "group_id": 10940111,
+      "grade_value": 633,
+      "disp_order": 22440,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "109401211": {
+      "name": "战嚎之鬼",
+      "description": "在东京赛场的比赛中\n赛事末期一开始短时间内冲向前方\n加速能力极小幅提升<中距离>",
+      "rarity": 6,
+      "group_id": 10940121,
+      "grade_value": 633,
+      "disp_order": 22520,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        303,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 3
+    },
+    "109401221": {
+      "name": "天上天下唯我狂奔",
+      "description": "在赛事末期一开始\n大幅冲向前方<中距离>",
+      "rarity": 6,
+      "group_id": 10940122,
+      "grade_value": 633,
+      "disp_order": 22520,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        203,
+        303,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 3
+    },
     "109801111": {
       "name": "小林好运来！",
       "description": "临近赛事末期位于前列时\n速度大幅提升<泥地>",
@@ -21129,6 +23382,44 @@
       "icon_id": 20016,
       "skill_category": 2
     },
+    "109902111": {
+      "name": "感恩的故乡组曲",
+      "description": "赛事中期发动技能后速度大幅提升\n之后在赛事末期发动技能时\n加速能力略微提升\n<跟前·泥地>",
+      "rarity": 6,
+      "group_id": 10990211,
+      "grade_value": 758,
+      "disp_order": 22840,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        302,
+        303,
+        401,
+        403,
+        502
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "109902211": {
+      "name": "挺进北海",
+      "description": "在赛事末期一开始加速能力提升\n在1800米或更长距离的比赛中在末期一开始\n加速能力便较早提升<跟前·泥地>",
+      "rarity": 6,
+      "group_id": 10990221,
+      "grade_value": 633,
+      "disp_order": 23300,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        303,
+        403,
+        502
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
     "110001111": {
       "name": "注入斗魂",
       "description": "试图赶超时短时间内\n速度提升<英里>",
@@ -21141,6 +23432,23 @@
       "tags": [
         202,
         401
+      ],
+      "icon_id": 20016,
+      "skill_category": 4
+    },
+    "110001121": {
+      "name": "实力派的斗志",
+      "description": "试图赶超时速度大幅提升\n略微恢复体力<泥地>",
+      "rarity": 6,
+      "group_id": 11000112,
+      "grade_value": 394,
+      "disp_order": 20230,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        402,
+        502
       ],
       "icon_id": 20016,
       "skill_category": 4
@@ -21160,6 +23468,41 @@
       ],
       "icon_id": 20016,
       "skill_category": 4
+    },
+    "110201111": {
+      "name": "休止符",
+      "description": "进入中期的直道时恢复体力\n速度略微提升",
+      "rarity": 6,
+      "group_id": 11020111,
+      "grade_value": 633,
+      "disp_order": 2020,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        302,
+        401,
+        402
+      ],
+      "icon_id": 20026,
+      "skill_category": 2
+    },
+    "110201211": {
+      "name": "凯旋",
+      "description": "临近赛事末期位于中间梯队之后的位置时\n略微降低前后各3人的速度\n大幅提升自身速度\n<战术：居中>",
+      "rarity": 6,
+      "group_id": 11020121,
+      "grade_value": 633,
+      "disp_order": 22300,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        302,
+        401,
+        406
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
     },
     "110401111": {
       "name": "我做到了！",
@@ -21241,6 +23584,24 @@
       "tags": [
         103,
         302,
+        402
+      ],
+      "icon_id": 20026,
+      "skill_category": 2
+    },
+    "110601121": {
+      "name": "量力而行地加油吧！",
+      "description": "在赛事中期位于中间梯队之后的位置时\n略微恢复体力，速度提升\n<战术：居中>",
+      "rarity": 6,
+      "group_id": 11060112,
+      "grade_value": 633,
+      "disp_order": 20940,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        103,
+        302,
+        401,
         402
       ],
       "icon_id": 20026,
@@ -21330,6 +23691,161 @@
       ],
       "icon_id": 20046,
       "skill_category": 3
+    },
+    "110901111": {
+      "name": "开拓未来！",
+      "description": "临近赛事末期位于前列时\n速度大幅提升<英里>",
+      "rarity": 6,
+      "group_id": 11090111,
+      "grade_value": 633,
+      "disp_order": 22240,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        202,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "110901211": {
+      "name": "我绝对不能输！",
+      "description": "在赛事末期一开始位于前列时\n加速能力提升，之后在剩余200米处\n速度略微提升<战术：跟前>",
+      "rarity": 6,
+      "group_id": 11090121,
+      "grade_value": 633,
+      "disp_order": 21440,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        303,
+        401,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
+    "111601111": {
+      "name": "退下吧",
+      "description": "在2000米或更长距离的比赛中，末期一开始\n前方较早被阻挡时或在末期一开始\n加速能力便较早获得提升\n且稍微容易取得好路线<战术：跟前>",
+      "rarity": 6,
+      "group_id": 11160111,
+      "grade_value": 461,
+      "disp_order": 2210,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        303,
+        403
+      ],
+      "icon_id": 20046,
+      "skill_category": 3
+    },
+    "111601211": {
+      "name": "Power Am I",
+      "description": "在赛事中期时速度大幅提升\n<跟前·中距离>",
+      "rarity": 6,
+      "group_id": 11160121,
+      "grade_value": 633,
+      "disp_order": 23400,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        203,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "111601221": {
+      "name": "淑女一枝独秀",
+      "description": "在2400米至2500米的比赛中\n临近赛事末期时速度大幅提升\n力量十二分强大时\n速度极大幅提升<战术：跟前>",
+      "rarity": 6,
+      "group_id": 11160122,
+      "grade_value": 633,
+      "disp_order": 23400,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        102,
+        302,
+        401
+      ],
+      "icon_id": 20016,
+      "skill_category": 2
+    },
+    "111901111": {
+      "name": "右满舵至尽头",
+      "description": "会变得擅长顺时针赛道\n速度和力量大幅提升",
+      "rarity": 6,
+      "group_id": 11190111,
+      "grade_value": 508,
+      "disp_order": 1000,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        401,
+        403,
+        608
+      ],
+      "icon_id": 10016,
+      "skill_category": 0
+    },
+    "111901211": {
+      "name": "如梦似幻",
+      "description": "在赛事末期弯道处试图赶超时\n短时间内冲向前方\n在中山赛场且智力十二分强大时\n技能效果提升<战术：后追>",
+      "rarity": 6,
+      "group_id": 11190121,
+      "grade_value": 633,
+      "disp_order": 23160,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        104,
+        303,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 3
+    },
+    "112001111": {
+      "name": "闪光一驰！",
+      "description": "起跑时加速能力极小幅提升\n之后在直道上冲向前方<领跑·短距离>",
+      "rarity": 6,
+      "group_id": 11200111,
+      "grade_value": 633,
+      "disp_order": 20005,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        101,
+        201,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 4
+    },
+    "112001211": {
+      "name": "突风一驱！",
+      "description": "起跑时加速能力极小幅提升\n之后在直道上冲向前方<领跑·短距离>",
+      "rarity": 6,
+      "group_id": 11200121,
+      "grade_value": 633,
+      "disp_order": 20575,
+      "need_skill_point": 0,
+      "disable_singlemode": 1,
+      "tags": [
+        101,
+        201,
+        403
+      ],
+      "icon_id": 20016,
+      "skill_category": 4
     }
   },
   "available_skills_by_card": {
@@ -23223,6 +25739,36 @@
         "need_rank": 5
       }
     ],
+    "103003": [
+      {
+        "skill_id": 201581,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200062,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202012,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201172,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 201582,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202482,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 200064,
+        "need_rank": 5
+      }
+    ],
     "103101": [
       {
         "skill_id": 201651,
@@ -23340,6 +25886,36 @@
       },
       {
         "skill_id": 202371,
+        "need_rank": 5
+      }
+    ],
+    "103203": [
+      {
+        "skill_id": 202982,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201591,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202652,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201322,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202981,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 200492,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 201592,
         "need_rank": 5
       }
     ],
@@ -23493,6 +26069,36 @@
         "need_rank": 5
       }
     ],
+    "103503": [
+      {
+        "skill_id": 200132,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202102,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202642,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200462,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202101,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202622,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202641,
+        "need_rank": 5
+      }
+    ],
     "103601": [
       {
         "skill_id": 200462,
@@ -23610,6 +26216,36 @@
       },
       {
         "skill_id": 201103,
+        "need_rank": 5
+      }
+    ],
+    "103703": [
+      {
+        "skill_id": 201382,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200032,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202152,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202452,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200034,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202622,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202151,
         "need_rank": 5
       }
     ],
@@ -23943,6 +26579,36 @@
         "need_rank": 5
       }
     ],
+    "104402": [
+      {
+        "skill_id": 201651,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202492,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202922,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200632,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202491,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202942,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202921,
+        "need_rank": 5
+      }
+    ],
     "104501": [
       {
         "skill_id": 200352,
@@ -24000,6 +26666,36 @@
       },
       {
         "skill_id": 201161,
+        "need_rank": 5
+      }
+    ],
+    "104503": [
+      {
+        "skill_id": 200742,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202372,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202482,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200462,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202371,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 201172,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202481,
         "need_rank": 5
       }
     ],
@@ -24843,6 +27539,36 @@
         "need_rank": 5
       }
     ],
+    "106103": [
+      {
+        "skill_id": 200702,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200972,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202752,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200462,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200701,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 200342,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202751,
+        "need_rank": 5
+      }
+    ],
     "106201": [
       {
         "skill_id": 200482,
@@ -25020,6 +27746,36 @@
       },
       {
         "skill_id": 202501,
+        "need_rank": 5
+      }
+    ],
+    "106502": [
+      {
+        "skill_id": 200532,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200682,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200282,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201242,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200531,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 201601,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 200681,
         "need_rank": 5
       }
     ],
@@ -25413,6 +28169,36 @@
         "need_rank": 5
       }
     ],
+    "107202": [
+      {
+        "skill_id": 200032,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202712,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202472,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201611,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202711,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 201651,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202471,
+        "need_rank": 5
+      }
+    ],
     "107401": [
       {
         "skill_id": 200472,
@@ -25563,6 +28349,66 @@
         "need_rank": 5
       }
     ],
+    "108001": [
+      {
+        "skill_id": 201032,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201601,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202952,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200452,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 201602,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 200532,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202951,
+        "need_rank": 5
+      }
+    ],
+    "108201": [
+      {
+        "skill_id": 200462,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202502,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202672,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201042,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200461,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202532,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202671,
+        "need_rank": 5
+      }
+    ],
     "108301": [
       {
         "skill_id": 200042,
@@ -25680,6 +28526,36 @@
       },
       {
         "skill_id": 202401,
+        "need_rank": 5
+      }
+    ],
+    "108502": [
+      {
+        "skill_id": 202402,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201611,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202962,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202622,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202401,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202612,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202961,
         "need_rank": 5
       }
     ],
@@ -25863,6 +28739,36 @@
         "need_rank": 5
       }
     ],
+    "109401": [
+      {
+        "skill_id": 200022,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202622,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202662,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201382,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202621,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202602,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202661,
+        "need_rank": 5
+      }
+    ],
     "109801": [
       {
         "skill_id": 202262,
@@ -25923,6 +28829,36 @@
         "need_rank": 5
       }
     ],
+    "109902": [
+      {
+        "skill_id": 202832,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202302,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 203082,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 203093,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202831,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202332,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 203081,
+        "need_rank": 5
+      }
+    ],
     "110001": [
       {
         "skill_id": 202302,
@@ -25950,6 +28886,36 @@
       },
       {
         "skill_id": 202301,
+        "need_rank": 5
+      }
+    ],
+    "110201": [
+      {
+        "skill_id": 200382,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201661,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202542,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201651,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200381,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 201591,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 202541,
         "need_rank": 5
       }
     ],
@@ -26100,6 +29066,126 @@
       },
       {
         "skill_id": 202871,
+        "need_rank": 5
+      }
+    ],
+    "110901": [
+      {
+        "skill_id": 201902,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200582,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202502,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201312,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 202501,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202802,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 201901,
+        "need_rank": 5
+      }
+    ],
+    "111601": [
+      {
+        "skill_id": 200492,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201322,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 203122,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202982,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200491,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 203132,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 203121,
+        "need_rank": 5
+      }
+    ],
+    "111901": [
+      {
+        "skill_id": 200012,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 202932,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 203002,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200492,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200014,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202852,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 203001,
+        "need_rank": 5
+      }
+    ],
+    "112001": [
+      {
+        "skill_id": 203061,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 200962,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 201242,
+        "need_rank": 0
+      },
+      {
+        "skill_id": 203071,
+        "need_rank": 2
+      },
+      {
+        "skill_id": 200963,
+        "need_rank": 3
+      },
+      {
+        "skill_id": 202862,
+        "need_rank": 4
+      },
+      {
+        "skill_id": 201243,
         "need_rank": 5
       }
     ]
@@ -26850,6 +29936,16 @@
       200552,
       201252
     ],
+    "10096": [
+      200332,
+      200362,
+      200492,
+      201112,
+      201611,
+      201661,
+      202742,
+      202962
+    ],
     "10097": [
       200032,
       200132,
@@ -26912,6 +30008,45 @@
       202662,
       202872
     ],
+    "10105": [
+      200562,
+      200582,
+      200752,
+      201172,
+      201182,
+      201312,
+      202372,
+      202482
+    ],
+    "10106": [
+      200132,
+      201112,
+      201591,
+      201702,
+      202102,
+      202161,
+      202522,
+      202602
+    ],
+    "10107": [
+      200602,
+      200742,
+      201222,
+      201422,
+      202562,
+      202592,
+      202622
+    ],
+    "10108": [
+      200462,
+      201102,
+      201132,
+      201591,
+      201702,
+      202092,
+      202472,
+      202792
+    ],
     "10113": [
       200152,
       200362,
@@ -26920,6 +30055,33 @@
       201402,
       201591,
       202532
+    ],
+    "10114": [
+      200052,
+      200582,
+      200682,
+      201032,
+      201062,
+      201072,
+      201082
+    ],
+    "10117": [
+      200302,
+      200372,
+      201402,
+      201422,
+      202092,
+      202472,
+      202652
+    ],
+    "10118": [
+      200342,
+      200372,
+      200462,
+      200702,
+      201072,
+      202112,
+      202652
     ],
     "20001": [
       200182,
@@ -27185,6 +30347,16 @@
       201102,
       201112,
       201312
+    ],
+    "20036": [
+      200332,
+      200742,
+      200762,
+      201192,
+      201282,
+      202012,
+      202582,
+      202792
     ],
     "20037": [
       200012,
@@ -27525,6 +30697,51 @@
       201112,
       202092,
       202412
+    ],
+    "20075": [
+      200032,
+      200372,
+      200712,
+      200722,
+      201262,
+      202132,
+      202652,
+      202792
+    ],
+    "20076": [
+      200372,
+      200632,
+      201452,
+      201492,
+      202382,
+      202942
+    ],
+    "20077": [
+      200462,
+      201102,
+      201132,
+      201591,
+      201702,
+      202092,
+      202472,
+      202792
+    ],
+    "20078": [
+      201212,
+      201222,
+      201562,
+      201571,
+      202072,
+      202792
+    ],
+    "20079": [
+      200012,
+      200372,
+      200462,
+      200572,
+      200722,
+      201332,
+      202082
     ],
     "30001": [
       200162,
@@ -29080,6 +32297,243 @@
       200512,
       201102,
       202102
+    ],
+    "30191": [
+      200462,
+      200492,
+      200512,
+      200722,
+      201631,
+      202792
+    ],
+    "30192": [
+      200612,
+      200692,
+      201072,
+      201162,
+      201402,
+      202652
+    ],
+    "30193": [
+      200562,
+      200582,
+      200752,
+      201172,
+      201182,
+      201312,
+      202372,
+      202482
+    ],
+    "30194": [
+      200052,
+      200582,
+      200682,
+      201032,
+      201062,
+      201072,
+      201082
+    ],
+    "30195": [
+      200182,
+      200652,
+      200962,
+      200992,
+      202172,
+      202802,
+      202862
+    ],
+    "30196": [
+      200582,
+      200682,
+      201312,
+      201651,
+      201902,
+      202502,
+      202532
+    ],
+    "30197": [
+      200032,
+      200632,
+      200672,
+      200702,
+      201002,
+      201072,
+      202382
+    ],
+    "30198": [
+      200132,
+      201112,
+      201591,
+      201702,
+      202102,
+      202161,
+      202522,
+      202602
+    ],
+    "30199": [
+      200602,
+      200742,
+      201222,
+      201422,
+      202562,
+      202592,
+      202622
+    ],
+    "30200": [
+      200302,
+      200372,
+      201402,
+      201422,
+      202092,
+      202472,
+      202652
+    ],
+    "30201": [
+      200642,
+      201452,
+      202382,
+      202882,
+      202902,
+      202922,
+      202932,
+      202972
+    ],
+    "30202": [
+      200022,
+      200332,
+      200612,
+      201072,
+      202152,
+      202402,
+      202652
+    ],
+    "30203": [
+      200032,
+      200482,
+      200512,
+      201102,
+      202102,
+      202522,
+      202652
+    ],
+    "30204": [
+      200012,
+      201112,
+      201242,
+      201262,
+      201272,
+      202132,
+      202462
+    ],
+    "30205": [
+      200342,
+      200432,
+      200462,
+      200502,
+      201052,
+      201292,
+      202532
+    ],
+    "30206": [
+      200362,
+      200492,
+      201032,
+      201591,
+      202622,
+      202802
+    ],
+    "30208": [
+      200362,
+      201601,
+      201651,
+      202802,
+      203032,
+      203042
+    ],
+    "30209": [
+      200492,
+      200562,
+      200572,
+      201102,
+      201112,
+      201312,
+      201661,
+      201702,
+      203052
+    ],
+    "30210": [
+      200452,
+      200532,
+      200542,
+      201242,
+      201252,
+      201272,
+      201522,
+      201601,
+      202462
+    ],
+    "30211": [
+      200022,
+      201601,
+      202252,
+      202262,
+      202302,
+      202332,
+      202652,
+      203093,
+      203103
+    ],
+    "30212": [
+      200472,
+      201682,
+      202252,
+      202372,
+      202842
+    ],
+    "30213": [
+      200042,
+      200332,
+      200502,
+      200722,
+      201611
+    ],
+    "30214": [
+      200182,
+      200382,
+      201112,
+      202532,
+      202702,
+      202982,
+      203052,
+      203112
+    ],
+    "30215": [
+      200332,
+      200362,
+      200492,
+      201112,
+      201611,
+      201661,
+      202742,
+      202962
+    ],
+    "30216": [
+      200342,
+      200372,
+      200462,
+      200702,
+      201072,
+      202112,
+      202652
+    ],
+    "30221": [
+      200512,
+      200742,
+      200752,
+      200762,
+      201202,
+      202192,
+      202472
     ]
   },
   "races": [

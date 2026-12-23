@@ -14,8 +14,8 @@ import {
 const GAME_HOST = 'https://le1-prod-bili-gs-uma.bilibiligame.net';
 const LOGIN_HOST = 'https://line1-sdk-center-login-sh.biligame.net';
 // Keep all six values in sync when the CN client protocol version changes.
-const UMA_CN_APP_VER = '2.0.2';
-const UMA_CN_APP_VER_CODE = '11150';
+const UMA_CN_APP_VER = '2.6.0';
+const UMA_CN_APP_VER_CODE = '11380';
 const UMA_CN_RES_VER = '10012300:TS7TsHl6FUZl';
 const UMA_CN_COMMON_HEADER =
   '241901334bb4452e6289d5b4679087fb390e4fec5593690e1d7f8a5aa6bbe4b3';

@@ -108,6 +108,16 @@
   npm run proto:gen
   ```
 
+## 从模拟器增量补图
+
+更新根目录的 `master.mdb` 后，在本项目目录运行以下命令。脚本按主库检查角色、服装、支援卡和技能图标，只补缺图。指定 `--uma-tools` 时还会同步其图标、情报页图片和角色碎片。
+
+```powershell
+uv run python/sync_adb_icons.py -s 127.0.0.1:16416 --root --uma-tools ../../uma-tools
+```
+
+`--root` 仅适用于允许 ADB root 的开发模拟器。脚本只读取游戏资源索引和对应资源包，结束时恢复原有 ADB 权限。模拟器尚未下载的资源会列为缺失，下载后重跑即可。同步后在 uma-tools 目录运行 `uv run python scripts/update_data.py --build` 刷新页面数据。
+
 ## LICENSE
 
 本项目使用 [MIT License](LICENSE) 授权。

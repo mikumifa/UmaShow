@@ -50,6 +50,9 @@ def main() -> int:
     missing: list[str] = []
     for thumbnail_id in thumbnail_ids:
         source = args.source / f"thum_race_rt_000_{thumbnail_id:04d}_00.png"
+        if not source.is_file():
+            # Some special races only ship the full-size 2:1 race artwork.
+            source = args.source / f"tex_race_rt_000_{thumbnail_id:04d}_00.png"
         destination = args.output / f"{thumbnail_id}.png"
         if not source.is_file():
             missing.append(source.name)
