@@ -18,7 +18,12 @@ jest.mock('better-sqlite3', () =>
         ];
         return [];
       },
-      get: () => sql.includes('story_event_story_data') ? { id: 253 } : { use_item_num: 10 },
+      get: (id: number) => {
+        if (sql.includes('FROM item_exchange WHERE')) {
+          return id === 10333 ? { exchange_id: id, pay_item_id: 59, pay_item_num: 5000 } : undefined;
+        }
+        return sql.includes('story_event_story_data') ? { id: 253 } : { use_item_num: 10 };
+      },
     }),
     close: jest.fn(),
   })),
@@ -47,6 +52,34 @@ const rewards = {
   claim_pass: { enabled: true },
   claim_missions: { enabled: true },
 };
+
+test('limited shop buys the final listing using the 2.6 exchange id', async () => {
+  const { call, storage } = setup({
+    user_info: { current_rp: 1 },
+    user_item: [{ item_id: 59, number: 6000 }],
+  });
+  call.mockImplementation(async (endpoint: string) => {
+    if (endpoint === 'team_stadium/opponent_list')
+      return { data: { opponent_info_array: [{}] } };
+    if (endpoint === 'item/show_exchange')
+      return { data: {
+        limited_shop_info: { open_flag: 1, open_count: 3, max_open_count: 3 },
+        limited_goods_info_array: [
+          { item_exchange_id: 10333, reward_id: 1, open_count: 3 },
+          { item_exchange_id: 10001, exchange_count: 1, open_count: 3 },
+        ],
+      } };
+    return { data: {} };
+  });
+  const { daily_tasks } = await run('account', {
+    team_stadium: { enabled: true }, limited_shop: { enabled: true },
+  }, storage);
+  expect(daily_tasks.task_results.limited_shop.count).toBe(1);
+  expect(call).toHaveBeenCalledWith('item/exchange_multi', expect.objectContaining({
+    exchange_item_info_array: [{ exchange_id: 10333, count: 1, ex_param: { open_count: 3 } }],
+    use_item_info_array: [{ item_id: 59, number: 6000 }],
+  }));
+});
 
 test('event missions use their own claim endpoint even when the ordinary badge is empty', async () => {
   const { call, storage } = setup({

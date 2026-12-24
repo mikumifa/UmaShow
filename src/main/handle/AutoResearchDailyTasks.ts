@@ -626,16 +626,23 @@ async function runTasks(
         });
         try {
           const query = database.prepare(`
-            SELECT reward.id AS reward_id, exchange_item.id AS exchange_id,
-                   exchange_item.pay_item_id, exchange_item.pay_item_num
-            FROM limited_exchange_reward AS reward
-            JOIN item_exchange AS exchange_item
-              ON exchange_item.id = reward.item_exchange_id
-            WHERE reward.id = ?
+            SELECT id AS exchange_id, pay_item_id, pay_item_num
+            FROM item_exchange WHERE id = ? AND item_exchange_top_id = 9000
           `);
+          const legacy =
+            goods.some((good: Record<string, any>) => !numberValue(good.item_exchange_id)) &&
+            database.prepare(
+              "SELECT 1 FROM sqlite_master WHERE type='table' AND name='limited_exchange_reward'",
+            ).get()
+              ? database.prepare('SELECT item_exchange_id FROM limited_exchange_reward WHERE id = ?')
+              : null;
           const rows = goods.map((good: Record<string, any>) => {
-            const master = query.get(numberValue(good.reward_id)) as any;
-            if (!master) throw new Error('限时商店商品价格读取失败，未购买');
+            const exchangeId =
+              numberValue(good.item_exchange_id) ||
+              numberValue((legacy?.get(numberValue(good.reward_id)) as any)?.item_exchange_id);
+            const master = query.get(exchangeId) as any;
+            if (numberValue(master?.pay_item_id) <= 0 || numberValue(master?.pay_item_num) <= 0)
+              throw new Error('限时商店商品价格读取失败，未购买');
             return { ...master, open_count: numberValue(good.open_count) };
           });
           const required = new Map<number, number>();
