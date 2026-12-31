@@ -85,10 +85,21 @@ class Tree:
         self._call(self.compare_fn, seeds, actions, repeats, finals, after)
         return finals, after
 
-    def run(self, seeds, budget=192, candidates=8, depth=8, finish=4):
+    def run(self, seeds, budget=192, candidates=8, depth=8, finish=4, *, floors=None):
         stats = np.empty((self.env.count, 5), np.int32)
         estimates = np.empty((self.env.count, 53, 5), np.float32)
-        self._call(self.fn, seeds, budget, candidates, depth, finish, stats, estimates)
+        if floors is None:
+            self._call(self.fn, seeds, budget, candidates, depth, finish, stats, estimates)
+        else:
+            floors = np.ascontiguousarray(floors, dtype=np.float32)
+            if floors.shape != (self.env.count,) or not np.isfinite(floors).all() or (floors < 0).any():
+                raise ValueError("Expected one finite nonnegative threshold per career")
+            fn = self.env.native.uaf_search_tree_goal
+            fn.restype = ct.c_char_p
+            fn.argtypes = [*self.fn.argtypes[:6], ndpointer(np.float32, flags="C_CONTIGUOUS"),
+                           *self.fn.argtypes[6:]]
+            self._call(fn, seeds, budget, candidates, depth, finish, floors, stats, estimates)
         # stats = (best, simulations, nodes, max depth, terminal simulations)
+        # Moments refer to score above the floor when supplied, raw score otherwise.
         # estimates = (visits, mean, standard deviation, policy prior, finalist)
         return stats, estimates

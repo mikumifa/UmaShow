@@ -87,11 +87,12 @@ class DeckPool:
         if not self.templates or not 0 <= swap_rate <= 1:
             raise ValueError("Invalid deck pool")
 
-    def draw(self, seed):
+    def draw(self, seed, *, templates=None, trainees=None):
         # Separate streams for lineup selection and the simulator. The same
         # episode must be identical in training, evaluation or a smaller batch.
         rng = random.Random(seed ^ 0x554146)
-        template = self.templates[seed % len(self.templates)]
+        pool = self.templates if templates is None else templates
+        template = pool[seed % len(pool)]
         cards = template["cards"].copy()
         swaps = template.get("swaps", {})
         if swaps and rng.random() < self.swap_rate:
@@ -110,7 +111,11 @@ class DeckPool:
         unavailable = {self.chara[c] for c in cards}
         if len(unavailable) != 6:
             raise ValueError(f"Duplicate support character in {cards}")
-        uma = rng.choice([u for u in self.umas if u // 100 not in unavailable])
+        candidates = self.umas if trainees is None else trainees
+        eligible = [u for u in candidates if u // 100 not in unavailable]
+        if not eligible:
+            raise ValueError(f"No compatible trainee for {template['name']}")
+        uma = rng.choice(eligible)
         return dict(
             uma=uma, cards=[card * 10 + rng.randrange(5) for card in cards],
             grades=self.grades[uma // 100], blue=template.get("blue", [9, 3, 3, 3, 0]),
@@ -148,8 +153,11 @@ class Careers:
         if error:
             raise RuntimeError(error.decode())
 
-    def reset(self, count, seed):
-        decks = [self.pool.draw(seed + i) for i in range(count)]
+    def reset(self, count, seed, *, decks=None):
+        if decks is None:
+            decks = [self.pool.draw(seed + i) for i in range(count)]
+        if len(decks) != count:
+            raise ValueError("Expected one lineup per career")
         self.check(self.native.uaf_reset(count, seed, json.dumps(decks).encode()))
         self.count = count
 

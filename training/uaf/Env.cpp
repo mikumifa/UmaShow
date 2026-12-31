@@ -47,6 +47,7 @@ struct Episode
   Action action{};
   const RaceSchedule* schedule = nullptr;
   int fans = 0;
+  int goal = 0;
   static int prepareRace(Game& game, int fans, const RaceSchedule* schedule)
   {
     // applyTrainingAndNextTurn resets canRace. Rebuild both the mask and the
@@ -139,9 +140,13 @@ extern "C" const char* uaf_reset(int count, uint64_t firstSeed, const char* deck
     std::vector<Episode> next(count);
     for (int i = 0; i < count; ++i)
     {
-      const uint64_t seed = firstSeed + i;
-      uaf_training::Deck deck(data.at(i));
+      const auto& row = data.at(i);
+      const uint64_t seed = firstSeed + (row.contains("seed_offset")
+        ? uaf_training::readInteger(row.at("seed_offset"), "seed_offset", count - 1) : i);
+      uaf_training::Deck deck(row);
       auto& episode = next[i];
+      if (row.contains("goal"))
+        episode.goal = uaf_training::readInteger(row.at("goal"), "goal", 5);
       episode.rng.seed(seed);
       episode.schedule = &schedules.at(deck.uma / 100);
       deck.start(episode.game, episode.rng);
@@ -163,7 +168,11 @@ static const char* observe(int count, float* obs, int width)
     for (const auto& episode : batch)
     {
       if (episode.game.isEnd()) std::fill_n(obs, width, 0.f);
-      else if (width == NNINPUT_CHANNELS_V2) episode.game.getNNInputV2(obs, params);
+      else if (width == NNINPUT_CHANNELS_V2) {
+        episode.game.getNNInputV2(obs, params);
+        // Slots 1..5 are reserved in V1/V2. Old models receive untagged rows.
+        if (episode.goal) obs[episode.goal] = 1.f;
+      }
       else episode.game.getNNInputV1(obs, params);
       obs += width;
     }
@@ -274,7 +283,7 @@ static const char* compareBranches(const std::vector<Episode>& roots, bool sampl
     constexpr int n = NNOUTPUT_CHANNELS_POLICY_V1;
     struct Branch {
       Game game;
-      int fans, index;
+      int fans, index, goal;
       const RaceSchedule* schedule;
       std::mt19937_64 stream;
 
@@ -305,10 +314,13 @@ static const char* compareBranches(const std::vector<Episode>& roots, bool sampl
         const auto seed = rng();
         for (int side = 0; side < sides; ++side) {
           const int index = sides * (i * repeats + j) + side;
-          branches.push_back({root.game, root.fans, index, root.schedule, std::mt19937_64(seed)});
+          branches.push_back({root.game, root.fans, index, root.goal, root.schedule, std::mt19937_64(seed)});
           auto& b = branches.back();
           b.step(actions[sides*i+side]);
-          if (after && !b.game.isEnd()) b.game.getNNInputV2(after + index * width, params);
+          if (after && !b.game.isEnd()) {
+            b.game.getNNInputV2(after + index * width, params);
+            if (b.goal) after[index * width + b.goal] = 1.f;
+          }
         }
       }
     }
@@ -324,6 +336,7 @@ static const char* compareBranches(const std::vector<Episode>& roots, bool sampl
       if (live.empty()) break;
       branchLoop(int(live.size()), workers, [&](int i) {
         live[i]->game.getNNInputV2(input.data() + width * i, params);
+        if (live[i]->goal) input[width * i + live[i]->goal] = 1.f;
       });
       if (predict(input.data(), out.data(), int(live.size())))
         throw std::runtime_error("UAF comparison inference failed");
@@ -381,8 +394,8 @@ extern "C" const char* uaf_paired4_parallel(int count, const uint64_t* seeds, co
                          selected, offset, workers);
 }
 
-extern "C" const char* uaf_search_tree(int count, const uint64_t* seeds, int budget, int candidates,
-                                      int depth, int finish, Predict predict, int32_t* stats, float* estimates)
+extern "C" const char* uaf_search_tree_goal(int count, const uint64_t* seeds, int budget, int candidates,
+    int depth, int finish, const float* floors, Predict predict, int32_t* stats, float* estimates)
 {
   return checked([&] {
     if (count < 1 || count != int(batch.size()) || !seeds || !predict || !stats || !estimates)
@@ -407,7 +420,7 @@ extern "C" const char* uaf_search_tree(int count, const uint64_t* seeds, int bud
         roots.push_back({&episode.game, seeds[i], episode.fans,
           [schedule = episode.schedule](Game& game, int& fans, Action a, std::mt19937_64& rng) {
             Episode::advance(game, fans, a, rng, schedule);
-          }});
+          }, floors ? floors[i] : 0.});
       }
       auto results = uaf_tree::run(roots, options, [predict](float* x, float* y, int rows) {
         if (predict(x, y, rows)) throw std::runtime_error("UAF tree inference failed");
@@ -427,4 +440,11 @@ extern "C" const char* uaf_search_tree(int count, const uint64_t* seeds, int bud
       }
     }
   });
+}
+
+extern "C" const char* uaf_search_tree(int count, const uint64_t* seeds, int budget, int candidates,
+                                      int depth, int finish, Predict predict, int32_t* stats, float* estimates)
+{
+  return uaf_search_tree_goal(count, seeds, budget, candidates, depth, finish, nullptr,
+                              predict, stats, estimates);
 }

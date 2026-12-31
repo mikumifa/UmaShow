@@ -123,6 +123,9 @@ def confirmed_targets(base, groups, extra, refined, mass):
 class AdaptiveBranches(Branches):
     """Screen all actions, then independently evaluate all and refine finalists."""
 
+    def utility(self, scores, selected):
+        return scores
+
     def _groups(self, seeds, actions, snapshots):
         # Mix early and late boards within each worker. Restore the logical
         # ordering after execution so the result is independent of GPU count.
@@ -149,7 +152,7 @@ class AdaptiveBranches(Branches):
         pilot_seeds = raw(n)
         pilot = unpack(order, self._groups(pilot_seeds[boards], actions, selected[boards]), width)
         budget = n * self.repeats // BLOCK
-        groups, extra, outsiders = allocate(order, pilot, budget - 2*len(boards))
+        groups, extra, outsiders = allocate(order, self.utility(pilot, selected), budget - 2*len(boards))
         ids = np.repeat(np.arange(n), extra)
         # A fresh common stream across all legal moves, plus independent
         # streams for extra comparisons. None of the pilot scores is reused.
@@ -160,7 +163,8 @@ class AdaptiveBranches(Branches):
         self.actions = torch.arange(width, device=self.device).expand(n, -1)
         self.old, self.mass = logp, logp.exp()
         mass = self.mass.cpu().numpy()
-        estimates = self.targets(base, groups, extra, final[len(boards):], outsiders, center, scale)
+        estimates = self.targets(self.utility(base, selected), groups, extra,
+                                 self.utility(final[len(boards):], selected[ids]), outsiders, center, scale)
         elapsed = time.perf_counter() - started
         total = int(pilot.shape[2] * len(actions) * 4 + final.size)
         if total != 4 * n * self.repeats:

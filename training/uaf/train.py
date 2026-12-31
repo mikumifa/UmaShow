@@ -43,12 +43,15 @@ def advantages(values, valid, final, gae_lambda=.95):
 
 @torch.no_grad()
 def play(env, model, count, seed, temperature=None, *, center=38000, scale=2000, bf16=False,
-         gae_lambda=.95, branches=None, eval_generator=None):
+         gae_lambda=.95, branches=None, eval_generator=None, decks=None, payoff=None):
     if temperature and eval_generator is not None:
         raise ValueError("The evaluation generator cannot be used during training")
     if branches is not None and temperature != 1.:
         raise ValueError("Paired rollouts use the untempered behavior policy")
-    env.reset(count, seed)
+    if decks is None:
+        env.reset(count, seed)
+    else:
+        env.reset(count, seed, decks=decks)
     device = next(model.parameters()).device
     trajectory = []
     errors = []
@@ -63,6 +66,8 @@ def play(env, model, count, seed, temperature=None, *, center=38000, scale=2000,
                 branches.capture(turn, x, logp)
             action = torch.multinomial(logp.exp(), 1)
             value = (output[:, 53] * 300 + (38000 - center)) / scale
+            if payoff is not None:
+                value = payoff.baseline(output) / scale
             trajectory.append((x, action, logp.gather(1, action).squeeze(1), value))
         else:
             action = (logits.argmax(1) if eval_generator is None else
@@ -84,6 +89,8 @@ def play(env, model, count, seed, temperature=None, *, center=38000, scale=2000,
     score = torch.as_tensor(metrics[:, 0], device=device, dtype=torch.float32)
     final = (score - center) / scale
     continuation = branches.finish(count, center, scale) if branches is not None else None
+    if payoff is not None and continuation is not None:
+        raise ValueError("Cannot combine a transformed payoff with raw branch values")
     if continuation is not None:
         raw = raw_advantages(values, valid, final, gae_lambda, continuation)[valid]
         branches.adv_scale = raw.std(unbiased=False).clamp_min(1e-5)
@@ -96,7 +103,8 @@ def play(env, model, count, seed, temperature=None, *, center=38000, scale=2000,
                          final.expand_as(values)[valid], mean_target[valid])
     # The simulator already awarded all meet bonuses. Wins are diagnostics only.
     return metrics, (
-        states[valid], actions[valid], old_logp[valid], advantages(values, valid, final, gae_lambda),
+        states[valid], actions[valid], old_logp[valid],
+        advantages(values, valid, final if payoff is None else payoff.terminal(score) / scale, gae_lambda),
         final.expand_as(values)[valid],
     )
 

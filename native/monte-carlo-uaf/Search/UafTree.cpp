@@ -31,12 +31,28 @@ struct Node {
   std::vector<Edge> edges;
   int visits = 0;
   double value = 0, sigma = 0;
+  double scoreFloor = 0;
+  const Node* root = nullptr;
+  double rawSigma = 0;
 
   void expand(const float* row) {
     for (int i = 0; i < outputs; ++i)
       if (!std::isfinite(row[i])) throw std::runtime_error("Non-finite tree prediction");
     value = 38000. + 300. * row[actions];
-    sigma = std::abs(150. * row[actions + 1]);
+    rawSigma = std::abs(150. * row[actions + 1]);
+    sigma = rawSigma;
+    if (scoreFloor > 0) {
+      // Use a common residual spread for sibling leaves. Otherwise an
+      // out-of-distribution move can win by inflating the frozen critic's
+      // uncertainty. Simulated outcome variance still differs across moves.
+      if (root) sigma = root->rawSigma;
+      // First two moments of max(S - floor, 0) for a Gaussian leaf.
+      const double gap = value - scoreFloor;
+      const double z = gap / std::max(1.e-8, sigma);
+      const double p = .5 * std::erfc(-z / std::sqrt(2.));
+      value = std::max(0., gap * p + sigma * .3989422804014327 * std::exp(-.5 * z * z));
+      sigma = std::sqrt(std::max(0., gap * value + sigma * sigma * p - value * value));
+    }
     for (int i = 0; i < actions; ++i)
       if (game.isLegal(Action::intToAction(i))) edges.push_back({i, row[i]});
     if (edges.empty()) throw std::logic_error("No legal UAF action");
@@ -81,6 +97,7 @@ struct Tree {
   Tree(const Root& root, const Options& options) :
     source(root), opt(options), remaining(decisionsLeft(*root.game)), rng(root.seed) {
     nodes.push_back({*root.game, source.fans});
+    nodes.front().scoreFloor = source.scoreFloor;
     nodes.front().game.playerPrint = false;
   }
   void start() {
@@ -140,6 +157,10 @@ struct Tree {
         result.best = e.id;
     }
     result.nodes = int(nodes.size());
+    // Below one expected excess point the Gaussian tail is not actionable.
+    // Break this practical tie with the conditioned policy itself.
+    if (source.scoreFloor > 0 && result.actions[result.best].mean < 1.)
+      result.best = nodes.front().edges.front().id;
     return result;
   }
 };
@@ -153,6 +174,8 @@ struct Simulation {
   int distance = 0;
 
   void step(Node* next, Action a, uint64_t draw) {
+    next->scoreFloor = tree.source.scoreFloor;
+    next->root = &tree.nodes.front();
     // Conditional draws in one turn cannot shift the next turn's stream.
     std::mt19937_64 transition(draw);
     if (tree.source.step) tree.source.step(next->game, next->fans, a, transition);
@@ -207,7 +230,8 @@ struct Simulation {
   }
   void backup() {
     const bool terminal = leaf->game.isEnd();
-    const double score = terminal ? leaf->game.finalScore() : leaf->value;
+    const double score = terminal ? std::max(0., leaf->game.finalScore() - tree.source.scoreFloor)
+                                  : leaf->value;
     for (auto* edge : path) edge->add(score, terminal ? 0. : leaf->sigma);
     ++tree.result.simulations;
     tree.result.maxDepth = std::max(tree.result.maxDepth, distance);

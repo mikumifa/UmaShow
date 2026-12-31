@@ -21,6 +21,8 @@ struct Root {
   // Offline careers also track race entry requirements outside Game.
   int fans = 0;
   std::function<void(Game&, int&, Action, std::mt19937_64&)> step;
+  // Held fixed across all actions and future states for this lineup.
+  double scoreFloor = 0;
 };
 
 struct Estimate {

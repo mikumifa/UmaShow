@@ -33,7 +33,7 @@ def optimize(net, optimizer, batch, args, lr, *, anchor=None, anchor_weight=0., 
     # Split each shuffled epoch evenly. A tiny final minibatch otherwise gets
     # the same optimizer step as thousands of decisions from a full batch.
     for group in optimizer.param_groups:
-        group["lr"] = lr
+        group["lr"] = lr * group.get("lr_scale", 1.)
     n = len(batch[0])
     norms = []
     pair_losses = []

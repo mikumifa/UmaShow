@@ -111,6 +111,32 @@ CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 bash training/uaf/run_search_distill.sh \
 
 续训时另选新目录并追加 `--resume 旧目录/latest.pt --tensorboard 原始目录/tensorboard`。硬件配置可调整，推理批大小会影响数值复现，需与检查点一致。使用相邻 `progress.jsonl` 记录的 `elapsed_seconds` 差值评估整步速度。单独统计定期评测和进程恢复的耗时。每个工作线程的推理和模拟时间会与其他线程重叠，不能把这些时间相加作为整步耗时。
 
+### 五档保留率训练
+
+[train_goals.py](train_goals.py) 以均分策略初始化共享模型，100%、80%、60%、40%、20% 五档每步一起更新。100% 学全局均分，80% 学同一套资源下最高 80% 的平均终分，20% 最激进。旧模型只用于初始化和评测。五档都更新主干、策略和价值头，优化器从新状态开始。保留率在每局开局确定，所有育成均跑到终局。
+
+每步抽取六套配置，每套用八个开局分别跑五档，共 240 局。共享同一开局的五行只有目标编码不同。模型的预留输入通道 1–5 和动作打分层都使用目标，训练和搜索分支保留当前目标。默认用 128 个盘面、每步 524,288 次推演，所有合法动作先初筛再独立复评。PPO 权重 0.9，搜索策略交叉熵权重 0.1，搜索温度 20，标准误惩罚系数 2。所有动作都没有过线的盘面不贡献搜索梯度。
+
+* 每套配置固定马娘版本、六张支援卡及各自突破数、继承与初始加成。选马要求草地、模板距离和跑法适性至少 B。支援卡按技能提示筛选，某个跑法或距离标签出现至少三次并占提示数一半以上时，视为专用卡，只保留匹配模板的卡。这是对技能适配的近似，未模拟具体技能的赛场收益。
+* 设保留率为 p，终分为 S。按配置、档位独立跑 128 局估计分位点 q，100% 直接取 q=0。训练最大化上尾均分 q + E[max(S−q, 0)] / p。每局决策和所有候选动作共享同一个 q，PPO 和搜索用 max(S−q, 0) / p。PPO 使用完整终局回报和状态基线，价值头仍预测实际终分分布。
+* 第 4 步和之后每 128 步用新种子评测。默认每种策略用 48 套配置，每套 128 局。按各自终分排序，边界不足一局时按比例加权，先在每套内计算再等权汇总。原始结果在 `matched-步数.npz`，逐配置结果在同名 JSON。分数差的近似 95% 区间以配置为单位估计。
+* 看 `matched_80/vs_top100` 判断 80% 档相对同一步的均分策略是否提高了前 80% 的均分。`matched_80/vs_start` 是相对旧模型的同口径差值。`mean_delta` 和 `discarded_delta` 分别是全局均分和被放弃部分均分相对旧模型的变化。其他档替换数字即可。`train_80/retained_score` 每配置只有八局且使用采样，仅作训练诊断。
+
+先按上面的步骤准备输入，在独立目录编译带目标编码和搜索接口的模拟器。下面的 `groups` 沿用八卡亲和性示例。
+
+```bash
+cmake -S training/uaf -B tmp/uaf-goals-build -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/uaf-goals-build --target uaf_env -j 8
+start=training/uaf/runs/tree-v1/ppo-search-distill-128-d256-fast8/update-1024.pt
+out=training/uaf/runs/tree-v1/ppo-goals-5x128-d256
+OMP_WAIT_POLICY=PASSIVE .venv/bin/python training/uaf/train_goals.py \
+  --start "$start" --out "$out" --gpus 8 --streams 4 --threads 4 --cpu-sets "$groups"
+.venv/bin/python training/uaf/goal_eval.py --checkpoint "$out/latest.pt" \
+  --top-percent 80 --depth 0 --out tmp/uaf-goal80
+```
+
+续训时保持相同的起点文件，换新目录并指定 `--resume 旧目录/latest.pt`。评测不指定 `--top-percent` 时跑全部五档。`--depth 0` 直接选动作，1–16 限制树搜索的最大决策深度，`--budget` 独立控制每次决策的模拟预算。树搜索用独立的直接策略校准局近似分数线，非终局按同一根节点的剩余波动估算过线收益。预计超线收益不足一分时回退到该档策略。树搜索开销较大，可先用 `--lineups 1 --games 8 --budget 64` 试运行。此接口用于离线育成，客户端仍使用原有内置模型。
+
 ### 区分采样表现和贪心表现
 
 训练时每步按策略概率采样，`train/score` 是每轮 192 局的均分。熵降低时，单靠减少随机选错动作，采样分就可能提高。贪心评测每步选择最高概率动作。两者应分别与起点在相同选法下比较。
