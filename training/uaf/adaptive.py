@@ -79,16 +79,17 @@ def allocate(order, pilot, remaining):
     return np.asarray(groups, dtype=np.int32), extra, np.asarray(outsiders)
 
 
-def confirmed_targets(base, groups, extra, refined, mass):
-    """Use fresh terminal scores only. Weight each action by its true probability.
+def confirmed_scores(base, groups, extra, refined):
+    """Estimate gaps and their uncertainty against the same paired favourite.
 
-    Evaluate gaps against a paired policy favourite, then subtract the
-    probability-weighted gap. More repeats improve precision without giving
-    difficult boards or selected actions extra weight in the PPO minibatch.
+    Only fresh draws enter these estimates. Each action uses the draws it
+    actually shares with the favourite, including any refinement blocks.
     """
     q = base.mean(2)
-    delta = q - q[np.arange(len(q)), groups[:, 0], None]
-    head_gap, paired_var, independent_var, lower = [], [], [], []
+    paired = base - base[np.arange(len(q)), groups[:, 0], None, :]
+    delta = paired.mean(2)
+    se = paired.std(2, ddof=1) / np.sqrt(base.shape[2])
+    head_gap, paired_var, independent_var = [], [], []
     pos = 0
     for i, (ids, count) in enumerate(zip(groups, extra)):
         more = refined[pos:pos+count].reshape(-1, 4)
@@ -97,18 +98,26 @@ def confirmed_targets(base, groups, extra, refined, mass):
         diff = y - y[:, :1]
         q[i, ids] = y.mean(0)
         delta[i, ids] = diff.mean(0)
+        se[i, ids] = diff.std(0, ddof=1) / np.sqrt(len(y))
         head_gap.append(diff[:, 1].mean())
         paired_var.append(diff[:, 1].var(ddof=1) / len(y))
         independent_var.append(y[:, :2].var(0, ddof=1).sum() / len(y))
-        lower.append(diff[:, 2].mean() - 2.58 * diff[:, 2].std(ddof=1) / np.sqrt(len(y)))
     if pos != len(refined):
         raise RuntimeError("Wrong number of refinement blocks")
-    value = (mass * q).sum(1)
-    adv = delta - (mass * delta).sum(1, keepdims=True)
     stats = dict(second_vs_first=float(np.mean(head_gap)), gap_se=float(np.sqrt(np.mean(paired_var))),
                  independent_gap_se=float(np.sqrt(np.mean(independent_var))),
                  variance_ratio=float(np.mean(paired_var) / max(1e-8, np.mean(independent_var))))
-    return value, adv, np.asarray(lower), stats
+    return q, delta, se, stats
+
+
+def confirmed_targets(base, groups, extra, refined, mass):
+    """Probability-weighted targets for the adaptive PPO control experiment."""
+    q, delta, se, stats = confirmed_scores(base, groups, extra, refined)
+    value = (mass * q).sum(1)
+    adv = delta - (mass * delta).sum(1, keepdims=True)
+    challenger = (np.arange(len(groups)), groups[:, 2])
+    lower = delta[challenger] - 2.58 * se[challenger]
+    return value, adv, lower, stats
 
 
 class AdaptiveBranches(Branches):
@@ -151,27 +160,31 @@ class AdaptiveBranches(Branches):
         self.actions = torch.arange(width, device=self.device).expand(n, -1)
         self.old, self.mass = logp, logp.exp()
         mass = self.mass.cpu().numpy()
-        value, adv, lower, stats = confirmed_targets(base, groups, extra, final[len(boards):], mass)
-        self.advantage = torch.as_tensor(adv / scale, device=self.device, dtype=torch.float32)
-        self.duel = torch.as_tensor(groups[:, [0, 2]], dtype=torch.long, device=self.device)
-        gain = np.where(outsiders, np.maximum(lower, 0.), 0.)
-        self.gain = torch.as_tensor(gain / scale, dtype=torch.float32, device=self.device)
+        estimates = self.targets(base, groups, extra, final[len(boards):], outsiders, center, scale)
         elapsed = time.perf_counter() - started
         total = int(pilot.shape[2] * len(actions) * 4 + final.size)
         if total != 4 * n * self.repeats:
             raise RuntimeError("Adaptive rollout budget mismatch")
         head_mass = sum(mass[i, a[:3]].sum() for i, a in enumerate(order))
-        self.stats.update(stats, rollouts=total, decisions=self.decisions + total,
+        self.stats.update(rollouts=total, decisions=self.decisions + total,
                           rollout_seconds=elapsed, rollouts_per_second=total/elapsed,
                           legal_actions=int(legal.sum()), mean_legal_actions=float(legal.sum()/n),
                           screened_fraction=float((pilot > 0).all(2).sum()/legal.sum()),
                           confirmed_fraction=float((base > 0).all(2).sum()/legal.sum()),
                           screen_rollouts=len(actions)*4*BLOCK, refine_rollouts=len(ids)*4*BLOCK,
                           tail_mass=float(1-head_mass/n), outsider_boards=int(outsiders.sum()),
-                          outsider_confirmed=int((gain > 0).sum()),
-                          outsider_confirmed_rate=float((gain > 0).sum()/max(1, outsiders.sum())),
                           min_final_repeats=int((extra.min()+1)*BLOCK),
                           max_final_repeats=int((extra.max()+1)*BLOCK))
+        return estimates
+
+    def targets(self, base, groups, extra, refined, outsiders, center, scale):
+        value, adv, lower, stats = confirmed_targets(base, groups, extra, refined, self.mass.cpu().numpy())
+        self.advantage = torch.as_tensor(adv / scale, device=self.device, dtype=torch.float32)
+        self.duel = torch.as_tensor(groups[:, [0, 2]], dtype=torch.long, device=self.device)
+        gain = np.where(outsiders, np.maximum(lower, 0.), 0.)
+        self.gain = torch.as_tensor(gain / scale, dtype=torch.float32, device=self.device)
+        self.stats.update(stats, outsider_confirmed=int((gain > 0).sum()),
+                          outsider_confirmed_rate=float((gain > 0).sum()/max(1, outsiders.sum())))
         return torch.as_tensor((value-center)/scale, dtype=torch.float32, device=self.device)
 
     def surrogate(self, new, idx):

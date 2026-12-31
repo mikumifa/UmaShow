@@ -74,6 +74,41 @@ CUDA_VISIBLE_DEVICES=4,5,6,7 bash training/uaf/run_adaptive.sh \
 
 比较两组时使用相同步数的 `fresh/vs_start` 及配对区间。重新启动后的 `progress.jsonl` 中，首条 `elapsed_seconds` 是启动基线评测之后的首轮训练时间，后续相邻两条之差还包含上一轮的存盘和定期评测。
 
+### 普通 PPO 与搜索策略蒸馏
+
+使用 [run_search_distill.sh](run_search_distill.sh) 从同一个历史检查点启动。默认用四张卡，推演预算和自适应配对组相同。
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash training/uaf/run_search_distill.sh \
+  training/uaf/runs/tree-v1/ppo-search-distill-128-d256
+```
+
+每轮先由当前策略采集 192 局完整育成。普通 PPO 的采样动作、行为概率、优势和价值目标全部沿用真实主轨迹。另从 128 局各抽一个盘面，对所有合法动作初筛、独立复评并按难度追加预算。分支只产生策略标签。更新前策略保持不变，下一轮重新生成标签。旧的 `distilled.pt` 仅作评测参照，训练中没有固定教师的 KL 约束。
+
+复评用相同随机条件比较每个动作和模型首选的终分。以配对均分差 Δ 和标准误 SE 构造软标签 `softmax((Δ - 2 × SE) / 50)`，非法动作的目标概率为零。初筛结果只影响预算分配。惩罚系数和温度是可调的启发式参数，首选对自身的差值和标准误均为零。这个规则会偏向首选，不能用来宣称动作显著胜出。交叉熵不再按行为概率加权，因此模型原本很少选的动作也能收到梯度。
+
+策略损失默认使用 0.5 倍 PPO 裁剪项和 0.5 倍搜索交叉熵，实际梯度贡献取决于各项的尺度。价值损失和熵奖励单独计算，所有项共用 Adam 更新、梯度裁剪和 PPO 的 KL 提前停止。可用 `--pair-weight`、`--search-temperature`、`--search-se-penalty` 调参。续训时需要匹配检查点中的训练目标和参数。
+
+* `search_distill/teacher_entropy` 和 `teacher_kl` 衡量搜索标签的熵及其相对采样策略的 KL 散度。`cross_entropy` 记录优化时的交叉熵。
+* `search_distill/change_rate` 是搜索标签首选与模型首选不同的盘面比例。`outside_top3_rate` 和 `outside_top3_mass` 分别统计搜索首选落在模型前三名之外的频率和这些动作的总目标概率。
+* `paired/confirmed_fraction` 只统计选中盘面的合法动作复评覆盖率。用 `paired/decision_coverage` 看所有主轨迹决策中有多少接受了搜索。
+
+### 区分采样表现和贪心表现
+
+训练时每步按策略概率采样，`train/score` 是每轮 192 局的均分。熵降低时，单靠减少随机选错动作，采样分就可能提高。贪心评测每步选择最高概率动作。两者应分别与起点在相同选法下比较。
+
+* `fixed` 复用同一批 3,072 局选择检查点。起点也曾通过这批局筛选，`fixed/vs_start` 有选择偏差。
+* `fresh` 每次用新种子。相同步数的各组复用相同的 3,072 局，模型与起点在相同角色、配卡和环境种子下配对。查看 `fresh/vs_start`、`fresh/vs_start_low95`、`fresh/vs_start_high95`。不要用最高的 fresh 分数选模型。
+* [policy_eval.py](policy_eval.py) 针对指定检查点额外抽取 12,288 局，六套卡组各 2,048 局。采样与贪心都使用 FP32 推理，采样温度为 1，并在模型间共享动作采样随机流。训练使用 BF16。每个里程碑使用独立种子，和最终测试分开。输出 `pairs.npz` 和 `metrics.json`，含分卡组、原卡组和换卡结果，以及分数的第 10、90 百分位。胜率按候选终分高于起点的局数占比计算。`greedy_minus_sample.vs_start` 是贪心提升减去采样提升。区间以一局为单位，按单次比较计算，不覆盖多次挑选最优结果带来的偏差。
+* 另取 1,536 局起点策略采样的决策，比较两模型在相同状态上的平均熵。只调起点温度，使其平均熵匹配候选，保持动作排序不变。再用同一批 12,288 局测候选相对这个对照的采样分差 `sample_vs_matched.vs_start`。平均熵匹配仅对校准集成立，不能保证两者在各自实际访问的每个盘面上熵都相等。
+* 正式训练结束后再用 12,288 局独立测试验证 fixed 选出的检查点。另用 1,536 局测全程树搜索和集成。`test_tree/vs_greedy` 衡量同一模型加搜索的收益。
+
+```bash
+CUDA_VISIBLE_DEVICES=3 .venv/bin/python training/uaf/policy_eval.py \
+  training/uaf/runs/tree-v1/ppo-search-distill-128-d256/update-32.pt \
+  --out training/uaf/runs/policy-eval/ppo-search-distill-128-d256/32
+```
+
 ### 固定推演量的实测结果
 
 在 A800 80 GB 和双路 Xeon Platinum 8358 上按上述单轮试跑命令改变卡数。每卡 2 条流，每条流 8 个模拟线程，推理批大小 1,024。每档实际推演 524,288 次，包括首步共 17,367,040 个分支决策。每档执行 14 次 Adam 更新，更新后的全部模型参数和 Adam 状态逐项相同。

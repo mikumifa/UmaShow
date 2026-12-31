@@ -43,7 +43,9 @@ def advantages(values, valid, final, gae_lambda=.95):
 
 @torch.no_grad()
 def play(env, model, count, seed, temperature=None, *, center=38000, scale=2000, bf16=False,
-         gae_lambda=.95, branches=None):
+         gae_lambda=.95, branches=None, eval_generator=None):
+    if temperature and eval_generator is not None:
+        raise ValueError("The evaluation generator cannot be used during training")
     if branches is not None and temperature != 1.:
         raise ValueError("Paired rollouts use the untempered behavior policy")
     env.reset(count, seed)
@@ -63,7 +65,8 @@ def play(env, model, count, seed, temperature=None, *, center=38000, scale=2000,
             value = (output[:, 53] * 300 + (38000 - center)) / scale
             trajectory.append((x, action, logp.gather(1, action).squeeze(1), value))
         else:
-            action = logits.argmax(1)
+            action = (logits.argmax(1) if eval_generator is None else
+                      torch.multinomial(logits.softmax(1), 1, generator=eval_generator).flatten())
             errors.append((x[:, 6:59].any(1), output[:, 53] * 300 + 38000))
         metrics = env.step(action.flatten().int().cpu().numpy())
         if (metrics[:, 0] > 0).all():
@@ -80,8 +83,8 @@ def play(env, model, count, seed, temperature=None, *, center=38000, scale=2000,
     valid = states[:, :, 6:59].any(2)
     score = torch.as_tensor(metrics[:, 0], device=device, dtype=torch.float32)
     final = (score - center) / scale
-    if branches is not None:
-        continuation = branches.finish(count, center, scale)
+    continuation = branches.finish(count, center, scale) if branches is not None else None
+    if continuation is not None:
         raw = raw_advantages(values, valid, final, gae_lambda, continuation)[valid]
         branches.adv_scale = raw.std(unbiased=False).clamp_min(1e-5)
         adv = (raw - raw.mean()) / branches.adv_scale

@@ -55,7 +55,7 @@ def optimize(net, optimizer, batch, args, lr, *, anchor=None, anchor_weight=0., 
                 ratio = diff.exp()
                 policy = -torch.minimum(ratio * advantage, ratio.clamp(0.8, 1.2) * advantage).mean()
                 entropy = -(logp.exp() * logp).sum(1).mean()
-                mean_target = batch[5][idx] if branches is not None else None
+                mean_target = batch[5][idx] if len(batch) > 5 else None
                 critic, mse, categorical = score_loss(values, histogram, final, mean_target)
                 loss = (1. - mix) * policy - args.entropy * entropy + critic
                 if anchor is not None and anchor_weight > 0.:

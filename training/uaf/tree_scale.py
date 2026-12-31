@@ -1,6 +1,7 @@
 """Continue a trained UAF Transformer with on-policy PPO and paired search improvement."""
 import argparse
 import copy
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -52,6 +53,10 @@ def options():
     p.add_argument("--pair-batch", type=int, default=1024, help="Rows per CUDA graph replay")
     p.add_argument("--adaptive-pairs", action="store_true",
                    help="Screen and independently confirm all legal actions within the four-slot budget")
+    p.add_argument("--search-distill", action="store_true",
+                   help="Combine ordinary PPO with cross-entropy on independently confirmed search returns")
+    p.add_argument("--search-temperature", type=float, default=50., help="Soft target temperature in points")
+    p.add_argument("--search-se-penalty", type=float, default=2., help="Penalty in paired standard errors")
     p.add_argument("--distilled-anchor", type=Path, help="Frozen reference checkpoint for paired PPO")
     p.add_argument("--distilled-eval-only", action="store_true",
                    help="Keep the distilled baseline for evaluation but disable its KL loss throughout PPO")
@@ -76,6 +81,10 @@ def options():
     if not 0. <= args.gae_lambda <= 1. or not 0. < args.pair_weight < 1.:
         p.error("Invalid GAE or paired loss settings")
     four = args.pair_candidates == 4
+    if args.search_distill and (not args.adaptive_pairs or not args.distilled_eval_only or
+                                not 0 < args.search_temperature < float("inf") or
+                                not 0 <= args.search_se_penalty < float("inf")):
+        p.error("Search distillation requires adaptive pairs, eval-only reference and valid score settings")
     if args.adaptive_pairs and (not four or not args.pair_gpus or args.repeats < 1024 or args.repeats % 32):
         p.error("Adaptive pairs need four slots, CUDA graph workers and a multiple of 32 >= 1024 repeats")
     if (args.pair_gpus < 0 or not 1 <= args.pair_threads <= 256 or
@@ -150,6 +159,9 @@ def main():
                 signature["pair_batch"] = args.pair_batch
             if args.adaptive_pairs:
                 signature["adaptive_pairs"] = 1
+            if args.search_distill:
+                signature.update(search_distill=1, search_temperature=args.search_temperature,
+                                 search_se_penalty=args.search_se_penalty)
     if duration or paired:
         signature.update(distill_updates=duration, distill_lr=args.distill_lr, teacher_temp=args.teacher_temp,
                          lr=args.lr, entropy=args.entropy, batch_size=args.batch_size, micro_batch=args.micro_batch)
@@ -297,7 +309,11 @@ def main():
         with_distilled(before, args.eval_games, fixed_seed)
     pool = None
     branch_type = Branches
-    if args.adaptive_pairs:
+    if args.search_distill:
+        from search_distill import SearchDistillBranches
+        branch_type = partial(SearchDistillBranches, temperature=args.search_temperature,
+                              penalty=args.search_se_penalty)
+    elif args.adaptive_pairs:
         from adaptive import AdaptiveBranches
         branch_type = AdaptiveBranches
     if args.pair_gpus:
@@ -353,6 +369,13 @@ def main():
         train.update(score=metrics[:, 0].mean(), memory_mib=torch.cuda.max_memory_reserved()/1024**2)
         phase = "paired_ppo" if paired else "distill" if i <= duration else "ppo"
         decision_count = {"total_steps": steps} if duration or paired else {"ppo_steps": steps}
+        if args.search_distill:
+            phase = "ppo_search_distill"
+            labels = dict(branches.distill_stats, weight=args.pair_weight,
+                          cross_entropy=branches.stats["policy_loss"])
+            decision_count["search_distill"] = labels
+            for key, value in labels.items():
+                writer.add_scalar(f"search_distill/{key}", value, i)
         if branches is not None:
             decision_count["paired"] = branches.stats
             for key, value in branches.stats.items():

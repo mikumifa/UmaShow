@@ -191,6 +191,9 @@ class Branches(Tree):
         self.states = torch.stack(xs)
         logp = torch.stack(old)
         means = self.estimate(logp, selected, center, scale)
+        if means is None:
+            # Search distillation contributes policy labels only.
+            return None
         turns[list(rows)] = torch.as_tensor(times, device=self.device)
         estimates[list(rows)] = means
         # Keep some of the original suffix as well. The blend is used only
