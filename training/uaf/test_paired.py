@@ -3,16 +3,27 @@ import ctypes as ct
 import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
 from env import Careers, ROOT
 from paired import Branches, clipped_loss, paired_targets, stratify
-from rollout_pool import RolloutPool
+from rollout_pool import RolloutPool, cpu_sets
 from train import legal_logits, play, raw_advantages
 from transformer import UafTransformer
 from tree_scale import ppo_anchor
+
+
+class TestCpuSets(unittest.TestCase):
+    @patch("os.sched_getaffinity", return_value={0, 1, 2, 3, 8, 9, 10, 11}, create=True)
+    def test_one_disjoint_group_per_gpu(self, _):
+        self.assertEqual(cpu_sets(None, 2), [None, None])
+        self.assertEqual(cpu_sets("0-1,8,9;2-3,10-11", 2), [{0, 1, 8, 9}, {2, 3, 10, 11}])
+        for spec in ("2-3", "0-1;1-3", "2;8-7", "0;4", "0;"):
+            with self.assertRaises(ValueError):
+                cpu_sets(spec, 2)
 
 
 class TestPpoAnchor(unittest.TestCase):
@@ -222,12 +233,16 @@ class TestPairedNative(unittest.TestCase):
                          "BF16 CUDA required")
     @torch.no_grad()
     def test_cuda_graph_uses_updated_weights_and_partial_batches(self):
+        self.check_cuda_pool(False)
+        self.check_cuda_pool(True)
+
+    def check_cuda_pool(self, fast):
         if not hasattr(self.env.native, "uaf_paired4_parallel"):
             self.skipTest("Rebuild uaf_env for parallel simulation")
         self.env.reset(4, 9123)
         net = UafTransformer(64, 1).cuda()
         n = min(2, torch.cuda.device_count())
-        pool = RolloutPool(self.env, net, n, 1, 64, streams=2)
+        pool = RolloutPool(self.env, net, n, 1, 256 if fast else 64, streams=2, fast=fast)
         try:
             b = Branches(self.env, net, 4, 9123, 2, 99, True, candidates=4, pool=pool)
             b.schedule = {0: [0, 3]}
@@ -251,13 +266,30 @@ class TestPairedNative(unittest.TestCase):
             np.testing.assert_array_equal(grouped, after[rows, :32])
             pool.simulate(b, seeds[rows], actions[rows], ids[rows], grouped, grouped=True, devices=1)
             np.testing.assert_array_equal(grouped, after[rows, :32])
+            if fast:
+                self.assertIs(pool.workers[0].net, pool.workers[1].net)
+                self.assertIsNot(pool.workers[0].net, net)
+                self.assertEqual(net.policy[-1].weight.dtype, torch.float32)
+                worker = pool.workers[0]
+                with torch.cuda.stream(worker.stream):
+                    for rows in (64, 65, 129, 193, 257):
+                        src = np.tile(x.cpu().numpy(), (65, 1))[:rows]
+                        dst = np.empty((rows, 56), dtype=np.float32)
+                        worker.predict(src, dst)
+                        with torch.autocast("cuda", dtype=torch.bfloat16):
+                            full = net(x.repeat(64, 1))[:, :53].cpu().numpy()
+                            expected = np.tile(full, (2, 1))[:rows]
+                        np.testing.assert_array_equal(expected, dst[:, :53])
+                        self.assertFalse(dst[:, 53:].any())
             for worker in pool.workers:
                 with torch.cuda.device(worker.device), torch.cuda.stream(worker.stream):
                     src = x.cpu().numpy()
                     dst = np.empty((len(src), 56), dtype=np.float32)
                     worker.predict(src, dst)
                     with torch.autocast("cuda", dtype=torch.bfloat16):
-                        expected = worker.net(worker.x)[:len(src)].cpu().numpy()
+                        expected = net(worker.x.to("cuda:0"))[:len(src)].cpu().numpy()
+                    if fast:
+                        expected[:, 53:] = 0.
                     np.testing.assert_array_equal(expected, dst)
         finally:
             pool.close()

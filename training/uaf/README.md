@@ -93,6 +93,24 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 bash training/uaf/run_search_distill.sh \
 * `search_distill/change_rate` 是搜索标签首选与模型首选不同的盘面比例。`outside_top3_rate` 和 `outside_top3_mass` 分别统计搜索首选落在模型前三名之外的频率和这些动作的总目标概率。
 * `paired/confirmed_fraction` 只统计选中盘面的合法动作复评覆盖率。用 `paired/decision_coverage` 看所有主轨迹决策中有多少接受了搜索。
 
+### 八卡推演与 CPU 亲和性
+
+`--fast-rollouts` 只改变分支推理。每张卡上的多条 CUDA 流共用一份只读策略副本，线性层权重以 BF16 常驻显存，归一化层保留 FP32。推演只计算 53 个动作的 logits，返回给模拟器的后三列补零。主轨迹和 PPO 仍使用完整模型。每批推演开始前先同步权重，全部分支结束后再更新模型。
+
+不同盘面和不同随机流可以并行。分配任务时按照抓取盘面的回合数，把长短不同的育成分给各条流。每条流有独立的输入输出缓冲区和 CUDA 图，CPU 模拟可以和其他流的推理重叠。初筛结束后才能分配复评预算，复评完成后才能生成本轮的策略标签。
+
+以下示例适用于两颗各 32 个物理核的 CPU，超线程编号比对应物理核大 64，GPU 0–3 靠近第一颗 CPU，GPU 4–7 靠近第二颗 CPU。先用 `lscpu -e=CPU,CORE,NODE` 和 `nvidia-smi topo -m` 核对机器拓扑。可省略 `--pair-cpu-sets` 由系统调度。指定时按可见 GPU 顺序填写每张卡的 Linux CPU 列表，用分号分隔，列表不能重叠。
+
+```bash
+groups='0-7,64-71;8-15,72-79;16-23,80-87;24-31,88-95;32-39,96-103;40-47,104-111;48-55,112-119;56-63,120-127'
+CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 bash training/uaf/run_search_distill.sh \
+  training/uaf/runs/tree-v1/ppo-search-distill-128-d256-fast8 \
+  --pair-gpus 8 --pair-streams 4 --pair-threads 4 --pair-batch 1024 \
+  --fast-rollouts --pair-cpu-sets "$groups"
+```
+
+续训时另选新目录并追加 `--resume 旧目录/latest.pt --tensorboard 原始目录/tensorboard`。硬件配置可调整，推理批大小会影响数值复现，需与检查点一致。使用相邻 `progress.jsonl` 记录的 `elapsed_seconds` 差值评估整步速度。单独统计定期评测和进程恢复的耗时。每个工作线程的推理和模拟时间会与其他线程重叠，不能把这些时间相加作为整步耗时。
+
 ### 区分采样表现和贪心表现
 
 训练时每步按策略概率采样，`train/score` 是每轮 192 局的均分。熵降低时，单靠减少随机选错动作，采样分就可能提高。贪心评测每步选择最高概率动作。两者应分别与起点在相同选法下比较。

@@ -80,7 +80,7 @@ class UafTransformer(DeployableModel):
         board = torch.cat((sites, colors, career[:, None]), 1)
         return torch.cat((board + self.roles.to(board.dtype), cards), 1)
 
-    def predict(self, x):
+    def _policy(self, x):
         encoded = self.encoder(self.records(x))
         global_state = torch.cat((encoded[:, 8], encoded.mean(1)), 1)
         context = self.global_context(global_state)[:, None]
@@ -91,6 +91,14 @@ class UafTransformer(DeployableModel):
         other = self.other.to(context.dtype).expand(x.shape[0], -1, -1)
         options = torch.cat((options.flatten(1, 2), other), 1) + context
         logits = self.policy(options).squeeze(-1).float()
+        return logits, options, global_state
+
+    def rollout_policy(self, x):
+        # uaf_paired4_parallel reads only the logits, with a 56-float row stride.
+        return F.pad(self._policy(x)[0], (0, 3))
+
+    def predict(self, x):
+        logits, options, global_state = self._policy(x)
         available = options.masked_fill(x[:, 6:59, None] == 0, -1e4).amax(1)
         available = torch.where(x[:, 6:59].sum(1, keepdim=True) > 0, available, 0.)
         summary = self.critic(torch.cat((global_state, available), 1))

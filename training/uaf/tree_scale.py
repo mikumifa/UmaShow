@@ -51,6 +51,9 @@ def options():
     p.add_argument("--pair-threads", type=int, default=1, help="CPU simulation threads per stream")
     p.add_argument("--pair-streams", type=int, default=1, help="Overlapping rollout batches per GPU")
     p.add_argument("--pair-batch", type=int, default=1024, help="Rows per CUDA graph replay")
+    p.add_argument("--fast-rollouts", action="store_true",
+                   help="Share one policy-only BF16 inference replica per GPU")
+    p.add_argument("--pair-cpu-sets", help="Semicolon-separated Linux CPU lists, one per visible GPU")
     p.add_argument("--adaptive-pairs", action="store_true",
                    help="Screen and independently confirm all legal actions within the four-slot budget")
     p.add_argument("--search-distill", action="store_true",
@@ -81,6 +84,8 @@ def options():
     if not 0. <= args.gae_lambda <= 1. or not 0. < args.pair_weight < 1.:
         p.error("Invalid GAE or paired loss settings")
     four = args.pair_candidates == 4
+    if (args.fast_rollouts or args.pair_cpu_sets) and not args.pair_gpus:
+        p.error("Fast rollouts and worker affinity require GPU workers")
     if args.search_distill and (not args.adaptive_pairs or not args.distilled_eval_only or
                                 not 0 < args.search_temperature < float("inf") or
                                 not 0 <= args.search_se_penalty < float("inf")):
@@ -318,7 +323,8 @@ def main():
         branch_type = AdaptiveBranches
     if args.pair_gpus:
         from rollout_pool import RolloutPool
-        pool = RolloutPool(env, net, args.pair_gpus, args.pair_threads, args.pair_batch, args.pair_streams)
+        pool = RolloutPool(env, net, args.pair_gpus, args.pair_threads, args.pair_batch, args.pair_streams,
+                           fast=args.fast_rollouts, affinity=args.pair_cpu_sets)
     started = time.monotonic()
     for i in range(offset+1, args.updates+1):
         branches = None

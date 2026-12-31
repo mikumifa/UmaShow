@@ -1,6 +1,7 @@
 """Read-only parallel continuations for one on-policy PPO batch."""
 import copy
 import ctypes as ct
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 
@@ -11,15 +12,39 @@ import torch
 from tree import _Predict
 
 
+def cpu_sets(spec, gpus):
+    """One explicit Linux CPU list per visible GPU, in CUDA device order."""
+    if not spec:
+        return [None] * gpus
+    groups = []
+    allowed = os.sched_getaffinity(0)
+    for group in spec.split(";"):
+        selected = set()
+        for token in group.split(","):
+            lo, sep, hi = token.partition("-")
+            a, b = int(lo), int(hi if sep else lo)
+            if not 0 <= a <= b <= max(allowed):
+                raise ValueError("Invalid CPU range")
+            selected.update(range(a, b+1))
+        if not selected <= allowed or any(selected & prior for prior in groups):
+            raise ValueError("Overlapping or unavailable rollout CPUs")
+        groups.append(selected)
+    if len(groups) != gpus:
+        raise ValueError("Expected one CPU group per GPU")
+    return groups
+
+
 class _Worker:
     """One CUDA graph per stream. Only the simulator advances the RNG."""
 
     @torch.no_grad()
-    def __init__(self, source, index, batch):
+    def __init__(self, source, index, batch, replica=None, cpus=None):
         self.device = torch.device("cuda", index)
         self.batch = batch
         with torch.cuda.device(self.device):
-            self.net = source if index == 0 else copy.deepcopy(source).to(self.device)
+            self.shared = replica is not None
+            self.net = replica if self.shared else (source if index == 0 else copy.deepcopy(source).to(self.device))
+            forward = self.net.rollout_policy if self.shared else self.net
             self.stream = torch.cuda.Stream(device=self.device)
             self.x = torch.zeros((batch, 2249), device=self.device)
             self.graph = torch.cuda.CUDAGraph()
@@ -29,11 +54,17 @@ class _Worker:
                 # would silently leave all later iterations on the initial policy.
                 with torch.autocast("cuda", dtype=torch.bfloat16, cache_enabled=False):
                     for _ in range(3):
-                        self.net(self.x)
+                        forward(self.x)
                     with torch.cuda.graph(self.graph, stream=self.stream):
-                        self.y = self.net(self.x)
+                        self.y = forward(self.x)
             self.stream.synchronize()
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"uaf-{index}")
+
+        def bind():
+            if cpus is not None:
+                # OpenMP threads inherit this mask at their first parallel region.
+                os.sched_setaffinity(0, cpus)
+
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"uaf-{index}", initializer=bind)
         self.capacity = 0
 
     def predict(self, src, dst):
@@ -60,7 +91,7 @@ class _Worker:
         started = time.perf_counter()
         self.seconds, self.rows = 0., 0
         with torch.cuda.device(self.device), torch.cuda.stream(self.stream):
-            if self.net is not source:
+            if not self.shared and self.net is not source:
                 self.net.load_state_dict(source.state_dict())
             self.stream.synchronize()
             ready = time.perf_counter()
@@ -76,7 +107,7 @@ class _Worker:
 class RolloutPool:
     """Partition the repeat axis. Each block has exactly one writer."""
 
-    def __init__(self, env, net, gpus, threads, batch, streams=1):
+    def __init__(self, env, net, gpus, threads, batch, streams=1, *, fast=False, affinity=None):
         self.net = net
         self.threads = threads
         self.fn = env.native.uaf_paired4_parallel
@@ -85,7 +116,20 @@ class RolloutPool:
         self.fn.argtypes = [ct.c_int, ndpointer(np.uint64, flags="C_CONTIGUOUS"), ints, ct.c_int,
                             ints, ct.c_int, ct.c_int, _Predict, ints]
         self.gpus, self.streams = gpus, streams
-        self.workers = [_Worker(net, i, batch) for i in range(gpus) for _ in range(streams)]
+        groups = cpu_sets(affinity, gpus)
+        self.replicas = []
+        self.workers = []
+        for i in range(gpus):
+            replica = None
+            if fast:
+                # Every graph on this GPU reads the same frozen policy. Keep
+                # layer norms in FP32 and cast linear weights only on refresh.
+                replica = copy.deepcopy(net).to(torch.device("cuda", i)).eval().requires_grad_(False)
+                for module in replica.modules():
+                    if isinstance(module, torch.nn.Linear):
+                        module.bfloat16()
+                self.replicas.append(replica)
+            self.workers.extend(_Worker(net, i, batch, replica, groups[i]) for _ in range(streams))
 
     def close(self):
         for w in self.workers:
@@ -107,13 +151,32 @@ class RolloutPool:
                 raise ValueError("Expected nonempty groups of 32 four-action rollouts")
             count = min(count, len(actions))
             chunks = ((len(actions) + 64*count - 1) // (64*count)) * count
-            blocks = [(slice(i*len(actions)//chunks, (i+1)*len(actions)//chunks), 0, 32)
-                      for i in range(chunks)]
+            if self.replicas:
+                # Early snapshots have longer continuations. Spread them evenly
+                # across streams, pairing early and late rows to limit stragglers.
+                turns = np.asarray([record[0] for record in branches.records])
+                order = np.argsort(turns[selected], kind="stable")
+                for start in range(count, len(order), 2 * count):
+                    order[start:start+count] = order[start:start+count][::-1]
+                portions = [np.array_split(order[i::count], chunks // count) for i in range(count)]
+                blocks = [(rows, 0, 32) for wave in zip(*portions) for rows in wave]
+            else:
+                blocks = [(slice(i*len(actions)//chunks, (i+1)*len(actions)//chunks), 0, 32)
+                          for i in range(chunks)]
         else:
             blocks = [(slice(None), offset, min(32, branches.repeats-offset))
                       for offset in range(0, branches.repeats, 32)]
             if count > len(blocks):
                 raise ValueError("Need at least one repeat block per stream")
+        if self.replicas:
+            # All readers from the previous call have finished. Update once
+            # per GPU in place so the captured addresses remain valid.
+            state = self.net.state_dict()
+            for i, replica in enumerate(self.replicas[:devices]):
+                with torch.cuda.device(i):
+                    replica.load_state_dict(state)
+                    torch.cuda.current_stream().synchronize()
+        ready = time.perf_counter()
         jobs = [w.executor.submit(w.run, self.net, blocks[i::count],
                                   branches, self.fn, self.threads, seeds, actions, selected, out)
                 for i, w in enumerate(self.workers[:count])]
@@ -126,4 +189,4 @@ class RolloutPool:
                     rollouts_per_second=out.size/elapsed,
                     mean_worker_prediction_seconds=sum(prediction)/count,
                     mean_worker_simulator_seconds=sum(simulation)/count,
-                    mean_worker_refresh_seconds=sum(refresh)/count)
+                    mean_worker_refresh_seconds=sum(refresh)/count + (ready-started if self.replicas else 0.))
