@@ -190,14 +190,21 @@ class Branches(Tree):
         times, rows, xs, old = zip(*records)
         self.states = torch.stack(xs)
         logp = torch.stack(old)
+        means = self.estimate(logp, selected, center, scale)
+        turns[list(rows)] = torch.as_tensor(times, device=self.device)
+        estimates[list(rows)] = means
+        # Keep some of the original suffix as well. The blend is used only
+        # through the root for V, and strictly before the root for GAE.
+        return turns, estimates, .75
+
+    def estimate(self, logp, selected, center, scale):
+        n = len(logp)
         self.actions, self.mass = stratify(logp, self.generator, self.candidates)
         self.old = logp.gather(1, self.actions)
         seeds = self.rng.bit_generator.random_raw(n)
         results = self.simulate(seeds, self.actions.cpu().numpy(), selected)
         scores = torch.from_numpy(results).to(self.device, dtype=torch.float32)
         means, self.advantage = paired_targets((scores - center) / scale, self.mass)
-        turns[list(rows)] = torch.as_tensor(times, device=self.device)
-        estimates[list(rows)] = means
         gap = results[:, :, 1] - results[:, :, 0]
         paired_var = gap.var(1, ddof=1).mean()
         independent_var = results[:, :, :2].var(1, ddof=1).sum(1).mean()
@@ -207,9 +214,7 @@ class Branches(Tree):
                           gap_se=float(np.sqrt(paired_var / self.repeats)),
                           independent_gap_se=float(np.sqrt(independent_var / self.repeats)),
                           variance_ratio=float(paired_var / max(1e-8, independent_var)))
-        # Keep some of the original suffix as well. The blend is used only
-        # through the root for V, and strictly before the root for GAE.
-        return turns, estimates, .75
+        return means
 
     def partitions(self, count):
         order = torch.randperm(self.stats["roots"], generator=self.generator, device=self.device)
@@ -220,4 +225,7 @@ class Branches(Tree):
         with torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=self.bf16):
             output = model(x)
         new = legal_logits(x, output).log_softmax(1).gather(1, self.actions[idx])
+        return self.surrogate(new, idx)
+
+    def surrogate(self, new, idx):
         return clipped_loss(new, self.old[idx], self.mass[idx], self.advantage[idx] / self.adv_scale)

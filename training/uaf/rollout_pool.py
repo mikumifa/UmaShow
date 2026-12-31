@@ -59,18 +59,17 @@ class _Worker:
     def run(self, source, blocks, branches, fn, threads, seeds, actions, selected, out):
         started = time.perf_counter()
         self.seconds, self.rows = 0., 0
-        n = len(actions)
         with torch.cuda.device(self.device), torch.cuda.stream(self.stream):
             if self.net is not source:
                 self.net.load_state_dict(source.state_dict())
             self.stream.synchronize()
             ready = time.perf_counter()
-            for offset in blocks:
-                size = min(32, branches.repeats - offset)
+            for rows, offset, size in blocks:
+                n = len(actions[rows])
                 block = np.empty((n, size, 4), dtype=np.int32)
-                branches._call(fn, seeds, actions, size, selected, offset, threads, block,
+                branches._call(fn, seeds[rows], actions[rows], size, selected[rows], offset, threads, block,
                                count=n, outputs=1, predict=self.predict)
-                out[:, offset:offset+size] = block
+                out[rows, offset:offset+size] = block
         return self.rows, self.seconds, time.perf_counter()-ready-self.seconds, ready-started
 
 
@@ -92,16 +91,30 @@ class RolloutPool:
         for w in self.workers:
             w.executor.shutdown(wait=True)
 
-    def simulate(self, branches, seeds, actions, selected, out, *, devices=None):
+    def simulate(self, branches, seeds, actions, selected, out, *, devices=None, grouped=False):
         if branches.models[0] is not self.net:
             raise ValueError("Rollout pool belongs to a different PPO model")
         started = time.perf_counter()
         torch.cuda.current_stream(0).synchronize()
         devices = self.gpus if devices is None else devices
         count = devices * self.streams
-        if not 1 <= count <= min(len(self.workers), (branches.repeats+31)//32):
-            raise ValueError("Need at least one repeat block per stream")
-        jobs = [w.executor.submit(w.run, self.net, range(i*32, branches.repeats, count*32),
+        if not 1 <= count <= len(self.workers):
+            raise ValueError("Invalid number of rollout workers")
+        if grouped:
+            # Each row has its own seed and 32 paired draws. Split rows across
+            # streams without changing the random stream or output order.
+            if out.shape != (len(actions), 32, 4) or not len(actions):
+                raise ValueError("Expected nonempty groups of 32 four-action rollouts")
+            count = min(count, len(actions))
+            chunks = ((len(actions) + 64*count - 1) // (64*count)) * count
+            blocks = [(slice(i*len(actions)//chunks, (i+1)*len(actions)//chunks), 0, 32)
+                      for i in range(chunks)]
+        else:
+            blocks = [(slice(None), offset, min(32, branches.repeats-offset))
+                      for offset in range(0, branches.repeats, 32)]
+            if count > len(blocks):
+                raise ValueError("Need at least one repeat block per stream")
+        jobs = [w.executor.submit(w.run, self.net, blocks[i::count],
                                   branches, self.fn, self.threads, seeds, actions, selected, out)
                 for i, w in enumerate(self.workers[:count])]
         # Even on failure, all readers must finish before another env.reset().

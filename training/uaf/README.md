@@ -45,6 +45,35 @@ CUDA_VISIBLE_DEVICES=-1 .venv/bin/python training/uaf/serve_tensorboard.py \
   --host 127.0.0.1 --port 6007 --logdir training/uaf/runs/tree-v1 --reload_interval 10
 ```
 
+### 自适应配对 PPO
+
+[run_adaptive.sh](run_adaptive.sh) 从相同起点采集 192 局，抽取 128 个不同育成的决策盘面。每轮总预算为 128 × 4 × 1,024 = 524,288 次推演。这里的 4 是一次配对推演的槽位数，1,024 是平均预算。实际参评动作数由每个盘面的 53 维合法动作掩码决定。每条分支仍按当轮策略采样至结算。
+
+1. **初筛**时每个合法动作跑 32 次。同盘面所有动作使用相同的随机流，按四个一组打包。不满一组时用首选补齐，补位消耗预算但不重复计入统计。
+2. **分配预算**时保留策略前两名、前三名之外初筛均分最高的动作，以及剩余动作中初筛均分最高的一项。按候选中前两名的配对分差和标准误判断难度。每个有备选的盘面至少追加四组，每组 32 次，剩余组数按难度排名分配。分差小且波动大的盘面分得更多。
+3. **独立复评**时所有合法动作换一组种子再跑 32 次，入围动作按分配结果继续加样。初筛分数不进入训练目标。各动作均分按当轮策略概率加权得到价值目标。策略优势使用对首选的配对分差，再减去该分差的策略期望。每个盘面的损失权重与复评次数无关。
+4. **PPO 更新**保留原主轨迹。对初筛选出的前三名之外的动作，若独立复评领先首选超过 2.58 个配对标准误，额外加入裁剪后的成对偏好损失。强度按扣除阈值后的分差归一化，上限为 1，系数为配对损失的 0.25。配对项仍在主策略损失中占 5%。该阈值用于控制学习信号，不能当作多重比较校正后的统计结论。
+5. **训练后搜索**沿用定期树搜索和最终检查点评测。用 `tree/vs_greedy` 检查全程搜索相对同一模型直接选动作的得分变化。初筛结果不会替代 PPO 实际执行的动作。
+
+```bash
+# 八卡机器并行跑两个实验。以下命令分别在两个终端执行。
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash training/uaf/run_paired_2048.sh \
+  training/uaf/runs/tree-v1/paired-64x4x2048-d256 --pair-gpus 4 --pair-streams 2 --pair-threads 8
+CUDA_VISIBLE_DEVICES=4,5,6,7 bash training/uaf/run_adaptive.sh \
+  training/uaf/runs/tree-v1/adaptive-128-d256 --pair-gpus 4 --pair-streams 2 --pair-threads 8
+```
+
+| TensorBoard 指标 | 含义 |
+| --- | --- |
+| `paired/decision_coverage` | 获得额外推演的盘面占全部主轨迹决策的比例。 |
+| `paired/legal_actions` | 选中盘面上合法的盘面与动作组合总数，排除补位。 |
+| `paired/screened_fraction`、`paired/confirmed_fraction` | 选中盘面的合法动作初筛和复评覆盖率，均应为 1。 |
+| `paired/screen_rollouts`、`paired/refine_rollouts` | 初筛和追加的推演次数。复评的基础预算与初筛相等。 |
+| `paired/min_final_repeats`、`paired/max_final_repeats` | 各盘面入围动作复评次数的最小值和最大值。 |
+| `paired/outsider_confirmed_rate` | 具备四个或更多合法动作的盘面中，第三名以外的挑战者通过独立复评阈值的比例。 |
+
+比较两组时使用相同步数的 `fresh/vs_start` 及配对区间。重新启动后的 `progress.jsonl` 中，首条 `elapsed_seconds` 是启动基线评测之后的首轮训练时间，后续相邻两条之差还包含上一轮的存盘和定期评测。
+
 ### 固定推演量的实测结果
 
 在 A800 80 GB 和双路 Xeon Platinum 8358 上按上述单轮试跑命令改变卡数。每卡 2 条流，每条流 8 个模拟线程，推理批大小 1,024。每档实际推演 524,288 次，包括首步共 17,367,040 个分支决策。每档执行 14 次 Adam 更新，更新后的全部模型参数和 Adam 状态逐项相同。

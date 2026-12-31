@@ -50,6 +50,8 @@ def options():
     p.add_argument("--pair-threads", type=int, default=1, help="CPU simulation threads per stream")
     p.add_argument("--pair-streams", type=int, default=1, help="Overlapping rollout batches per GPU")
     p.add_argument("--pair-batch", type=int, default=1024, help="Rows per CUDA graph replay")
+    p.add_argument("--adaptive-pairs", action="store_true",
+                   help="Screen and independently confirm all legal actions within the four-slot budget")
     p.add_argument("--distilled-anchor", type=Path, help="Frozen reference checkpoint for paired PPO")
     p.add_argument("--distilled-eval-only", action="store_true",
                    help="Keep the distilled baseline for evaluation but disable its KL loss throughout PPO")
@@ -74,6 +76,8 @@ def options():
     if not 0. <= args.gae_lambda <= 1. or not 0. < args.pair_weight < 1.:
         p.error("Invalid GAE or paired loss settings")
     four = args.pair_candidates == 4
+    if args.adaptive_pairs and (not four or not args.pair_gpus or args.repeats < 1024 or args.repeats % 32):
+        p.error("Adaptive pairs need four slots, CUDA graph workers and a multiple of 32 >= 1024 repeats")
     if (args.pair_gpus < 0 or not 1 <= args.pair_threads <= 256 or
             not 1 <= args.pair_batch <= 8192 or args.pair_streams < 1 or
             (args.pair_threads * args.pair_streams > 1 and not args.pair_gpus) or
@@ -144,6 +148,8 @@ def main():
             signature["pair_candidates"] = args.pair_candidates
             if args.pair_gpus:
                 signature["pair_batch"] = args.pair_batch
+            if args.adaptive_pairs:
+                signature["adaptive_pairs"] = 1
     if duration or paired:
         signature.update(distill_updates=duration, distill_lr=args.distill_lr, teacher_temp=args.teacher_temp,
                          lr=args.lr, entropy=args.entropy, batch_size=args.batch_size, micro_batch=args.micro_batch)
@@ -290,6 +296,10 @@ def main():
         distilled = load_distilled()
         with_distilled(before, args.eval_games, fixed_seed)
     pool = None
+    branch_type = Branches
+    if args.adaptive_pairs:
+        from adaptive import AdaptiveBranches
+        branch_type = AdaptiveBranches
     if args.pair_gpus:
         from rollout_pool import RolloutPool
         pool = RolloutPool(env, net, args.pair_gpus, args.pair_threads, args.pair_batch, args.pair_streams)
@@ -316,8 +326,8 @@ def main():
         else:
             net.train()
             if paired:
-                branches = Branches(env, net, args.games, first, args.pair_roots, args.repeats,
-                                    args.bf16, candidates=args.pair_candidates, pool=pool)
+                branches = branch_type(env, net, args.games, first, args.pair_roots, args.repeats,
+                                       args.bf16, candidates=args.pair_candidates, pool=pool)
             metrics, batch = play(env, net, args.games, first, temperature=1., center=30000,
                                   scale=5000, bf16=args.bf16, gae_lambda=args.gae_lambda, branches=branches)
             anchor, weight = ppo_anchor(distilled, prior_ppo + i - duration - 1, args.distilled_eval_only)
@@ -327,6 +337,8 @@ def main():
                 train.update(anchor_weight=weight, gae_lambda=args.gae_lambda)
         first += args.games
         steps += len(batch[0])
+        if branches is not None:
+            branches.stats["decision_coverage"] = branches.stats["roots"] / len(batch[0])
         del batch
         search = {}
         if not duration and not paired:

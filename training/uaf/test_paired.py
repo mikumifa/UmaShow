@@ -243,6 +243,14 @@ class TestPairedNative(unittest.TestCase):
             serial = np.empty_like(after)
             pool.simulate(b, seeds, actions, ids, serial, devices=1)
             np.testing.assert_array_equal(after, serial)
+            # The adaptive path splits rows rather than repetitions. Changing
+            # device count must not alter a row's random draws or paired score.
+            rows = np.arange(9) % 2
+            grouped = np.zeros((len(rows), 32, 4), dtype=np.int32)
+            pool.simulate(b, seeds[rows], actions[rows], ids[rows], grouped, grouped=True)
+            np.testing.assert_array_equal(grouped, after[rows, :32])
+            pool.simulate(b, seeds[rows], actions[rows], ids[rows], grouped, grouped=True, devices=1)
+            np.testing.assert_array_equal(grouped, after[rows, :32])
             for worker in pool.workers:
                 with torch.cuda.device(worker.device), torch.cuda.stream(worker.stream):
                     src = x.cpu().numpy()
