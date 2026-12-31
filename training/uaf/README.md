@@ -2,16 +2,71 @@
 
 本文所有训练和评测实验仅在远端 Linux 主机运行。以下命令均从 **UmaShow 仓库根目录** 执行。每次运行给 `--out` 指定一个新目录，产物保存在该目录，不会替换客户端内置模型。
 
+## 快速启动 64 × 4 × 2,048 配对 PPO
+
+使用 Python 3.10、支持 BF16 的 NVIDIA GPU、C++17 和 OpenMP。训练从历史最佳 `update-3072.pt` 恢复权重、Adam 和随机数状态，重新从第 0 步记录指标。`distilled.pt` 仅用于评测，蒸馏 KL 权重始终为 0。普通 PPO 的裁剪和 KL 提前停止仍然生效。
+
+初始模型和输入需单独迁移。将下列六个文件按相对路径放到仓库根目录下。若有打包好的 `uaf-start.tar` 和 `SHA256SUMS`，在新工作区执行 `tar -xf /path/to/uaf-start.tar` 和 `sha256sum -c /path/to/SHA256SUMS`。启动时会校验训练输入与检查点指纹。
+
+* `training/uaf/runs/tree-v1/distill-d256/` 下的 `update-3072.pt` 和 `distilled.pt`。
+* `tmp/uaf-input/` 下的 `monte_carlo.json`、`raceGradeCalendar.json`、`race_planner_data.json` 和 `UmaShowMonteCarloUAF.onnx`。
+
+```bash
+python3.10 -m venv .venv
+.venv/bin/python -m pip install -r training/uaf/requirements.txt
+cmake -S training/uaf -B tmp/uaf-pair-four-build -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/uaf-pair-four-build --target uaf_env -j 8
+UAF_INPUTS=tmp/uaf-input UAF_LIBRARY=tmp/uaf-pair-four-build/libuaf_env.so \
+  OMP_NUM_THREADS=2 .venv/bin/python -m unittest discover -s training/uaf -p 'test_*.py'
+
+# 8 张 A800，64 个物理核、128 个硬件线程。按实际资源调节。
+parallel=(--pair-gpus 8 --pair-streams 2 --pair-threads 8 --pair-batch 1024)
+bash training/uaf/run_paired_2048.sh tmp/uaf-smoke "${parallel[@]}" \
+  --smoke --seed 215648000 --updates 1 --eval-games 24 --tree-games 6
+# 检查 tmp/uaf-smoke/progress.jsonl 和 complete.jsonl 后启动正式训练。
+bash training/uaf/run_paired_2048.sh training/uaf/runs/tree-v1/paired-64x4x2048-d256 "${parallel[@]}"
+```
+
+每轮先采集 192 局。每局提前指定一个候选决策位置，从仍在育成的候选中随机取 64 个。每个盘面保留概率最高的三个合法动作，再按剩余概率分布抽一个，按整段剩余概率加权。若可选动作不足四个，重复合法动作并赋零权重。每个候选都在同组随机条件下独立推演 2,048 次到结算。只有第一步强制执行候选动作，其余步骤从当轮策略采样。新增决策样本数、候选数和每个候选的重复次数分别由 `--pair-roots`、`--pair-candidates` 和 `--repeats` 设置。
+
+### 多卡并行与验证
+
+* 每批 32 次重复，固定随机流偏移，按批次分给 GPU。每条 CUDA 流有独立的推理缓冲区和一组 OpenMP 模拟线程。多条流让模拟与推理重叠。每轮同步当前策略，汇总所有终分后只在主卡上优化一次 PPO 批次。GPU 数变化不会增加推演总量。单卡可设 `--pair-gpus 1 --pair-streams 2 --pair-threads 4`。不传并行参数时使用普通单卡推理。
+* `paired/rollout_seconds` 包括模型同步、推演和结果汇总。`paired/mean_worker_*` 是并行任务各自耗时的平均值。每轮应看到 `paired/rollouts=524288`、`paired/roots=64`、`paired/optimizer_steps>0` 和 `train/anchor_weight=0`。每轮保存 `latest.pt`。恢复时指定新输出目录并追加 `--resume 旧目录/latest.pt`，保留原环境库、输入、最佳检查点和推理批大小。
+* [bench_paired.py](bench_paired.py) 固定盘面、动作和随机种子，逐项比较不同并行配置下的终分，统计纯推演耗时。完整一轮耗时可对比不同卡数的单轮试跑日志 `elapsed_seconds`，不含进程启动和初始评测。
+* [bench_depth.py](bench_depth.py) 单独评测树搜索深度。两种深度共享盘面和搜索种子，用另一组随机种子对首步选择配对复评，后续按模型贪心选择至终局。未改选的盘面分差为零。区间按盘面计算。这项实验不改变 PPO 的采样策略。
+
+```bash
+OMP_WAIT_POLICY=PASSIVE .venv/bin/python training/uaf/bench_paired.py \
+  --devices 1 2 4 8 --threads 8 --streams 2 --repeats 512 --trials 2
+.venv/bin/python training/uaf/bench_depth.py --depths 1 2 --boards 1536 \
+  --seed 4200000000 --out tmp/uaf-depth-1-2
+CUDA_VISIBLE_DEVICES=-1 .venv/bin/python training/uaf/serve_tensorboard.py \
+  --host 127.0.0.1 --port 6007 --logdir training/uaf/runs/tree-v1 --reload_interval 10
+```
+
+### 固定推演量的实测结果
+
+在 A800 80 GB 和双路 Xeon Platinum 8358 上按上述单轮试跑命令改变卡数。每卡 2 条流，每条流 8 个模拟线程，推理批大小 1,024。每档实际推演 524,288 次，包括首步共 17,367,040 个分支决策。每档执行 14 次 Adam 更新，更新后的全部模型参数和 Adam 状态逐项相同。
+
+| GPU 数 | 推演耗时 | 采集、推演和 PPO 更新合计 | 合计加速比 |
+| ---: | ---: | ---: | ---: |
+| 1 | 98.48 秒 | 101.10 秒 | 1.00× |
+| 2 | 52.39 秒 | 55.00 秒 | 1.84× |
+| 4 | 27.48 秒 | 30.55 秒 | 3.31× |
+| 8 | 15.69 秒 | 18.36 秒 | 5.51× |
+
+每档各跑一轮，1、2、4 卡实验分用不同的卡，同时运行，8 卡单独运行。表中不含评测和存盘。速度随 CPU 负载、剩余育成长度和硬件变化。
+
+独立树搜索对照使用相同起点、每盘 128 次预算、4 个入围候选，首步改选后另用 32 次配对推演复评。深度上限从 1 调到 2，在种子 4100000000 起的 768 个盘面上平均增加 13.02 分，在种子 4200000000 起的 1,536 个盘面上平均减少 3.36 分。合并均值为 +2.10 分，近似 95% 区间为 [−3.19, +7.39]。在后一批盘面将上限从 2 调到 4，平均实际最大深度为 2.41，分差为 +2.87 [ +0.11, +5.63 ]，搜索耗时增加 51%。这些比较只衡量首步选法，不能据此推断 PPO 增益。
+
 ## 环境与输入
 
 使用 C++17、CMake、Python 3.10 及以上版本、NumPy、支持 CUDA 的 PyTorch、ONNX 和 ONNX Runtime。C++ 搜索评测另需将 Linux x64 版 ONNX Runtime 1.22.0 解压到 `tmp/deps/onnxruntime-linux-x64-1.22.0`，或在配置 CMake 时用 `-DUMASHOW_ONNXRUNTIME_ROOT=路径` 指定。GCC 8 构建时会自动链接 `stdc++fs`。
 
-首次复现时固定四个输入文件。已有实验快照时直接沿用该目录，跳过复制步骤。原版 V1 模型的来源和校验值见 [UmaAi 上游说明](../../native/monte-carlo-uaf/UPSTREAM.md)。
+按上文准备四个固定输入文件。原版 V1 模型的来源和校验值见 [UmaAi 上游说明](../../native/monte-carlo-uaf/UPSTREAM.md)。以下为旧版实验的构建命令。
 
 ```bash
-mkdir -p tmp/uaf-input
-cp -n assets/native/UmaShowMonteCarloUAF.onnx assets/data/monte_carlo.json \
-  src/constant/raceGradeCalendar.json src/renderer/data/race_planner_data.json tmp/uaf-input/
 cmake -S training/uaf -B tmp/uaf-build -DCMAKE_BUILD_TYPE=Release
 cmake --build tmp/uaf-build --target uaf_env -j 4
 UAF_INPUTS=tmp/uaf-input python training/uaf/test_uaf.py

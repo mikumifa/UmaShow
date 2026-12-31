@@ -8,9 +8,9 @@ if [[ -e "$out" || -e "$out.log" ]]; then
     exit 1
 fi
 mkdir -p "$(dirname "$out")"
-export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0} OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2 OMP_WAIT_POLICY=${OMP_WAIT_POLICY:-PASSIVE}
 base=training/uaf/runs/tree-v1/distill-d256
-nice -n 10 .venv/bin/python -u "$(dirname "$0")/tree_scale.py" \
+nice -n 10 "${UAF_PYTHON:-.venv/bin/python}" -u "$(dirname "$0")/tree_scale.py" \
     --library tmp/uaf-pair-four-build/libuaf_env.so --start "$base/update-3072.pt" \
     --distilled-anchor "$base/distilled.pt" --distilled-eval-only \
     --games 192 --pair-roots 64 --pair-candidates 4 --repeats 2048 --pair-weight 0.05 \

@@ -51,13 +51,16 @@ def clipped_loss(new, old, mass, advantage):
 class Branches(Tree):
     """One rollout batch. Fork locations and RNG are independent of main actions."""
 
-    def __init__(self, env, model, games, seed, roots, repeats, bf16, candidates=3):
+    def __init__(self, env, model, games, seed, roots, repeats, bf16, candidates=3, pool=None):
         super().__init__(env, model)
         if (candidates not in (3, 4) or not 1 <= roots <= games or
                 not 2 <= repeats <= (2048 if candidates == 4 else 32) or
                 roots * min(repeats, 32) > 8192 or games > 8192):
             raise ValueError("Invalid paired sampling budget")
         self.candidates, self.roots = candidates, roots
+        if pool is not None and (candidates != 4 or not bf16):
+            raise ValueError("CUDA rollout pool requires four BF16 candidates")
+        self.pool = pool
         ints = ndpointer(np.int32, flags="C_CONTIGUOUS")
         self.save = env.native.uaf_capture
         self.save.restype = ct.c_char_p
@@ -140,6 +143,13 @@ class Branches(Tree):
             selected = np.ascontiguousarray(np.arange(n) if selected is None else selected, dtype=np.int32)
             if selected.shape != (n,):
                 raise ValueError("One snapshot index per root is required")
+            if self.pool is not None:
+                stats = self.pool.simulate(self, seeds, actions, selected, out)
+                self.decisions += stats.pop("predicted_rows")
+                self.stats.update(stats)
+                if (out <= 0).any():
+                    raise RuntimeError("Unfinished paired continuation")
+                return out
             started = time.perf_counter()
             before = self.predict_seconds
             for offset in range(0, self.repeats, 32):

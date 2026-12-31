@@ -45,6 +45,11 @@ def options():
     p.add_argument("--pair-candidates", type=int, choices=(3, 4), default=3,
                    help="Top actions plus one conditional tail draw. Four enables chunked continuations")
     p.add_argument("--pair-weight", type=float, default=.05)
+    p.add_argument("--pair-gpus", type=int, default=0,
+                   help="CUDA graph workers for four-action rollouts. Zero uses eager inference")
+    p.add_argument("--pair-threads", type=int, default=1, help="CPU simulation threads per stream")
+    p.add_argument("--pair-streams", type=int, default=1, help="Overlapping rollout batches per GPU")
+    p.add_argument("--pair-batch", type=int, default=1024, help="Rows per CUDA graph replay")
     p.add_argument("--distilled-anchor", type=Path, help="Frozen reference checkpoint for paired PPO")
     p.add_argument("--distilled-eval-only", action="store_true",
                    help="Keep the distilled baseline for evaluation but disable its KL loss throughout PPO")
@@ -69,6 +74,12 @@ def options():
     if not 0. <= args.gae_lambda <= 1. or not 0. < args.pair_weight < 1.:
         p.error("Invalid GAE or paired loss settings")
     four = args.pair_candidates == 4
+    if (args.pair_gpus < 0 or not 1 <= args.pair_threads <= 256 or
+            not 1 <= args.pair_batch <= 8192 or args.pair_streams < 1 or
+            (args.pair_threads * args.pair_streams > 1 and not args.pair_gpus) or
+            args.pair_gpus and (not four or args.pair_gpus * args.pair_streams > (args.repeats + 31) // 32
+                                or args.pair_gpus > torch.cuda.device_count())):
+        p.error("Invalid GPU, thread or batch count for paired rollouts")
     if four and not args.pair_roots:
         p.error("--pair-candidates 4 requires --pair-roots")
     if (not 0 <= args.pair_roots <= args.games or bool(args.pair_roots) != bool(args.distilled_anchor)
@@ -131,6 +142,8 @@ def main():
                          distilled_anchor=digest(args.distilled_anchor), gae_lambda=args.gae_lambda)
         if args.pair_candidates == 4:
             signature["pair_candidates"] = args.pair_candidates
+            if args.pair_gpus:
+                signature["pair_batch"] = args.pair_batch
     if duration or paired:
         signature.update(distill_updates=duration, distill_lr=args.distill_lr, teacher_temp=args.teacher_temp,
                          lr=args.lr, entropy=args.entropy, batch_size=args.batch_size, micro_batch=args.micro_batch)
@@ -276,6 +289,10 @@ def main():
     if duration and offset > duration:
         distilled = load_distilled()
         with_distilled(before, args.eval_games, fixed_seed)
+    pool = None
+    if args.pair_gpus:
+        from rollout_pool import RolloutPool
+        pool = RolloutPool(env, net, args.pair_gpus, args.pair_threads, args.pair_batch, args.pair_streams)
     started = time.monotonic()
     for i in range(offset+1, args.updates+1):
         branches = None
@@ -300,7 +317,7 @@ def main():
             net.train()
             if paired:
                 branches = Branches(env, net, args.games, first, args.pair_roots, args.repeats,
-                                    args.bf16, candidates=args.pair_candidates)
+                                    args.bf16, candidates=args.pair_candidates, pool=pool)
             metrics, batch = play(env, net, args.games, first, temperature=1., center=30000,
                                   scale=5000, bf16=args.bf16, gae_lambda=args.gae_lambda, branches=branches)
             anchor, weight = ppo_anchor(distilled, prior_ppo + i - duration - 1, args.distilled_eval_only)
@@ -344,6 +361,8 @@ def main():
             controls = tree_eval.controls(env, ref, start, args.tree_games, tree_seed)
             tree_eval.search(env, [model], writer, out, "tree", step, args.tree_games, tree_seed,
                              args.tree_budget, controls)
+    if pool is not None:
+        pool.close()
     if not args.smoke:
         net.load_state_dict(load(out / "best.pt")["model"])
         net.eval()

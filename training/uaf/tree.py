@@ -53,17 +53,18 @@ class Tree:
             y = mixture(x, [model(x) for model in self.models])
             dst[i:i+512] = y.cpu().numpy()
 
-    def _call(self, fn, seeds, *args, count=None, outputs=2):
+    def _call(self, fn, seeds, *args, count=None, outputs=2, predict=None):
         count = self.env.count if count is None else count
         seeds = np.ascontiguousarray(seeds, dtype=np.uint64)
         if seeds.shape != (count,):
             raise ValueError("Expected one search seed per career")
         errors = []
+        predict = self.predict if predict is None else predict
 
         @_Predict
         def callback(src, dst, n):
             try:
-                self.predict(as_array(src, shape=(n, 2249)), as_array(dst, shape=(n, 56)))
+                predict(as_array(src, shape=(n, 2249)), as_array(dst, shape=(n, 56)))
                 return 0
             except BaseException as exc:
                 errors.append(exc)

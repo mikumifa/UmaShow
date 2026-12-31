@@ -1,8 +1,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cmath>
 #include <cstdint>
+#include <exception>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -232,18 +232,43 @@ extern "C" const char* uaf_capture(int count, const int32_t* indices)
   });
 }
 
+// Only independent branch states are mutated in these loops. Keep compaction and
+// prediction in the calling thread so callback order and per-game RNG never change.
+template<class F>
+static void branchLoop(int rows, int workers, F f)
+{
+  if (workers == 1 || rows < 64) {
+    for (int i = 0; i < rows; ++i) f(i);
+    return;
+  }
+#ifdef _OPENMP
+  std::exception_ptr error;
+  #pragma omp parallel for schedule(static) num_threads(workers)
+  for (int i = 0; i < rows; ++i) {
+    try { f(i); }
+    catch (...) {
+      #pragma omp critical(uaf_branch_error)
+      { if (!error) error = std::current_exception(); }
+    }
+  }
+  if (error) std::rethrow_exception(error);
+#else
+  throw std::runtime_error("Parallel simulation requires an OpenMP build");
+#endif
+}
+
 // The search evaluator uses two greedy continuations. Paired PPO uses three or four
 // forced first actions, then samples from the unchanged behavior policy.
 static const char* compareBranches(const std::vector<Episode>& roots, bool sample,
                                    int count, const uint64_t* seeds, const int32_t* actions,
                                    int repeats, Predict predict, int32_t* finals, float* after,
-                                   const int32_t* selected = nullptr, int offset = 0)
+                                   const int32_t* selected = nullptr, int offset = 0, int workers = 1)
 {
   return checked([&] {
     const int sides = selected ? 4 : (sample ? 3 : 2);
     if (count < 1 || (!selected && count != int(roots.size())) || !seeds || !actions || !predict || !finals ||
         (!sample && !after) || repeats < 1 || repeats > 32 || count > 8192 / repeats ||
-        offset < 0 || offset > 2048 - repeats)
+        offset < 0 || offset > 2048 - repeats || workers < 1 || workers > 256)
       throw std::invalid_argument("Invalid comparison buffers");
     constexpr int width = NNINPUT_CHANNELS_V2;
     constexpr int n = NNOUTPUT_CHANNELS_POLICY_V1;
@@ -289,17 +314,20 @@ static const char* compareBranches(const std::vector<Episode>& roots, bool sampl
     }
     std::vector<float> input(branches.size() * width), out(branches.size() * NNOUTPUT_CHANNELS_V1);
     std::vector<Branch*> live;
+    for (auto& b : branches) live.push_back(&b);
     for (;;) {
-      live.clear();
-      for (auto& b : branches) {
-        if (b.game.isEnd()) { finals[b.index] = b.game.finalScore(); continue; }
-        b.game.getNNInputV2(input.data() + width * live.size(), params);
-        live.push_back(&b);
-      }
+      live.erase(std::remove_if(live.begin(), live.end(), [&](Branch* b) {
+        if (!b->game.isEnd()) return false;
+        finals[b->index] = b->game.finalScore();
+        return true;
+      }), live.end());
       if (live.empty()) break;
+      branchLoop(int(live.size()), workers, [&](int i) {
+        live[i]->game.getNNInputV2(input.data() + width * i, params);
+      });
       if (predict(input.data(), out.data(), int(live.size())))
         throw std::runtime_error("UAF comparison inference failed");
-      for (size_t i = 0; i < live.size(); ++i) {
+      branchLoop(int(live.size()), workers, [&](int i) {
         const auto* y = out.data() + i * NNOUTPUT_CHANNELS_V1;
         int best = -1;
         double bestScore = 0;
@@ -318,7 +346,7 @@ static const char* compareBranches(const std::vector<Episode>& roots, bool sampl
           }
         }
         live[i]->step(best);
-      }
+      });
     }
   });
 }
@@ -342,6 +370,15 @@ extern "C" const char* uaf_paired4(int count, const uint64_t* seeds, const int32
   if (!selected) return "Missing comparison indices";
   return compareBranches(branchRoots, true, count, seeds, actions, repeats, predict, finals, nullptr,
                          selected, offset);
+}
+
+extern "C" const char* uaf_paired4_parallel(int count, const uint64_t* seeds, const int32_t* actions,
+                                           int repeats, const int32_t* selected, int offset, int workers,
+                                           Predict predict, int32_t* finals)
+{
+  if (!selected) return "Missing comparison indices";
+  return compareBranches(branchRoots, true, count, seeds, actions, repeats, predict, finals, nullptr,
+                         selected, offset, workers);
 }
 
 extern "C" const char* uaf_search_tree(int count, const uint64_t* seeds, int budget, int candidates,

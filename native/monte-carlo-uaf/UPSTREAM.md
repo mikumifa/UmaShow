@@ -23,22 +23,20 @@ The supported deck is ordinary training cards plus optional SSR or R Ryoka
 
 ## Building and checking
 
-Run these commands from the UmaShow repository root with CMake 3.21 or later.
+For PPO training, build the shared library using the [training instructions](../../training/uaf/README.md).
+To build the standalone simulator test, run these commands from the UmaShow repository root with CMake 3.21 or later and a native ONNX Runtime distribution.
 
 ```sh
-python python/build_monte_carlo.py --target uaf
-cmake --build tmp/native/monte-carlo-uaf-cmake --config Release --target UAFGameTest UAFSupportTest
+cmake -S native/monte-carlo-uaf -B tmp/native/monte-carlo-uaf-cmake \
+  -DUMASHOW_ONNXRUNTIME_ROOT=/path/to/onnxruntime
+cmake --build tmp/native/monte-carlo-uaf-cmake --config Release --target UAFGameTest
 ```
 
-Run both test executables from the repository root. Visual Studio puts them
+Run the test executable from the repository root. Visual Studio puts it
 in `tmp/native/monte-carlo-uaf-cmake/Release/`. Single-configuration Linux
-generators put them in `tmp/native/monte-carlo-uaf-cmake/`. The packet-to-worker
-smoke tests live in `src/main/handle/MonteCarloState.test.ts`.
+generators put it in `tmp/native/monte-carlo-uaf-cmake/`.
 
-`UAFSupportTest` uses `assets/data/monte_carlo.json` by default and accepts
-an alternate path as its first argument. It checks the six deck templates'
-44 distinct support cards and three extra regression cases at all five
-limit breaks. The simulator uses the maximum level for each break. When
+The simulator uses the maximum level for each limit break. When
 refreshing the shared database, run `python python/generate_uaf_card_unlocks.py`
 with the same `master.mdb` before rebuilding. Pass `--check` to check that
 `GameDatabase/CardUnlocks.h` is current. This table handles delayed unlocks

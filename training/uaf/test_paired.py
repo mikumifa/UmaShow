@@ -1,4 +1,5 @@
 """Policy, RNG and credit assignment invariants for paired continuations."""
+import ctypes as ct
 import os
 from pathlib import Path
 import unittest
@@ -8,6 +9,7 @@ import torch
 
 from env import Careers, ROOT
 from paired import Branches, clipped_loss, paired_targets, stratify
+from rollout_pool import RolloutPool
 from train import legal_logits, play, raw_advantages
 from transformer import UafTransformer
 from tree_scale import ppo_anchor
@@ -187,6 +189,70 @@ class TestPairedNative(unittest.TestCase):
         self.assertTrue((b.states[:, 6:59].gather(1, b.actions) > 0).all())
         self.assertEqual(torch.cat(b.partitions(2)).sort().values.tolist(), [0, 1, 2])
         self.assertTrue(torch.isfinite(b.policy_loss(self.model, torch.arange(3))))
+
+    def test_threaded_rollouts_match_serial(self):
+        if not hasattr(self.env.native, "uaf_paired4_parallel"):
+            self.skipTest("Rebuild uaf_env for parallel simulation")
+        self.env.reset(4, 9123)
+        b = Branches(self.env, self.model, 4, 9123, 2, 16, False, candidates=4)
+        b.schedule = {0: [0, 3]}
+        x = torch.from_numpy(self.env.observe())
+        b.capture(0, x, legal_logits(x, self.model(x)).log_softmax(1))
+        seeds = np.array([18, 519], dtype=np.uint64)
+        ids = np.array([1, 0], dtype=np.int32)
+        actions = np.array([[50, 51, 50, 51], [51, 50, 51, 50]], dtype=np.int32)
+        serial = b.simulate(seeds, actions, ids)
+        scores = np.empty_like(serial)
+        fn = self.env.native.uaf_paired4_parallel
+        fn.restype = ct.c_char_p
+        fn.argtypes = [*b.roll.argtypes[:-2], ct.c_int, *b.roll.argtypes[-2:]]
+        try:
+            b._call(fn, seeds, actions, 16, ids, 0, 3, scores, count=2, outputs=1)
+        except RuntimeError as exc:
+            if "requires an OpenMP build" in str(exc):
+                self.skipTest(str(exc))
+            raise
+        np.testing.assert_array_equal(scores, serial)
+        np.testing.assert_array_equal(self.env.observe(), x.numpy())
+        with self.assertRaisesRegex(RuntimeError, "Non-finite rollout policy"):
+            b._call(fn, seeds, actions, 16, ids, 0, 3, scores, count=2, outputs=1,
+                    predict=lambda src, dst: dst.fill(np.nan))
+
+    @unittest.skipUnless(torch.cuda.is_available() and torch.cuda.is_bf16_supported(),
+                         "BF16 CUDA required")
+    @torch.no_grad()
+    def test_cuda_graph_uses_updated_weights_and_partial_batches(self):
+        if not hasattr(self.env.native, "uaf_paired4_parallel"):
+            self.skipTest("Rebuild uaf_env for parallel simulation")
+        self.env.reset(4, 9123)
+        net = UafTransformer(64, 1).cuda()
+        n = min(2, torch.cuda.device_count())
+        pool = RolloutPool(self.env, net, n, 1, 64, streams=2)
+        try:
+            b = Branches(self.env, net, 4, 9123, 2, 99, True, candidates=4, pool=pool)
+            b.schedule = {0: [0, 3]}
+            x = torch.from_numpy(self.env.observe()).cuda()
+            b.capture(0, x, legal_logits(x, net(x)).log_softmax(1))
+            seeds = np.array([18, 519], dtype=np.uint64)
+            ids = np.array([1, 0], dtype=np.int32)
+            actions = np.array([[50, 51, 50, 51], [51, 50, 51, 50]], dtype=np.int32)
+            before = b.simulate(seeds, actions, ids)
+            net.policy[-1].weight.mul_(1000)
+            after = b.simulate(seeds, actions, ids)
+            self.assertFalse(np.array_equal(before, after))
+            serial = np.empty_like(after)
+            pool.simulate(b, seeds, actions, ids, serial, devices=1)
+            np.testing.assert_array_equal(after, serial)
+            for worker in pool.workers:
+                with torch.cuda.device(worker.device), torch.cuda.stream(worker.stream):
+                    src = x.cpu().numpy()
+                    dst = np.empty((len(src), 56), dtype=np.float32)
+                    worker.predict(src, dst)
+                    with torch.autocast("cuda", dtype=torch.bfloat16):
+                        expected = worker.net(worker.x)[:len(src)].cpu().numpy()
+                    np.testing.assert_array_equal(expected, dst)
+        finally:
+            pool.close()
 
 
 if __name__ == "__main__":
