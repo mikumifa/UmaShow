@@ -49,10 +49,17 @@ struct Game
   int16_t skillScore;//已买技能的分数
   int learnedSkillCounts[3] = {-1, -1, -1}; // Speed, acceleration, recovery. -1 means unknown.
 
-  float ptScoreRate;//每pt多少分
+  double basePtScoreRate = GameConstants::ScorePtRate;
+  double ptScoreRate = GameConstants::ScorePtRate;
+  bool isQieZhe = false;
+  void setPtScoring(double base, bool discount) {
+    basePtScoreRate = base;
+    isQieZhe = discount;
+    ptScoreRate = base * (discount ? GameConstants::DiscountMultiplier : 1.);
+  }
   int16_t failureRateBias;//失败率改变量。练习上手=-2，练习下手=2
-  //bool isQieZhe;//切者  合并到ptScoreRate了
   bool isAiJiao;//爱娇
+  bool isCharmingToStaff = false; // Effect 9, director and reporter bond.
   bool isPositiveThinking;//ポジティブ思考，友人第三段出行选上的buff，可以防一次掉心情
 
   int16_t zhongMaBlueCount[5];//种马的蓝因子个数，假设只有3星
@@ -80,7 +87,12 @@ struct Game
   bool trainingLocked() const {
     return std::count(enabledTrainings, enabledTrainings + 5, true) == 1;
   }
-  int fiveStatusTarget[5] = {};
+  int fiveStatusTarget[5] = {}; // Displayed units, 0 disables soft scoring.
+  static int internalStat(int shown) { return shown + std::max(0, shown - 1200); }
+  static double displayedStat(int raw) { return raw - .5 * std::max(0, raw - 1200); }
+  static double statUtility(int raw, int target);
+  double retainedGain(int index, int from, int gain) const;
+  void setTargets(const json& values);
 
   //剧本相关
   int16_t uaf_trainingColor[5];//五种训练的颜色
@@ -175,6 +187,7 @@ public:
   //神经网络输入，初版不需要实现
   void getNNInputV1(float* buf, const SearchParam& param) const;
   void getNNInputV2(float* buf, const SearchParam& param) const;
+  void getNNInputV3(float* buf, const SearchParam& param) const;
 
   int rankGain(int site) const
   {

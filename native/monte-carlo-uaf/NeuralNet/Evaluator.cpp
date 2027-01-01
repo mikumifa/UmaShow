@@ -37,7 +37,8 @@ void Evaluator::evaluateSelf(int mode, const SearchParam& param)
     {
       const Game& game = gameInput[i];
       float* row = inputBuf.data() + i * width;
-      if (width == NNINPUT_CHANNELS_V2) game.getNNInputV2(row, param);
+      if (width == NNINPUT_CHANNELS_V3) game.getNNInputV3(row, param);
+      else if (width == NNINPUT_CHANNELS_V2) game.getNNInputV2(row, param);
       else game.getNNInputV1(row, param);
     }
     model->evaluate(inputBuf.data(), outputBuf.data(), maxBatchsize);

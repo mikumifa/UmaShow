@@ -15,7 +15,7 @@ std::vector<float> evaluateEvents(const json& request, const Game& base, int ini
   const bool consumed = request.value("consumed", false);
   const EventChain chain(request);
   // A chain can still fire well beyond the ordinary short search window.
-  config.rollToEnd = !chain.stages.empty() || request.value("invitation", false);
+  config.rollToEnd = config.rollToEnd || !chain.stages.empty() || request.value("invitation", false);
   std::vector<float> results(outcomes.size() * 3);
   std::vector<size_t> indices;
   std::vector<Game> boards(outcomes.size(), base);

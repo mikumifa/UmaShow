@@ -59,18 +59,17 @@ the packet omits this field and for offline careers without purchase data.
 The desktop executable loads the adjacent ONNX model by default.
 `options.modelPath` can select a compatible replacement. The model uses
 float tensors named `input` and `output` with dynamic batch size. Input width
-selects the original UmaAi features (1,121) or the extended UAF features
-(2,249). Output width is 56. The first 53 outputs are action logits. The last three are
+selects original UmaAi features (1,121), extended UAF features (2,249),
+or target-conditioned features (2,289). Output width is 56. The first 53 outputs are action logits. The last three are
 value predictions. The clinic action has ID 53 and is scored by full
-simulation. Android, illness, explicit lower stat targets and unavailable
+simulation. Android, illness, unsupported stat targets and unavailable
 models use full simulations with the adapted handwritten policy.
 
 ### Multi-turn tree search
 
 `uafSearchMode` accepts `auto` (classic for a 1,121-input model and tree for
-2,249), `classic` or `tree`. Both ONNX formats support explicit tree search.
-The [C++ implementation](Search/UafTree.cpp) is shared with the training
-environment. Its design draws on the public-state search described in
+2,249 and 2,289), `classic` or `tree`. All three formats support explicit tree search.
+The [C++ implementation](Search/UafTree.cpp) draws on the public-state search described in
 [AlphaDefect](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/25_live_fool_search_and_engine.md).
 
 The root probes every legal action on a shared chance draw. With enough
@@ -135,7 +134,7 @@ worker and the batch environment use `Game::getNNInputV2`.
 | 18 | Number of 50-rank heat thresholds crossed | 1 |
 | 19 | Consultations spent | 0.5 |
 
-The final 128 inputs describe the six supports and the remaining career.
+The final 128 V2 inputs describe the six supports and the remaining career.
 All offsets below are zero-based.
 
 | Input offsets | Contents |
@@ -145,6 +144,12 @@ All offsets below are zero-based.
 | 2,227–2,232 | Remaining playable turns, decisions before the meet and consultation reset, remaining fixed races, today's race grade and camp flag. |
 | 2,233–2,247 | Five locations each for the director, reporter and guest Ryoka. |
 | 2,248 | Fraction of sports currently qualified for the next meet. |
+
+V3 retains the full V2 prefix. Inputs 2,249–2,278 are five groups of
+six features (enabled, target, displayed stat, remaining margin, retained
+gain and accumulated score discount). Inputs 2,279–2,288 describe PT,
+skill scoring and event progress. See [training](../../training/README.md)
+for the supported stamina and guts settings.
 
 ### Classic search budgets
 

@@ -731,6 +731,10 @@ describe('MonteCarloState', () => {
 
   it('restores UAF colors, sport ranks, win history and live training gains', () => {
     const packet = makeUafPacket(93001);
+    packet.data.chara_info.chara_effect_id_array.push(9);
+    Object.assign(packet.data.chara_info, {
+      skill_array: [{ skill_id: 100011, level: 4 }],
+    });
     const { sport_data_set: sport, ...common } = packet.data;
     const state = buildMonteCarloState({
       data: { single_mode_load_common: common, sport_data_set: sport },
@@ -740,6 +744,9 @@ describe('MonteCarloState', () => {
       umaId: 100101,
       umaStar: 5,
       turn: 40,
+      isCharmingToStaff: true,
+      ptScoreRate: 2.2,
+      uaf_uniqueLevel: 4,
       gameStage: 1,
       fiveStatusLimit: [2238, 1800, 1800, 1800, 1400],
       zhongMaBlueCount: [3, 0, 0, 0, 0],

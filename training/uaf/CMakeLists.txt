@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.12)
+project(UAFEnvironment LANGUAGES CXX)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+set(UAF "${CMAKE_CURRENT_SOURCE_DIR}/../../native/monte-carlo-uaf")
+set(UAF_ENGINE_SOURCES
+  "${UAF}/Game/Action.cpp"
+  "${UAF}/Game/Game.cpp"
+  "${UAF}/Game/Person.cpp"
+  "${UAF}/GameDatabase/GameConstants.cpp"
+  "${UAF}/GameDatabase/KnownSupportCards.cpp"
+  "${UAF}/NeuralNet/NNInput.cpp"
+  "${UAF}/Search/SearchParam.cpp"
+  "${UAF}/SupportCard/CardEffect.cpp"
+  "${UAF}/SupportCard/SupportCard.cpp"
+)
+function(configure_uaf target)
+  target_compile_features(${target} PRIVATE cxx_std_17)
+  target_include_directories(${target} PRIVATE "${UAF}" "${UAF}/../monte-carlo-larc/External")
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /utf-8 /Zc:__cplusplus)
+  elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+    target_link_libraries(${target} PRIVATE stdc++fs)
+  endif()
+endfunction()
+
+add_library(uaf_env SHARED Env.cpp ${UAF_ENGINE_SOURCES})
+configure_uaf(uaf_env)
+find_package(OpenMP QUIET)
+if(OpenMP_CXX_FOUND)
+  target_link_libraries(uaf_env PRIVATE OpenMP::OpenMP_CXX)
+endif()
+if(MSVC)
+  set_target_properties(uaf_env PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
