@@ -61,16 +61,28 @@ the packet omits this field and for offline careers without purchase data.
 The desktop executable loads the adjacent ONNX model by default.
 `options.modelPath` can select a compatible replacement. The model uses
 float tensors named `input` and `output` with dynamic batch size. Input width
-selects the original UmaAi features (1,121) or the extended UAF features
-(2,249). Output width is 56. The first 53 outputs are action logits. The last three are
+selects the original UmaAi features (1,121), extended UAF features (2,249)
+or target-conditioned features (2,289). Output width is 56. The first 53 outputs are action logits. The last three are
 value predictions. The clinic action has ID 53 and is scored by full
-simulation. Android, illness, explicit lower stat targets and unavailable
-models use full simulations with the adapted handwritten policy.
+simulation. Android, illness, unavailable models and active targets with
+legacy models use full simulations for action recommendations.
+
+`options.uafTargets` contains five displayed thresholds in speed, stamina,
+power, guts and wisdom order. Only stamina (600–1400) and guts (1000–1500)
+can be set, in steps of 100. Zero disables each independently and is required
+for the other three fields. Above the threshold the next four 100-point ranges
+retain 50%, 40%, 30% and 20% of the original marginal score. All higher
+increments retain 10%. Only physical caps constrain the simulated stats.
+The V3 suffix holds six fields per stat (enabled, target, current, signed
+headroom, marginal retention and accumulated discount), then ten skill
+and event progress features. The V2 prefix preserves physical headroom.
 
 ### Multi-turn tree search
 
 `uafSearchMode` accepts `auto` (classic for a 1,121-input model and tree for
-2,249), `classic` or `tree`. Both ONNX formats support explicit tree search.
+2,249 or 2,289), `classic`, `tree` or `endgame`. Endgame mode uses the top
+legal policy action until at most six decisions remain, then searches through
+the terminal score. Mandatory races do not count as decisions.
 The [C++ implementation](Search/UafTree.cpp) is shared with the training
 environment. Its design draws on the public-state search described in
 [AlphaDefect](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/25_live_fool_search_and_engine.md).

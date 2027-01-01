@@ -35,7 +35,7 @@ struct Node {
   const Node* root = nullptr;
   double rawSigma = 0;
 
-  void expand(const float* row) {
+  void expand(const float* row, bool proposalsOnly) {
     for (int i = 0; i < outputs; ++i)
       if (!std::isfinite(row[i])) throw std::runtime_error("Non-finite tree prediction");
     value = 38000. + 300. * row[actions];
@@ -53,8 +53,10 @@ struct Node {
       value = std::max(0., gap * p + sigma * .3989422804014327 * std::exp(-.5 * z * z));
       sigma = std::sqrt(std::max(0., gap * value + sigma * sigma * p - value * value));
     }
-    for (int i = 0; i < actions; ++i)
+    for (int i = 0; i < actions; ++i) {
+      if (proposalsOnly && row[i] <= excludedProposal) continue;
       if (game.isLegal(Action::intToAction(i))) edges.push_back({i, row[i]});
+    }
     if (edges.empty()) throw std::logic_error("No legal UAF action");
     std::stable_sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) {
       return a.prior > b.prior;
@@ -65,12 +67,15 @@ struct Node {
     for (auto& e : edges) e.prior /= total;
   }
 
-  Edge& select(double cpuct, double adjustment) {
+  Edge& select(const Options& opt, double adjustment) {
     Edge* best = nullptr;
     double high = -1e30;
     for (auto& e : edges) {
+      // Give each expert proposal a turn on repeated visits to the same
+      // chance outcome, even when the fitted prior is nearly deterministic.
+      if (opt.proposalsOnly && !e.visits) return e;
       const double q = e.visits ? e.mean() : value + adjustment;
-      const double u = cpuct * std::max(100., sigma) * std::sqrt(1. + visits)
+      const double u = opt.cpuct * std::max(100., sigma) * std::sqrt(1. + visits)
                      * (0.95 * e.prior + 0.05 / edges.size()) / (1 + e.visits);
       if (q + u > high) { high = q + u; best = &e; }
     }
@@ -205,7 +210,10 @@ struct Simulation {
     // unique card layout on every visit. Never store or read a future RNG.
     const int limit = (path.size() == 1 ? 4 : 2) + int(std::sqrt(edge.visits));
     const auto draw = rng();
-    if (left < tree.opt.finish || distance + 1 >= tree.opt.depth) {
+    // A terminal result has no decision to refine. Sample it independently
+    // instead of revisiting the first stored outcome with zero node visits.
+    if (left < tree.opt.finish || (tree.opt.proposalsOnly && left == 0) ||
+        distance + 1 >= tree.opt.depth) {
       rollout.reset(new Node{leaf->game, leaf->fans});
       step(rollout.get(), a, draw);
       return;
@@ -223,10 +231,17 @@ struct Simulation {
   void descend(Edge& first) {
     advance(first);
     while (!leaf->edges.empty() && distance < tree.opt.depth)
-      advance(leaf->select(tree.opt.cpuct, adjustment));
+      advance(leaf->select(tree.opt, adjustment));
   }
   bool extend() {
     if (leaf->game.isEnd()) return false;
+    if (tree.opt.proposalsOnly) {
+      // Continue the tree even inside a fitted suffix. Only a depth cutoff
+      // uses the learned value. Never substitute a greedy endgame rollout.
+      if (distance >= tree.opt.depth) return false;
+      advance(leaf->select(tree.opt, adjustment));
+      return true;
+    }
     const bool finish = tree.opt.rollToEnd || tree.remaining - distance < tree.opt.finish;
     if (!finish && (tree.screening || distance >= tree.horizon)) return false;
     // Rollout decisions are not tree visits. Keep one scratch board per
@@ -260,11 +275,13 @@ void evaluate(std::vector<Node*>& pending, const Options& options, const Infer& 
   std::vector<float> inputs(pending.size() * width), out(pending.size() * outputs);
   for (size_t i = 0; i < pending.size(); ++i) {
     const Game& game = pending[i]->game;
-    if (width == NNINPUT_CHANNELS_V2) game.getNNInputV2(inputs.data() + i * width, params);
+    if (width == NNINPUT_CHANNELS_V3) game.getNNInputV3(inputs.data() + i * width, params);
+    else if (width == NNINPUT_CHANNELS_V2) game.getNNInputV2(inputs.data() + i * width, params);
     else game.getNNInputV1(inputs.data() + i * width, params);
   }
   infer(inputs.data(), out.data(), int(pending.size()));
-  for (size_t i = 0; i < pending.size(); ++i) pending[i]->expand(out.data() + i * outputs);
+  for (size_t i = 0; i < pending.size(); ++i)
+    pending[i]->expand(out.data() + i * outputs, options.proposalsOnly);
   pending.clear();
 }
 }
@@ -272,8 +289,9 @@ void evaluate(std::vector<Node*>& pending, const Options& options, const Infer& 
 std::vector<Result> run(const std::vector<Root>& roots, const Options& options, const Infer& infer) {
   if (options.budget < 64 || options.budget > 4096 || options.candidates < 2 ||
       options.candidates > 16 || options.depth < 1 || options.depth > 16 ||
-      options.finish < 0 || options.finish > 8 ||
-      (options.width != NNINPUT_CHANNELS_V1 && options.width != NNINPUT_CHANNELS_V2))
+      options.finish < 0 || options.finish > 8 || (options.proposalsOnly && options.finish != 0) ||
+      (options.width != NNINPUT_CHANNELS_V1 && options.width != NNINPUT_CHANNELS_V2 &&
+       options.width != NNINPUT_CHANNELS_V3))
     throw std::invalid_argument("Invalid UAF tree settings");
   std::deque<Tree> trees;
   std::vector<Node*> pending;

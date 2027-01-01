@@ -14,6 +14,7 @@ void Game::newGame(mt19937_64& rand, bool enablePlayerPrint, int newUmaId, int u
 {
   playerPrint = enablePlayerPrint;
   frame = {};
+  fill_n(fiveStatusTarget, 5, 0);
 
   umaId = newUmaId;
   isLinkUma = GameConstants::isLinkChara(umaId);
@@ -721,9 +722,9 @@ void Game::addVitalFriend(int value)
 bool Game::preferSpeedOnThirdOuting() const
 {
   const int recovery = min<int>(maxVital - vital, int(50 * lianghua_vitalBonus));
-  const int speedLimit = fiveStatusTarget[0] > 0 ? fiveStatusTarget[0] : fiveStatusLimit[0];
-  const int speed = clamp(speedLimit - fiveStatus[0], 0, int(45 * lianghua_statusBonus));
-  return speed * 0.65 > min(recovery, (TOTAL_TURN - turn - 1) / 2 * 17);
+  const int speed = clamp(fiveStatusLimit[0] - fiveStatus[0], 0, int(45 * lianghua_statusBonus));
+  return speed * retainedGain(0, fiveStatus[0], speed) * 0.65 >
+    min(recovery, (TOTAL_TURN - turn - 1) / 2 * 17);
 }
 
 void Game::handleFriendOutgoing(std::mt19937_64& rand)
@@ -1182,11 +1183,52 @@ float Game::getSkillScore() const
   return ptScoreRate * (skillPt + hintPt) + skillScore;
 }
 
+void Game::setTargets(const json& values)
+{
+  if (!values.is_array() || values.size() != 5)
+    throw invalid_argument("Expected five UAF targets");
+  for (int i = 0; i < 5; ++i) {
+    const auto& x = values.at(i);
+    if (!x.is_number_integer() || (x != 0 &&
+        !(((i == 1 && x >= 600 && x <= 1400) || (i == 3 && x >= 1000 && x <= 1500)) &&
+          x.get<int>() % 100 == 0)))
+      throw invalid_argument("UAF targets: stamina 600..1400, guts 1000..1500 in steps of 100, or 0");
+  }
+  for (int i = 0; i < 5; ++i) {
+    const auto& x = values.at(i);
+    fiveStatusTarget[i] = x.get<int>();
+  }
+}
+
+// Integrate marginal score, not stat points. The score table is nonlinear,
+// and 100 displayed points above 1200 span 200 internal units.
+double Game::statUtility(int raw, int target)
+{
+  const auto& table = GameConstants::FiveStatusFinalScore;
+  const int end = clamp(raw, 0, int(size(table)) - 1);
+  if (!target || end <= internalStat(target)) return table[end];
+  int start = internalStat(target);
+  int tenths = 10 * table[start];
+  for (int rate = 5; start < end; rate = max(1, rate - 1)) {
+    target += 100;
+    const int next = rate == 1 ? end : min(end, internalStat(target));
+    tenths += rate * (table[next] - table[start]);
+    start = next;
+  }
+  return tenths / 10.;
+}
+
+double Game::retainedGain(int i, int from, int gain) const
+{
+  const int target = fiveStatusTarget[i];
+  if (!target || gain <= 0) return 1.;
+  const double base = statUtility(from + gain, 0) - statUtility(from, 0);
+  return base > 0 ? (statUtility(from + gain, target) - statUtility(from, target)) / base : 1.;
+}
+
 int Game::statusScore(int index) const
 {
-  const int target = fiveStatusTarget[index] > 0 ? fiveStatusTarget[index] : fiveStatusLimit[index];
-  const int capped = min<int>(fiveStatus[index], target);
-  return GameConstants::FiveStatusFinalScore[clamp(capped, 0, int(size(GameConstants::FiveStatusFinalScore)) - 1)];
+  return int(round(statUtility(min(fiveStatus[index], fiveStatusLimit[index]), fiveStatusTarget[index])));
 }
 
 int Game::finalScore() const

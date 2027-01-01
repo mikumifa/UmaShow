@@ -25,22 +25,22 @@ void loadDatabase(const std::filesystem::path& path)
 
 #ifndef __ANDROID__
 std::filesystem::path bundledModel;
+std::unique_ptr<Model> cachedModel;
 
 Model* loadModel(const std::filesystem::path& path)
 {
-  static std::unique_ptr<Model> model;
   static std::filesystem::path loaded;
   static std::filesystem::file_time_type modified;
   if (!std::filesystem::is_regular_file(path))
     throw std::runtime_error("未找到 UAF 模型文件");
   const auto timestamp = std::filesystem::last_write_time(path);
-  if (!model || loaded != path || modified != timestamp)
+  if (!cachedModel || loaded != path || modified != timestamp)
   {
-    model = std::make_unique<Model>(path);
+    cachedModel = std::make_unique<Model>(path);
     loaded = path;
     modified = timestamp;
   }
-  return model.get();
+  return cachedModel.get();
 }
 #endif
 
@@ -96,18 +96,16 @@ json analyze(const json& request)
   game.eventStrength = std::clamp(options.value<int>("eventStrength", game.eventStrength), 0, 1000);
   game.ptScoreRate = std::clamp(options.value<float>("scorePtRate", game.ptScoreRate), 0.f, 20.f);
 
-  bool hasTarget = false;
-  const char* targets[] = {"targetSpeed", "targetStamina", "targetPower", "targetGuts", "targetWisdom"};
-  for (int i = 0; i < 5; ++i)
-  {
-    const int target = std::clamp(options.value(targets[i], 0), 0, 3000);
-    const int internal = target > 1200 ? 2 * target - 1200 : target;
-    if (internal > 0 && internal < game.fiveStatusLimit[i])
-    {
-      hasTarget = true;
-      game.fiveStatusTarget[i] = internal;
-    }
+  if (options.contains("uafTargets")) game.setTargets(options.at("uafTargets"));
+  else {
+    auto legacy = [&](const char* key, int lo, int hi) {
+      const int v = options.value(key, 0);
+      return v >= lo && v <= hi ? (v + 50) / 100 * 100 : 0;
+    };
+    game.setTargets({0, legacy("targetStamina", 600, 1400), 0, legacy("targetGuts", 1000, 1500), 0});
   }
+  const bool hasTarget = std::any_of(std::begin(game.fiveStatusTarget), std::end(game.fiveStatusTarget),
+    [](int v) { return v > 0; });
 
   const std::string modelPath = options.value("modelPath", "");
   std::string resolved;
@@ -115,10 +113,13 @@ json analyze(const json& request)
   auto search = [&](Model* model) {
 #ifndef __ANDROID__
     const std::string mode = options.value("uafSearchMode", "auto");
-    if (model && (mode == "tree" || (mode == "auto" && model->inputWidth() == NNINPUT_CHANNELS_V2)))
+    if (model && (mode == "tree" || mode == "endgame" ||
+                  (mode == "auto" && model->inputWidth() >= NNINPUT_CHANNELS_V2)))
     {
       uaf_tree::Options tree;
       tree.width = model->inputWidth();
+      // Old critics cannot value a cap. Event branches still need a policy.
+      tree.rollToEnd = hasTarget && tree.width != NNINPUT_CHANNELS_V3;
       tree.budget = std::clamp(options.value("uafTreeBudget", tree.budget), 64, 4096);
       tree.candidates = std::clamp(options.value("uafTreeCandidates", tree.candidates), 2, 16);
       tree.depth = std::clamp(options.value("uafTreeDepth", tree.depth), 1, 16);
@@ -157,6 +158,35 @@ json analyze(const json& request)
         for (size_t i = 0; i < values.size(); i += 3) scores.push_back(values[i]);
         return json{{"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
           {"turn", game.turn}, {"backend", "onnx"}, {"eventScores", std::move(scores)}};
+      }
+      if (mode == "endgame") {
+        const int left = int(std::count(game.isRacingTurn + game.turn, game.isRacingTurn + TOTAL_TURN, false));
+        if (left > 6) {
+          // A policy has a single board value, not an estimate per action.
+          // Report only its top legal move and zero simulated trajectories.
+          SearchParam param;
+          param.maxRadicalFactor = 3.;
+          Evaluator evaluator(model, 1);
+          evaluator.gameInput[0] = game;
+          evaluator.evaluateSelf(1, param);
+          const Action action = evaluator.actionResults[0];
+          const int id = action.toInt();
+          if (!game.isLegal(action)) throw std::runtime_error("模型未返回合法动作");
+          const auto value = Evaluator::extractValueFromNNOutputBuf(evaluator.outputBuf.data());
+          const auto mean = value.scoreMean;
+          const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+          return json{
+            {"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
+            {"turn", game.turn}, {"gameStage", 1}, {"bestActionId", id},
+            {"bestAction", actionLabel(action, game)}, {"bestValue", mean}, {"predictedScore", mean},
+            {"actions", json::array({actionJson(game, id, 0, mean, std::abs(value.scoreStdev), mean, mean)})},
+            {"backend", "onnx"}, {"modelLoaded", true}, {"modelPath", modelPath},
+            {"resolvedModelPath", resolved}, {"inferenceProvider", "cpu"}, {"fallbackReason", fallback},
+            {"searchStats", {{"simulations", 0}, {"nodes", 0}, {"elapsedMs", elapsed.count()}}},
+            {"options", options},
+          };
+        }
+        tree.finish = 7;
       }
       const auto result = uaf_tree::run({root}, tree, infer).front();
       const double best = result.actions.at(result.best).mean;
@@ -241,16 +271,18 @@ json analyze(const json& request)
     };
   };
 #ifndef __ANDROID__
-  // The upstream policy has 53 actions and no inputs for status targets.
-  if (!event && (hasTarget || game.isIll))
-    fallback = hasTarget ? "按设定的目标属性模拟至终局" : "本回合使用包含治病的完整模拟";
+  if (!event && game.isIll)
+    fallback = "本回合使用包含治病的完整模拟";
   else
   {
     try
     {
       const auto path = modelPath.empty() ? bundledModel : std::filesystem::u8path(modelPath);
       resolved = path.u8string();
-      return search(loadModel(path));
+      Model* model = loadModel(path);
+      if (!event && hasTarget && model->inputWidth() != NNINPUT_CHANNELS_V3)
+        fallback = "旧模型不支持属性折扣，按设定模拟至终局";
+      else return search(model);
     }
     catch (const std::exception& error)
     {
@@ -344,5 +376,7 @@ int main(int argc, char** argv)
   std::string line;
   while (std::getline(std::cin, line))
     if (!line.empty()) writeResponse(handle(line));
+  // Release the ORT environment before runtime static mutexes are destroyed.
+  cachedModel.reset();
 }
 #endif

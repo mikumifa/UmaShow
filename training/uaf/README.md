@@ -2,6 +2,34 @@
 
 本文所有训练和评测实验仅在远端 Linux 主机运行。以下命令均从 **UmaShow 仓库根目录** 执行。每次运行给 `--out` 指定一个新目录，产物保存在该目录，不会替换客户端内置模型。
 
+## V3 属性软上限与校准环境
+
+初始迁移以 V1 残差模型第 256 步的 `model` 权重初始化学生。学生从第一步起更新全部参数，原主干、旧残差、新分支的初始学习率分别为 3e-6、7e-5、1.5e-3。前 16 步用旧模型在学生访问的合法盘面上做低温策略蒸馏。随后新分支学习率改为 4e-4，切换到同策略 PPO，教师只参与评估。价值头学习校准模拟器的实际折扣终分。耐力和毅力专训沿用上一阶段第 512 步的全部权重和优化器，直接进行 PPO，采集新轨迹。
+
+每局的 `targets` 固定为 `[0, 耐力, 0, 毅力, 0]`。耐力取 600 到 1400，毅力取 1000 到 1500，每 100 一档，任一项可用 0 表示无上限。超过目标后，每 100 面板点对应的评分增量分别按 50%、40%、30%、20% 计入，再往上按 10% 计入。其余三维及技能分保持原评分。物理上限和训练实际涨幅保持原样。V3 追加 40 项输入，教师只读取前 2249 项。每 128 局覆盖全部 70 种组合，含 21 局无上限、53 局单项及 54 局双项。评估双方使用相同角色、卡组、突破数、上限及初始种子。
+
+在仓库根目录准备原版 UmaAi ONNX、旧权重以及与客户端同版本的数据库和事件表。生成事件表需要项目的 Node 依赖。分机运行时把生成的 JSON 一起拷到训练目录。
+
+```sh
+mkdir -p tmp/v3-input
+cp assets/data/monte_carlo.json src/constant/raceGradeCalendar.json \
+  src/renderer/data/race_planner_data.json tmp/uaf-input/UmaShowMonteCarloUAF.onnx tmp/v3-input/
+node_modules/.bin/ts-node --transpile-only training/uaf/forecasts.ts > tmp/uaf-forecasts.json
+cmake -S training/uaf -B tmp/build -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/build --target uaf_env -j8
+OMP_NUM_THREADS=6 .venv/bin/python -m torch.distributed.run --standalone --nproc-per-node=8 \
+  training/uaf/train_softcaps.py --inputs tmp/v3-input --forecasts tmp/uaf-forecasts.json \
+  --library tmp/build/libuaf_env.so --teacher /path/to/frozen256.pt \
+  --transfer /path/to/v3-step-512.pt --distill 0 --games 128 --updates 256 \
+  --seed 9700000000 --eval-games 256 --interval 32 --out training/uaf/runs/tree-v1/v3-stamina-guts-256
+```
+
+每卡 128 局，八卡合计 1024 局。若只有旧 V1，移除 `--transfer` 并改成 `--distill 16` 即可直接在双项设置上做初始迁移。每 16 步保存 `latest.pt`，每 256 步保留快照。续训指定新的输出目录并将 `--transfer` 换为 `--resume 旧目录/latest.pt`，`--updates` 是目标总步数。按 `fixed/score` 选择本次运行的 `best.pt` 并验证导出 `best.onnx`。使用支持 2289 维输入的新版 UAF 组件加载。
+
+* `fresh/vs_v1` 为随机设置在新种子上相对 V1 第 256 步的折扣分差，`off/vs_v1` 为全部关闭的分差。
+* `typical/vs_blind` 使用耐力 900、毅力 1200，双方均按这组目标结算，只隐藏对照侧的模型目标输入。以上均为模型直接决策，`half95` 是对应与 V1 配对分差的 95% 区间半宽，`blind_half95` 对应隐藏目标的对照。
+* `score` 是折扣后终分，`raw_score` 是相同轨迹按原公式结算的分数。应在同一组配置内比较。
+
 ## 快速启动 64 × 4 × 2,048 配对 PPO
 
 使用 Python 3.10、支持 BF16 的 NVIDIA GPU、C++17 和 OpenMP。训练从历史最佳 `update-3072.pt` 恢复权重、Adam 和随机数状态，重新从第 0 步记录指标。`distilled.pt` 仅用于评测，蒸馏 KL 权重始终为 0。普通 PPO 的裁剪和 KL 提前停止仍然生效。
@@ -321,6 +349,82 @@ CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=2 .venv/bin/python training/uaf/retained_
 - `results.csv` 的每行在各模型、各配置内分别取前 X% 均分，再对训练种子和配置等权平均。`goal` 行比较 X% 档和 100% 档各自的前 X%。其他行比较纯 PPO 和五档训练前的均分模型各自的前 X%。`half95` 是按配置配对的近似 95% 区间半宽，不包含重新训练的随机性。
 - `choices.json` 记录同一盘面切档后的改选次数。另取每套 8 局，只沿 100% 档轨迹推进，统计至少有两个合法动作的盘面。改选率只表示策略差异。
 - `scores.npz` 保存逐局分数。`group0`、`group1` 等按命令行顺序对应各组检查点，具体路径和配置见 `config.json`。
+
+## 六模型分歧搜索与分段倒推
+
+`backward_mcts.py` 是单进程离线训练和评测入口。它以平均终分为目标，独立训练各段的策略和价值头，保留原有 PPO 训练及桌面推理行为。
+
+每轮用冻结主干 256 采集一次完整轨迹，在六个模型意见不同的地方保存盘面。按马娘实际可操作的剩余次数分段，包含本次决策，跳过固定比赛。默认按剩余 1–3、4–6、7–12、13–24、25–48、49–78 次的顺序处理。每段内批量搜索，每段结束就保存断点。通过 `--bands 1,2,3,6,12,24,48,78` 可以把最后三步拆开训练。
+
+每次实战评测遇到分歧都重新开树，包含已拟合的后段。六个模型在根和子节点各提一个合法动作，去重后构成候选集。一致时直接执行。分歧根逐一搜索所有候选，再用配对的随机样本逐轮淘汰。子节点重访时优先探索未试过的提案，随后用 PUCT 分配访问次数。树内有随机转移和深度上限，不保证穷举所有路径，也不会尝试六个模型均未提出的动作。
+
+已拟合的模型给出策略先验和深度截断处的估值。能走到终局时用模拟器的真实终分，最后一步每次重新采样。尚未训练的段先复用最近的已拟合后段，第一段从冻结主干 256 开始。用搜索选出的候选和它的搜索均分拟合当前段，保持已完成的后段不变。新一轮沿用各段已有参数，换一批种子再次倒推。
+
+### 运行与复现
+
+从 `six-policy-teacher/weights` 读取 `frozen256.pt`、`frozen128.pt`、`distillPPO.pt`、`mean.pt` 和 `scratch.pt`。第六个模型是输入目录的 `UmaShowMonteCarloUAF.onnx`。使用项目的 UAF 输入、适性匹配目录和牌组文件。以下命令在仓库根目录用 Bash 运行。
+
+```bash
+cmake -S training/uaf -B tmp/uaf-backward-build -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/uaf-backward-build --target uaf_env -j6
+export UAF_INPUTS=tmp/uaf-input UAF_LIBRARY=tmp/uaf-backward-build/libuaf_env.so
+.venv/bin/python -m unittest discover -s training/uaf -p 'test_backward_mcts.py'
+
+teacher=/path/to/six-policy-teacher
+run=(.venv/bin/python training/uaf/backward_mcts.py --inputs "$UAF_INPUTS" --library "$UAF_LIBRARY"
+     --weights "$teacher/weights" --out tmp/uaf-backward --games 32 --depth 6 --budget 64)
+"${run[@]}" --sweeps 1 --eval-games 64
+"${run[@]}" --unfitted --eval-games 64
+"${run[@]}" --resume --sweeps 2
+"${run[@]}" --eval-only --eval-games 64
+```
+
+- `--games` 是每轮采集的完整局数，范围 1–104。默认 `--roots 0` 处理所有分歧，正数限制每段抽样数。评测始终搜索全部分歧。默认在 CUDA 上复用推理图，`--eager` 关闭复用。
+- `--budget` 为每个分歧盘面合计的搜索上限，范围 64–4096。为保持候选间平衡，可能少用一次访问。旧版六模型推演按每个候选单独计算预算，两者口径不同。深度 `--depth` 在 1–16 之间，包含当前动作。
+- `--resume` 从 `latest.pt` 的下一段继续，`--sweeps` 指累计轮数。续训核对源权重、模拟器、输入和训练设置。仅评测可改搜索深度及预算，保持分段一致。评测种子与训练种子分开。
+- `--eval-only` 加载断点并运行搜索，`--unfitted` 用同样的六模型候选和树，仅以冻结主干 256 提供先验和估值。两者都用相同马娘、支援卡和种子另跑冻结主干 256 的直接决策作对照。每局每个可操作回合有独立的搜索随机流，其他局是否发生分歧或是否分片都不会改变它。逐局结果分别写入 `eval.npz` 和 `unfitted.npz`，重复评测会更新对应文件。
+- `progress.jsonl` 逐段记录训练和评测统计。评测的 `bands` 各列依次为实际决策数、分歧根数、模拟数、到达终局的模拟数和该段模型参与推理的节点数。最后一列按使用的模型归属，含其他段深入后访问的节点。
+
+### 将六模型 MCTS 蒸馏到单个 D256
+
+用 `--unfitted --save-trajectories` 保存六模型 MCTS 的完整实战轨迹。每次运行最多 96 局。六个专家一致时直接采纳共同动作，分歧时使用树搜索实际选中的动作。每次实际决策恰好产生一条训练或留出记录。一次实验固定六个专家的权重、搜索预算和深度。要更新纯 PPO 席位，在新的权重目录将选定的纯 PPO Transformer 检查点命名为 `scratch.pt`，其中需包含 `data` 和 `model`。
+
+以下命令沿用上文的训练输入、共享库和 `teacher` 路径。在同一台 Linux 主机用八张卡各采集一个分片，学生只用一张卡训练。
+
+```bash
+job=tmp/uaf-distill-six
+for gpu in {0..7}; do
+  CUDA_VISIBLE_DEVICES=$gpu .venv/bin/python training/uaf/backward_mcts.py \
+    --inputs "$UAF_INPUTS" --library "$UAF_LIBRARY" --weights "$teacher/weights" \
+    --out "$job/data/shard$gpu" --unfitted --save-trajectories --depth 6 --budget 64 \
+    --eval-games 96 --eval-seed $((9060000000 + gpu * 96)) &
+done
+wait
+shards=("$job"/data/shard*/teacher.npz)
+test "${#shards[@]}" -eq 8 && .venv/bin/python training/uaf/mcts_distill.py \
+  --inputs "$UAF_INPUTS" --library "$UAF_LIBRARY" --weights "$teacher/weights" \
+  --out "$job/student" --shards "${shards[@]}" --holdout 16 --start distillPPO \
+  --epochs 4 --lr 1e-5 --val-games 3072 --val-seed 9070000000
+```
+
+学生为单个 256 宽的 Transformer。`--start` 可选 `distillPPO`、`mean` 或宽度为 256 的 `scratch`。训练时只输入公开盘面，在全部合法动作上拟合教师的实际选择，价值头学习同一局的真实终分。候选掩码只用于数据校验和分歧统计。每片最后 `--holdout` 局整体留出，用于比较蒸馏前后决策的一致率。各轮按独立验证集上单模型直接决策的平均终分选择 `best.pt`，另导出并校验 `best.onnx`。模型选择后应另取新种子复测。蒸馏产物是推理权重，不含 PPO 优化器状态。
+
+#### 固定留出集，扩大教师轨迹规模
+
+把原始 8 片继续传给 `--shards`，每片留出末尾 16 局。新增的完整轨迹通过 `--train-only-shards` 传入，全部用于训练。两个参数下的文件均检查开局种子、六个教师的权重指纹、深度和预算。每次训练均从同一个学生起点开始，固定训练轮数、批大小、学习率、验证集和留出集。数据增加时每轮的优化步数也会增加。
+
+以下命令使用 640 局原始训练数据，新增 96 片各 96 局、2 片各 72 局，共 10,000 局训练、128 局留出。新增分片依次使用从 9,090,000,000 开始的连续种子。验证集与最终测试集分开。用 `--expect-games` 核对实际训练局数，可以发现遗漏的分片。
+
+```bash
+extra=("$expanded"/data/shard*/teacher.npz)
+.venv/bin/python training/uaf/mcts_distill.py \
+  --inputs "$UAF_INPUTS" --library "$UAF_LIBRARY" --weights "$teacher/weights" \
+  --out "$expanded/students/n10000" --shards "${shards[@]}" --holdout 16 \
+  --train-only-shards "${extra[@]}" --expect-games 10000 --start mean \
+  --epochs 4 --batch-size 512 --lr 1e-5 --val-games 3072 --val-seed 9070000000 --seed 7788
+```
+
+若要控制训练计算量，用原始 640 局再次训练，去掉 `--train-only-shards`，将 `--expect-games` 改为 640，再把 `--epoch-boards` 设为大数据组 `config.json` 记录的 `epoch_boards`。每轮在原始训练集上反复随机打乱，直至达到指定的样本数。留出局从不参与打乱。两组的 `last.pt` 对应相同的优化步数，`best.pt` 和 `best.onnx` 仍按验证集均分选择。
 
 ## 从随机权重检验 PPO 的训练量和模型规模
 

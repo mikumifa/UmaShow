@@ -54,7 +54,7 @@ struct TurnValues {
     const int budget = std::min(420, 9 * choices);
     for (int i = 0; i < 5; ++i) {
       reserve[i] = 3 * budget;
-      const int cap = g.fiveStatusTarget[i] ? g.fiveStatusTarget[i] : g.fiveStatusLimit[i];
+      const int cap = g.fiveStatusLimit[i];
       const int current = g.fiveStatus[i];
       int fixed = endStats + inherited * g.zhongMaBlueCount[i] * 6;
       if ((i == 0 || i == 4) && g.lianghua_type &&
@@ -99,7 +99,7 @@ struct TurnValues {
     if (!applied) return 0;
     const double scale = reserve[i] > 0
       ? std::min(1.0, (room[i] - applied * 0.5) / reserve[i]) : 1;
-    return 4.5 * applied * scale;
+    return 4.5 * applied * scale * g.retainedGain(i, int(g.fiveStatusLimit[i] - room[i]), int(applied));
   }
 
   double vital(int change) const {

@@ -31,7 +31,8 @@ class Tree:
         self.env = env
         self.models = models
         self.device = next(models[0].parameters()).device
-        self.fn = env.native.uaf_search_tree
+        self.width = getattr(env, 'input_width', 2249)
+        self.fn = env.native.uaf_search_tree_v3 if self.width == 2289 else env.native.uaf_search_tree
         self.fn.restype = ct.c_char_p
         self.fn.argtypes = [
             ct.c_int, ndpointer(np.uint64, flags="C_CONTIGUOUS"), *([ct.c_int] * 4),
@@ -54,6 +55,8 @@ class Tree:
             dst[i:i+512] = y.cpu().numpy()
 
     def _call(self, fn, seeds, *args, count=None, outputs=2, predict=None):
+        if self.width == 2289 and fn is not self.fn:
+            raise ValueError("V3 uses the target-conditioned tree entry point only")
         count = self.env.count if count is None else count
         seeds = np.ascontiguousarray(seeds, dtype=np.uint64)
         if seeds.shape != (count,):
@@ -64,7 +67,7 @@ class Tree:
         @_Predict
         def callback(src, dst, n):
             try:
-                predict(as_array(src, shape=(n, 2249)), as_array(dst, shape=(n, 56)))
+                predict(as_array(src, shape=(n, self.width)), as_array(dst, shape=(n, 56)))
                 return 0
             except BaseException as exc:
                 errors.append(exc)
@@ -84,6 +87,32 @@ class Tree:
         after = np.empty((*finals.shape, 2249), np.float32)
         self._call(self.compare_fn, seeds, actions, repeats, finals, after)
         return finals, after
+
+    def capture(self, rows):
+        """Append live boards in row order. The next environment reset clears them."""
+        indices = np.ascontiguousarray(rows, dtype=np.int32)
+        if indices.ndim != 1 or not len(indices):
+            raise ValueError("Expected non-empty snapshot indices")
+        save = self.env.native.uaf_capture
+        save.argtypes = [ct.c_int, ndpointer(np.int32, flags="C_CONTIGUOUS")]
+        save.restype = ct.c_char_p
+        self.env.check(save(len(indices), indices))
+
+    def search_captured(self, indices, seeds, budget, depth):
+        """Search snapshots with proposal masks from predict(), including at child nodes."""
+        indices = np.ascontiguousarray(indices, dtype=np.int32)
+        if indices.ndim != 1 or not 1 <= len(indices) <= 8192:
+            raise ValueError("Expected 1..8192 snapshot indices")
+        fn = self.env.native.uaf_search_captured
+        fn.restype = ct.c_char_p
+        ints = ndpointer(np.int32, flags="C_CONTIGUOUS")
+        fn.argtypes = [ct.c_int, ndpointer(np.uint64, flags="C_CONTIGUOUS"),
+                       ints, ct.c_int, ct.c_int, _Predict, ints,
+                       ndpointer(np.float32, flags="C_CONTIGUOUS")]
+        stats = np.empty((len(indices), 5), np.int32)
+        estimates = np.empty((len(indices), 53, 5), np.float32)
+        self._call(fn, seeds, indices, budget, depth, stats, estimates, count=len(indices))
+        return stats, estimates
 
     def run(self, seeds, budget=192, candidates=8, depth=8, finish=4, *, floors=None):
         stats = np.empty((self.env.count, 5), np.int32)

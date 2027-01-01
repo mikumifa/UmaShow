@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 #include "Deck.h"
+#include "Game/EventChain.h"
 #include "GameDatabase/Load.h"
 #include "NeuralNet/Evaluator.h"
 #include "Search/SearchParam.h"
@@ -39,10 +40,17 @@ struct RaceSchedule
 
 // Shared immutable schedules avoid resending all the race options per reset.
 std::unordered_map<int, RaceSchedule> schedules;
+struct Forecast {
+  int status, recovery, remaining;
+  DeckEvents slots;
+};
+std::unordered_map<int, Forecast> forecasts;
 
 struct Episode
 {
   Game game{};
+  // Snapshots and chance nodes borrow the same immutable event table.
+  std::shared_ptr<DeckEvents> events;
   std::mt19937_64 rng;
   Action action{};
   const RaceSchedule* schedule = nullptr;
@@ -113,6 +121,23 @@ extern "C" const char* uaf_init(const char* dbPath)
     batch.clear();
     branchRoots.clear();
     schedules.clear();
+    forecasts.clear();
+  });
+}
+
+extern "C" const char* uaf_set_forecasts(const char* text)
+{
+  return checked([&] {
+    if (!batch.empty() || !text) throw std::logic_error("Set forecasts before resetting");
+    const auto data = json::parse(text);
+    if (!data.is_object() || data.empty()) throw std::invalid_argument("Missing UAF forecasts");
+    std::unordered_map<int, Forecast> next;
+    for (auto it = data.begin(); it != data.end(); ++it) {
+      const auto& v = it.value();
+      next.emplace(std::stoi(it.key()), Forecast{v.at("status"), v.at("recovery"),
+                   uaf_training::readInteger(v.at("remaining"), "remaining", 3), DeckEvents(v)});
+    }
+    forecasts.swap(next);
   });
 }
 
@@ -150,6 +175,18 @@ extern "C" const char* uaf_reset(int count, uint64_t firstSeed, const char* deck
       episode.rng.seed(seed);
       episode.schedule = &schedules.at(deck.uma / 100);
       deck.start(episode.game, episode.rng);
+      if (row.contains("targets")) episode.game.setTargets(row.at("targets"));
+      if (!forecasts.empty()) {
+        episode.events = std::make_shared<DeckEvents>(json::object());
+        for (int j = 0; j < 6; ++j) {
+          const auto& forecast = forecasts.at(deck.cards[j]);
+          episode.game.eventStatusBonus[j] = forecast.status;
+          episode.game.eventRecoveryBonus[j] = forecast.recovery;
+          episode.game.events.chainRemaining[j] = forecast.remaining;
+          episode.events->cards.push_back(forecast.slots.cards.at(j));
+        }
+        episode.game.deckEvents = episode.events.get();
+      }
       Episode::prepareRace(episode.game, episode.fans, episode.schedule);
     }
     batch.swap(next);
@@ -168,6 +205,7 @@ static const char* observe(int count, float* obs, int width)
     for (const auto& episode : batch)
     {
       if (episode.game.isEnd()) std::fill_n(obs, width, 0.f);
+      else if (width == NNINPUT_CHANNELS_V3) episode.game.getNNInputV3(obs, params);
       else if (width == NNINPUT_CHANNELS_V2) {
         episode.game.getNNInputV2(obs, params);
         // Slots 1..5 are reserved in V1/V2. Old models receive untagged rows.
@@ -187,6 +225,23 @@ extern "C" const char* uaf_observe(int count, float* obs)
 extern "C" const char* uaf_observe_v2(int count, float* obs)
 {
   return observe(count, obs, NNINPUT_CHANNELS_V2);
+}
+
+extern "C" const char* uaf_observe_v3(int count, float* obs)
+{
+  return observe(count, obs, NNINPUT_CHANNELS_V3);
+}
+
+extern "C" const char* uaf_discounts(int count, float* out)
+{
+  return checked([&] {
+    if (count != int(batch.size()) || !out) throw std::invalid_argument("Invalid discount buffer");
+    for (const auto& episode : batch) {
+      const auto& g = episode.game;
+      for (int i = 0; i < 5; ++i)
+        *out++ = float(Game::statUtility(g.fiveStatus[i], 0) - g.statusScore(i));
+    }
+  });
 }
 
 extern "C" const char* uaf_step(int count, const int32_t* actions, int32_t* metrics)
@@ -394,27 +449,39 @@ extern "C" const char* uaf_paired4_parallel(int count, const uint64_t* seeds, co
                          selected, offset, workers);
 }
 
-extern "C" const char* uaf_search_tree_goal(int count, const uint64_t* seeds, int budget, int candidates,
-    int depth, int finish, const float* floors, Predict predict, int32_t* stats, float* estimates)
+static const char* searchBatch(int count, const uint64_t* seeds, int budget, int candidates,
+    int depth, int finish, const float* floors, Predict predict, int32_t* stats, float* estimates,
+    const int32_t* snapshots, int width = NNINPUT_CHANNELS_V2)
 {
   return checked([&] {
-    if (count < 1 || count != int(batch.size()) || !seeds || !predict || !stats || !estimates)
+    if (count < 1 || (snapshots ? count > 8192 : count != int(batch.size())) ||
+        !seeds || !predict || !stats || !estimates)
       throw std::invalid_argument("Invalid tree search buffers");
+    if (snapshots) {
+      if (budget < 64 || budget > 4096 || depth < 1 || depth > 16)
+        throw std::invalid_argument("Invalid proposal search settings");
+      for (int i = 0; i < count; ++i)
+        if (snapshots[i] < 0 || snapshots[i] >= int(branchRoots.size()))
+          throw std::invalid_argument("Invalid tree snapshot");
+    }
     uaf_tree::Options options;
+    options.width = width;
     options.budget = budget;
     options.candidates = candidates;
     options.depth = depth;
     options.finish = finish;
+    options.proposalsOnly = snapshots != nullptr;
     constexpr int n = NNOUTPUT_CHANNELS_POLICY_V1;
     std::fill_n(stats, count * 5, 0);
     std::fill_n(estimates, count * n * 5, 0.f);
     // Bound the amount of game state retained in memory across large batches.
-    const int chunk = std::max(1, 8192 / std::max(1, budget));
+    const int cost = snapshots ? budget * depth : std::max(1, budget);
+    const int chunk = std::max(1, (snapshots ? 32768 : 8192) / cost);
     for (int first = 0; first < count; first += chunk) {
       std::vector<uaf_tree::Root> roots;
       std::vector<int> active;
       for (int i = first; i < std::min(first + chunk, count); ++i) {
-        auto& episode = batch[i];
+        auto& episode = snapshots ? branchRoots[snapshots[i]] : batch[i];
         if (episode.game.isEnd()) continue;
         active.push_back(i);
         roots.push_back({&episode.game, seeds[i], episode.fans,
@@ -442,9 +509,29 @@ extern "C" const char* uaf_search_tree_goal(int count, const uint64_t* seeds, in
   });
 }
 
+extern "C" const char* uaf_search_captured(int count, const uint64_t* seeds, const int32_t* snapshots,
+    int budget, int depth, Predict predict, int32_t* stats, float* estimates)
+{
+  if (!snapshots) return "Missing tree snapshots";
+  return searchBatch(count, seeds, budget, 16, depth, 0, nullptr, predict, stats, estimates, snapshots);
+}
+
+extern "C" const char* uaf_search_tree_goal(int count, const uint64_t* seeds, int budget, int candidates,
+    int depth, int finish, const float* floors, Predict predict, int32_t* stats, float* estimates)
+{
+  return searchBatch(count, seeds, budget, candidates, depth, finish, floors, predict, stats, estimates, nullptr);
+}
+
 extern "C" const char* uaf_search_tree(int count, const uint64_t* seeds, int budget, int candidates,
                                       int depth, int finish, Predict predict, int32_t* stats, float* estimates)
 {
   return uaf_search_tree_goal(count, seeds, budget, candidates, depth, finish, nullptr,
                               predict, stats, estimates);
+}
+
+extern "C" const char* uaf_search_tree_v3(int count, const uint64_t* seeds, int budget, int candidates,
+                                         int depth, int finish, Predict predict, int32_t* stats, float* estimates)
+{
+  return searchBatch(count, seeds, budget, candidates, depth, finish, nullptr, predict, stats,
+                     estimates, nullptr, NNINPUT_CHANNELS_V3);
 }

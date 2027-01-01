@@ -32,8 +32,16 @@ const engineNames: Record<number, string> = {
   7: `UmaShowMonteCarloUAF${nativeExtension}`,
   9: 'UmaShowMonteCarlo.exe',
 };
-const executablePath = (scenarioId: number) =>
-  path.join(assetsRoot(), 'native', engineNames[scenarioId]);
+const executablePath = (scenarioId: number) => {
+  if (scenarioId === 7 && process.platform === 'darwin' && !app.isPackaged) {
+    // Keep local Apple builds separate from the Linux binary of the same name.
+    return path.join(
+      assetsRoot(),
+      '../tmp/native/monte-carlo-uaf-darwin/UmaShowMonteCarloUAF',
+    );
+  }
+  return path.join(assetsRoot(), 'native', engineNames[scenarioId]);
+};
 
 const dataPath = () => path.join(assetsRoot(), 'data', 'monte_carlo.json');
 

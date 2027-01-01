@@ -64,13 +64,23 @@ if(MSVC)
     INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 endif()
 
-set(UMASHOW_NATIVE_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/../../assets/native" CACHE PATH "UAF worker output")
+set(UAF_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/../../assets/native")
+set(UAF_RPATH "$ORIGIN")
+if(APPLE)
+  set(UAF_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/../../tmp/native/monte-carlo-uaf-darwin")
+  set(UAF_RPATH "@loader_path")
+endif()
+set(UMASHOW_NATIVE_OUTPUT "${UAF_OUTPUT}" CACHE PATH "UAF worker output")
 set_target_properties(UmaShowMonteCarloUAF PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${UMASHOW_NATIVE_OUTPUT}/$<0:>"
-  BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+  BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "${UAF_RPATH}")
 file(GLOB UAF_RUNTIME_FILES
   "${UMASHOW_ONNXRUNTIME_ROOT}/lib/*.dll"
   "${UMASHOW_ONNXRUNTIME_ROOT}/lib/libonnxruntime.so*")
+if(APPLE)
+  file(GLOB UAF_RUNTIME_FILES "${UMASHOW_ONNXRUNTIME_ROOT}/lib/libonnxruntime*.dylib")
+  list(APPEND UAF_RUNTIME_FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../assets/native/UAF-V1-residual-frozen128.onnx")
+endif()
 foreach(runtime IN LISTS UAF_RUNTIME_FILES)
   add_custom_command(TARGET UmaShowMonteCarloUAF POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${runtime}" "${UMASHOW_NATIVE_OUTPUT}"

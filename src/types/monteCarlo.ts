@@ -1,10 +1,11 @@
 export type MonteCarloOptions = {
   modelPath?: string;
   uafModelPath?: string;
-  uafSearchMode?: 'auto' | 'tree' | 'classic';
+  uafSearchMode?: 'auto' | 'tree' | 'classic' | 'endgame';
   uafTreeBudget?: number;
   uafTreeCandidates?: number;
   uafTreeDepth?: number;
+  uafTargets?: number[];
   seed?: number;
   searchSingleMax?: number;
   searchTotalMax?: number;

@@ -104,12 +104,21 @@ describe('recommendation settings', () => {
     });
 
     expect(settings.options).toMatchObject({
+      uafTargets: [0, 0, 0, 0, 0],
       targetSpeed: 1600,
       targetStamina: 0,
       targetPower: 1400,
       targetGuts: 3000,
       targetWisdom: 1200,
     });
+  });
+
+  it('keeps UAF soft limits independent of LArc after migration', () => {
+    const settings = normalizeUmaAiSettings({
+      options: { targetSpeed: 1550, uafTargets: [1600, 965, 965, 1500, 1200] },
+    });
+    expect(settings.options.uafTargets).toEqual([0, 1000, 0, 1500, 0]);
+    expect(settings.options.targetSpeed).toBe(1550);
   });
 
   it('normalizes model search settings without adding training state', () => {
@@ -240,6 +249,11 @@ describe('recommendation settings', () => {
       options: { uafSearchMode: 'classic' as const },
     };
     expect(mergeRecommendationResults(first, classic)).toBe(classic);
+    const capped = {
+      ...first,
+      options: { ...first.options, uafTargets: [0, 900, 0, 1200, 0] },
+    };
+    expect(mergeRecommendationResults(first, capped)).toBe(capped);
   });
 
   it('merges additional samples into the current recommendation', () => {

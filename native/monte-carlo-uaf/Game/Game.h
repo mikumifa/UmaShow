@@ -80,7 +80,12 @@ struct Game
   bool trainingLocked() const {
     return std::count(enabledTrainings, enabledTrainings + 5, true) == 1;
   }
-  int fiveStatusTarget[5] = {};
+  int fiveStatusTarget[5] = {}; // Displayed units, 0 disables soft scoring.
+  static int internalStat(int shown) { return shown + std::max(0, shown - 1200); }
+  static double displayedStat(int raw) { return raw - .5 * std::max(0, raw - 1200); }
+  static double statUtility(int raw, int target);
+  double retainedGain(int index, int from, int gain) const;
+  void setTargets(const json& values);
 
   //剧本相关
   int16_t uaf_trainingColor[5];//五种训练的颜色
@@ -175,6 +180,7 @@ public:
   //神经网络输入，初版不需要实现
   void getNNInputV1(float* buf, const SearchParam& param) const;
   void getNNInputV2(float* buf, const SearchParam& param) const;
+  void getNNInputV3(float* buf, const SearchParam& param) const;
 
   int rankGain(int site) const
   {

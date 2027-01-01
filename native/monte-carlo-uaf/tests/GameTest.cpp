@@ -175,6 +175,37 @@ void policyLegality()
   }
 }
 
+void softCaps()
+{
+  auto game = board();
+  game.setTargets({0, 1000, 0, 1500, 0});
+  CHECK(Game::internalStat(1300) == 1400);
+  const auto& score = GameConstants::FiveStatusFinalScore;
+  double expected = score[1000];
+  for (int i = 0; i < 7; ++i) {
+    const int lo = Game::internalStat(1000 + i * 100);
+    const int hi = Game::internalStat(1100 + i * 100);
+    const double ratio = std::max(1, 5 - i) * .1;
+    CHECK(std::abs(game.retainedGain(1, lo, hi-lo) - ratio) < 1e-8);
+    expected += ratio * (score[hi] - score[lo]);
+    CHECK(std::abs(Game::statUtility(hi, 1000) - expected) < 1e-8);
+    CHECK(Game::statUtility(hi, 0) == score[hi]);
+  }
+  game.fiveStatus[1] = 1600;
+  CHECK(game.statusScore(1) == std::round(Game::statUtility(1600, 1000)));
+  const int before = game.finalScore();
+  game.skillPt += 100;
+  game.hintPt += 10;
+  game.ptScoreRate = 2;
+  CHECK(game.finalScore() == before + 220);
+  for (int bad : {-1, 500, 850, 1500}) {
+    bool rejected = false;
+    try { game.setTargets({0, bad, 0, 0, 0}); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+  }
+}
+
 void previewFeatures()
 {
   static_assert(NNINPUT_CHANNELS_V1 == 1121 && NNINPUT_CHANNELS_V2 == 2249);
@@ -193,9 +224,15 @@ void previewFeatures()
   game.calculateTrainingValue();
   std::array<float, NNINPUT_CHANNELS_V1> v1;
   std::array<float, NNINPUT_CHANNELS_V2> v2;
+  std::array<float, NNINPUT_CHANNELS_V3> v3;
   auto encode = [&] {
     game.getNNInputV1(v1.data(), param);
     game.getNNInputV2(v2.data(), param);
+    auto conditioned = game;
+    conditioned.setTargets({0, 900, 0, 1200, 0});
+    conditioned.getNNInputV3(v3.data(), param);
+    CHECK(std::equal(v2.begin(), v2.end(), v3.begin()));
+    CHECK(v3[NNINPUT_CHANNELS_V2 + 6] == 1 && v3[NNINPUT_CHANNELS_V2 + 24] == 0);
     CHECK(std::equal(v1.begin(), v1.end(), v2.begin()));
     for (int id = 0; id < 50; ++id) {
       const auto action = Action::intToAction(id);
@@ -411,6 +448,7 @@ void ryokaAndBonds()
 int main()
 {
   try {
+    softCaps();
     linksAndCamp();
     lockedTraining();
     competition(11, true, 5);

@@ -16,7 +16,11 @@ struct Options {
   double cpuct = 1.;
   Objective objective;
   bool rollToEnd = false;
+  // Offline expert search only. Excluded actions have a sentinel logit.
+  bool proposalsOnly = false;
 };
+
+constexpr float excludedProposal = -1e9f;
 
 struct Root {
   const Game* game;

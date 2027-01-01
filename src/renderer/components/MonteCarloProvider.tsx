@@ -33,6 +33,7 @@ export type UmaAiOptions = Required<
     | 'uafTreeBudget'
     | 'uafTreeCandidates'
     | 'uafTreeDepth'
+    | 'uafTargets'
     | 'searchSingleMax'
     | 'threadNum'
     | 'radicalFactor'
@@ -109,6 +110,7 @@ export const DEFAULT_UMA_AI_SETTINGS: UmaAiSettings = {
     uafTreeBudget: 192,
     uafTreeCandidates: 8,
     uafTreeDepth: 8,
+    uafTargets: [0, 0, 0, 0, 0],
     searchSingleMax: 4096,
     threadNum: 8,
     radicalFactor: 3,
@@ -226,6 +228,9 @@ export const mergeRecommendationResults = (
     current.scenarioId !== next.scenarioId ||
     current.resolvedModelPath !== next.resolvedModelPath ||
     current.options?.uafSearchMode !== next.options?.uafSearchMode ||
+    (next.scenarioId === 7 &&
+      current.options?.uafTargets?.join() !==
+        next.options?.uafTargets?.join()) ||
     !current.actions?.length ||
     !next.actions?.length
   ) {
@@ -322,11 +327,24 @@ const boundedNumber = (
   );
 };
 
+export const UAF_TARGETS = [
+  { index: 1, label: '耐力', min: 600, max: 1400 },
+  { index: 3, label: '毅力', min: 1000, max: 1500 },
+] as const;
+
 export const normalizeUmaAiSettings = (
   value: UmaAiSettingsInput | null | undefined,
 ): UmaAiSettings => {
   const raw = value?.options ?? {};
   const defaults = DEFAULT_UMA_AI_SETTINGS.options;
+  const saved = Array.isArray(raw.uafTargets)
+    ? raw.uafTargets
+    : [0, raw.targetStamina, 0, raw.targetGuts, 0];
+  const uafTargets = [...defaults.uafTargets];
+  UAF_TARGETS.forEach(({ index, min, max }) => {
+    const v = Number(saved[index]);
+    if (v >= min && v <= max) uafTargets[index] = Math.round(v / 100) * 100;
+  });
   const threadNum = Math.round(
     boundedNumber(raw.threadNum, defaults.threadNum, 1, 32),
   );
@@ -349,11 +367,14 @@ export const normalizeUmaAiSettings = (
       ),
     ),
     options: {
+      uafTargets,
       modelPath: typeof raw.modelPath === 'string' ? raw.modelPath.trim() : '',
       uafModelPath:
         typeof raw.uafModelPath === 'string' ? raw.uafModelPath.trim() : '',
       uafSearchMode:
-        raw.uafSearchMode === 'tree' || raw.uafSearchMode === 'classic'
+        raw.uafSearchMode === 'tree' ||
+        raw.uafSearchMode === 'classic' ||
+        raw.uafSearchMode === 'endgame'
           ? raw.uafSearchMode
           : defaults.uafSearchMode,
       uafTreeBudget: Math.round(
@@ -561,10 +582,12 @@ export function MonteCarloProvider({
         if (!current) return;
         if (mountedRef.current) setError('');
         try {
+          const requestedOptions = settingsRef.current.options;
           const isRelevantTurn = () => {
             const latest = capturedStateRef.current;
             return (
               mountedRef.current &&
+              requestedOptions === settingsRef.current.options &&
               settingsRef.current.enabled &&
               !suspendedRef.current &&
               latest?.scenarioId === current.scenarioId &&
@@ -577,7 +600,7 @@ export function MonteCarloProvider({
             analyze: async () =>
               (await window.electron.monteCarlo.analyze(
                 current.state,
-                settingsRef.current.options,
+                requestedOptions,
               )) as MonteCarloResult,
             isCurrent: isRelevantTurn,
             waitForStops: waitForWorkerStops,
@@ -589,6 +612,7 @@ export function MonteCarloProvider({
           const latest = capturedStateRef.current;
           const isLatestState =
             mountedRef.current &&
+            requestedOptions === settingsRef.current.options &&
             settingsRef.current.enabled &&
             !suspendedRef.current &&
             latest?.scenarioId === current.scenarioId &&
@@ -796,6 +820,7 @@ export function MonteCarloProvider({
       !settingsRef.current.enabled ||
       (state?.scenarioId !== 6 && state?.scenarioId !== 7) ||
       !initialResult?.ok ||
+      initialResult.options?.uafSearchMode === 'endgame' ||
       !initialResult.actions?.length
     ) {
       return;

@@ -5,6 +5,7 @@ import { FolderOpen, RotateCcw, Trash2, X } from 'lucide-react';
 import EditableNumberInput from './autoResearch/EditableNumberInput';
 import {
   DEFAULT_UMA_AI_SETTINGS,
+  UAF_TARGETS,
   type UmaAiOptions,
   type UmaAiSettings,
   useMonteCarloRecommendation,
@@ -390,6 +391,7 @@ export default function UmaAiSettingsDialog({
                   <span className="ml-2 font-normal text-slate-400">
                     {draft.options.uafSearchMode === 'auto' && '自动选择'}
                     {draft.options.uafSearchMode === 'tree' && '多回合树搜索'}
+                    {draft.options.uafSearchMode === 'endgame' && '末段树搜索'}
                     {draft.options.uafSearchMode === 'classic' && '经典模拟'}
                   </span>
                 </summary>
@@ -405,10 +407,11 @@ export default function UmaAiSettingsDialog({
                       )
                     }
                   >
-                    <option value="auto">
-                      自动 · 内置模型用多回合树搜索
-                    </option>
+                    <option value="auto">自动 · 内置模型用多回合树搜索</option>
                     <option value="tree">多回合树搜索（实验）</option>
+                    <option value="endgame">
+                      模型直推，最后 6 次决策做树搜索
+                    </option>
                     <option value="classic">经典模拟</option>
                   </select>
                 </label>
@@ -504,7 +507,49 @@ export default function UmaAiSettingsDialog({
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-section font-semibold text-slate-800">
-                  属性上限
+                  UAF 属性软上限
+                </h3>
+                <p className="mt-1 max-w-prose text-data leading-relaxed text-slate-500">
+                  按面板值计算。超过目标后，每 100 点的新增评分依次保留
+                  50%、40%、30%、20%，之后保留 10%。选无上限时按原评分计算。
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              {UAF_TARGETS.map(({ label, index, min, max }) => (
+                <label
+                  key={label}
+                  className="min-w-0 text-label font-semibold text-slate-700"
+                >
+                  {label}
+                  <select
+                    className="mt-1.5 h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-data tabular-nums text-slate-800"
+                    value={draft.options.uafTargets[index]}
+                    onChange={(event) => {
+                      const values = [...draft.options.uafTargets];
+                      values[index] = Number(event.target.value);
+                      updateOption('uafTargets', values);
+                    }}
+                  >
+                    <option value={0}>无上限</option>
+                    {Array.from(
+                      { length: (max - min) / 100 + 1 },
+                      (_, i) => min + i * 100,
+                    ).map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </section>
+          <section className="border-t border-slate-200 py-5">
+            <div className="mb-4">
+              <div>
+                <h3 className="text-section font-semibold text-slate-800">
+                  凯旋门属性上限
                 </h3>
                 <p className="mt-1 max-w-prose text-data leading-relaxed text-slate-500">
                   填写本次育成希望达到的属性上限，0 表示自动使用本局实际上限。
@@ -547,7 +592,8 @@ export default function UmaAiSettingsDialog({
               </h3>
               <p className="mt-1 max-w-prose text-data leading-relaxed text-slate-500">
                 凯旋门的 .fp16.onnx 模型使用 GPU。UAF
-                默认使用内置残差模型。属性目标低于育成上限时使用完整模拟。
+                默认使用内置残差模型。启用软上限后，V3
+                模型可直接搜索，旧模型会改用完整模拟。
               </p>
             </div>
             {(['modelPath', 'uafModelPath'] as const).map((key) => (
