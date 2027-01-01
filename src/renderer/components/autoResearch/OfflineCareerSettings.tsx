@@ -41,6 +41,7 @@ import {
   useAndroidBack,
 } from 'renderer/utils/androidBack';
 import {
+  isRedFactorGroupId,
   matchesParentFactorFilters,
   ParentFactorFilter,
 } from 'renderer/utils/parentFactorFilters';
@@ -81,7 +82,10 @@ import Toggle from './Toggle';
 import ErrorToast from './ErrorToast';
 import { OfflineScheduleHeader } from './OfflineDesignSettings';
 import type { SkillSourcesByGroup } from './obtainableSkills';
-import ParentFactorFilters from './ParentFactorFilters';
+import ParentFactorFilters, {
+  PARENT_APTITUDE_FACTOR_GROUPS as RED_FACTOR_GROUPS,
+  PARENT_ATTRIBUTE_FACTORS,
+} from './ParentFactorFilters';
 import EditableNumberInput from './EditableNumberInput';
 import useScrollLoadMore from './useScrollLoadMore';
 
@@ -103,6 +107,7 @@ type Props = {
     raceIds: number[],
   ) => Promise<boolean>;
   factorSelection: OfflineFactorSelection;
+  factorOrderPassEndTime?: number | null;
   setFactorSelection: Dispatch<SetStateAction<OfflineFactorSelection>>;
   parents: Dashboard['parents'];
   umas: Dashboard['umas'];
@@ -123,22 +128,22 @@ const BLUE_FACTORS = [
   ['wit', '智力'],
 ] as const;
 
-const APTITUDE_FACTORS: OfflineFactorTarget[] = [
-  { factor_group_id: 11, name: '草地', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 12, name: '泥地', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 21, name: '领跑', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 22, name: '跟前', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 23, name: '居中', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 24, name: '后追', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 31, name: '短距离', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 32, name: '英里', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 33, name: '中距离', kind: 'aptitude', weight: 1 },
-  { factor_group_id: 34, name: '长距离', kind: 'aptitude', weight: 1 },
-];
-
-const APTITUDE_FACTOR_GROUP_IDS = new Set(
-  APTITUDE_FACTORS.map((factor) => factor.factor_group_id),
+const APTITUDE_FACTORS: OfflineFactorTarget[] = RED_FACTOR_GROUPS.flatMap(
+  ({ factors }) =>
+    factors.map((factor) => ({
+      ...factor,
+      kind: 'aptitude' as const,
+      weight: 1,
+    })),
 );
+
+const ORDER_FACTOR_GROUPS = [
+  { label: '蓝因子 · 属性', factors: PARENT_ATTRIBUTE_FACTORS },
+  ...RED_FACTOR_GROUPS.map(({ label, factors }) => ({
+    label: `红因子 · ${label}`,
+    factors,
+  })),
+];
 
 type LineageSourceFilter = ParentSourceTabValue;
 type LineageSort = 'score' | 'blue' | 'aptitude';
@@ -166,18 +171,12 @@ function parentFactorStars(
           factor.factor_type === 2 ||
           factor.category === 'distance' ||
           factor.category === 'aptitude' ||
-          APTITUDE_FACTOR_GROUP_IDS.has(factor.factor_group_id)
+          isRedFactorGroupId(factor.factor_group_id)
         );
       })
       .map((factor) => factor.stars),
   );
 }
-
-const RED_FACTOR_GROUPS = [
-  { label: '场地', factors: APTITUDE_FACTORS.slice(0, 2) },
-  { label: '跑法', factors: APTITUDE_FACTORS.slice(2, 6) },
-  { label: '距离', factors: APTITUDE_FACTORS.slice(6) },
-];
 
 const RED_FACTOR_ICON_PATHS: Record<number, string> = {
   11: 'succession/aptitude/turf.png',
@@ -208,7 +207,7 @@ const LINEAGE_ROUTES = [
   {
     id: 'none',
     name: '暂不规划',
-    description: '不限制这匹已育成马娘的胜鞍赛程',
+    description: '不限胜鞍赛程',
     g1Count: 0,
   },
 ] as const;
@@ -281,6 +280,7 @@ function OfflineCareerSettings({
   prepare,
   saveDeck,
   factorSelection,
+  factorOrderPassEndTime,
   setFactorSelection,
   parents,
   umas,
@@ -930,6 +930,32 @@ function OfflineCareerSettings({
   };
 
   const filteringFactors = usesOfflineFactorTargets(factorSelection);
+  const directTransfer = factorSelection.transfer_mode === 'direct';
+  const passUnavailable =
+    factorOrderPassEndTime != null &&
+    factorOrderPassEndTime < Math.floor(Date.now() / 1000);
+  const orderGroup = factorSelection.factor_order_group_id ?? 0;
+  const orderExpiryLabel = factorOrderPassEndTime
+    ? new Date(factorOrderPassEndTime * 1000).toLocaleString('zh-CN', {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+    : '';
+  let orderBadgeTone = 'border-slate-200 bg-white text-slate-600';
+  let orderBadgeText = '免费指定';
+  if (directTransfer) {
+    orderBadgeTone = 'border-slate-200 bg-slate-100 text-slate-500';
+    orderBadgeText = '直转不生效';
+  } else if (passUnavailable) {
+    orderBadgeTone = 'border-amber-200 bg-amber-50 text-amber-800';
+    orderBadgeText = '无通行证';
+  } else if (orderExpiryLabel) {
+    orderBadgeTone = 'border-emerald-200 bg-emerald-50 text-emerald-700';
+    orderBadgeText = `通行证至 ${orderExpiryLabel}`;
+  }
   const ancestorMode = factorSelection.evaluation_mode === 'ancestor';
   const targetTitle = ancestorMode
     ? '适应性与技能因子权重'
@@ -937,18 +963,18 @@ function OfflineCareerSettings({
   const targetDescription = [
     filteringFactors &&
       (ancestorMode
-        ? '按两次继承的期望跳数加权累加。'
-        : '优先比较目标因子至少继承一次的概率，白因子兜底。'),
-    onlineUaf && !filteringFactors && '关闭因子筛选时，仅技能设置生效。',
+        ? '按两次继承期望加权。'
+        : '优先提高目标因子继承率，白因子兜底。'),
+    onlineUaf && !filteringFactors && '关闭因子筛选时仅技能优先级生效。',
     onlineUaf &&
       (ancestorMode
-        ? '育成中按技能权重选择事件和学习技能，同权重按列表顺序。'
-        : '育成中按优先级选择事件和学习技能，同组技能并列。'),
+        ? '按权重选事件与学技能，同权重按顺序。'
+        : '按分组优先级选事件与学技能，同组并列。'),
     !onlineUaf &&
       (ancestorMode
-        ? '事件启发和结束点技能按技能权重从高到低，同权重按列表顺序。'
-        : '事件启发和结束点技能按优先级分组，同级技能并列。'),
-    !onlineUaf && '结束时优先学同组金技能或双圈，满足条件的技能会自动进化。',
+        ? '按权重选启发与学技能，同权重按顺序。'
+        : '按分组优先级选启发与学技能，同组并列。'),
+    !onlineUaf && '优先学同组金技能或双圈并自动进化。',
   ]
     .filter(Boolean)
     .join('');
@@ -1202,21 +1228,72 @@ function OfflineCareerSettings({
         id="career-factor-options"
         className="order-2 mt-5 scroll-mt-28 rounded-lg border border-gray-200 bg-gray-50/60 p-4"
       >
-        <h3 className="text-section font-semibold text-gray-800">
-          <label className="flex min-h-11 items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white">
-              5
-            </span>
-            <span className="mr-auto">免费因子重抽与筛选</span>
-            <Toggle
-              label="免费因子重抽与筛选"
-              disabled={factorSelection.transfer_mode === 'direct'}
-              onDisabledClick={() => setShowTransferHint(true)}
-              checked={filteringFactors}
-              onChange={(enabled) => updateFactorSelection({ enabled })}
-            />
-          </label>
+        <h3 className="flex items-center gap-2 text-section font-semibold text-gray-800">
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white"
+          >
+            5
+          </span>
+          因子设置
         </h3>
+        <div className="my-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="flex w-full items-center gap-3 text-data font-semibold text-slate-800 sm:w-auto">
+            指定因子
+            <select
+              aria-describedby="career-factor-order-hint"
+              className="min-h-11 flex-1 rounded-md border border-slate-200 bg-white px-3 py-2 font-normal text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 sm:min-h-9 sm:w-40"
+              value={orderGroup}
+              disabled={directTransfer || (passUnavailable && !orderGroup)}
+              onChange={(event) =>
+                updateFactorSelection({
+                  factor_order_group_id: Number(event.target.value),
+                })
+              }
+            >
+              <option value={0}>不指定</option>
+              {ORDER_FACTOR_GROUPS.map(({ label, factors }) => (
+                <optgroup key={label} label={label} disabled={passUnavailable}>
+                  {factors.map((factor) => (
+                    <option
+                      key={factor.factor_group_id}
+                      value={factor.factor_group_id}
+                    >
+                      {factor.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <div
+            id="career-factor-order-hint"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${orderBadgeTone}`}
+            >
+              {orderBadgeText}
+            </span>
+            {!directTransfer &&
+              !passUnavailable &&
+              isRedFactorGroupId(orderGroup) && (
+                <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+                  需适应性 A/S
+                </span>
+              )}
+          </div>
+        </div>
+        <label className="flex min-h-11 items-center justify-between gap-2 border-t border-slate-200 pt-2 text-data font-semibold text-slate-800">
+          免费重抽与筛选
+          <Toggle
+            label="免费重抽与筛选"
+            disabled={directTransfer}
+            onDisabledClick={() => setShowTransferHint(true)}
+            checked={filteringFactors}
+            onChange={(enabled) => updateFactorSelection({ enabled })}
+          />
+        </label>
         {showTransferHint &&
           createPortal(
             <ErrorToast

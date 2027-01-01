@@ -8,7 +8,9 @@ jest.mock('renderer/components/trainingHistory/AssetIcon', () => ({
   default: ({ alt }: { alt: string }) => <img alt={alt} />,
 }));
 
-function buildAutomation(overrides?: Partial<AccountAutomation>): AccountAutomation {
+function buildAutomation(
+  overrides?: Partial<AccountAutomation>,
+): AccountAutomation {
   return {
     schedule: {
       id: 'sched-1',
@@ -154,4 +156,145 @@ test('renders unified task card with Add/Settings/Pause/Close in the header, wit
   // Header 添加 button triggers queue append flow
   fireEvent.click(addBtn);
   expect(openAppendCareerPlan).toHaveBeenCalledTimes(1);
+});
+
+test('renders visual vitality gauge, motivation badge, deduplicated once labels, and collapsible long queue', () => {
+  const manyItems = Array.from({ length: 12 }, (_, index) => ({
+    id: `item-${index + 1}`,
+    career_setting_id: `cfg-${index + 1}`,
+    career_setting_name: `UAF 配置 ${index + 1}`,
+    career_mode: 'online' as const,
+    goal: 'single' as const,
+    target: 1,
+    cadence: 'once' as const,
+    start_time: '05:00',
+    end_time: '05:00',
+    max_steps: 2500,
+    burn_clocks: false,
+    clock_use_limit: 1,
+    preset: {},
+    request: { card_id: 106003 },
+  }));
+
+  const automation = buildAutomation({
+    schedule: {
+      id: 'sched-long',
+      revision: 5,
+      cadence: 'once',
+      start_time: '05:00',
+      end_time: '05:00',
+      paused: false,
+      items: manyItems,
+    },
+    observation: {
+      phase: 'running',
+      reason: '',
+      last_error: '',
+      current_item_id: 'item-1',
+      current_index: 0,
+      completed_runs: 0,
+      jewel_drops: 0,
+      wake_at: '',
+      daily_completed_runs: 0,
+      daily_jewel_drops: 0,
+      item_progress: [],
+      runner: { running: true, turn: 11 },
+    },
+  });
+
+  render(
+    <AutomationControlCard
+      automation={automation}
+      runnerStopping={false}
+      runnerPaused={false}
+      busy=""
+      runDailyTasksWithCareer={false}
+      openScheduleSettings={jest.fn()}
+      pauseCareer={jest.fn()}
+      resumeCareer={jest.fn()}
+      closeCareerPlan={jest.fn()}
+      editPreset={jest.fn()}
+      canAppendCareerPlan
+      openAppendCareerPlan={jest.fn()}
+      currentCareerActive
+      currentRunnerStats={{
+        hp: 62,
+        max_hp: 108,
+        motivation: 5,
+        speed: 254,
+        stamina: 145,
+        power: 140,
+        guts: 210,
+        wit: 242,
+        skill_point: 331,
+      }}
+      runner={{
+        running: true,
+        turn: 11,
+        live_activity: {
+          stage: 'request',
+          endpoint: 'single_mode_sport/check_event',
+          detail: '',
+          delay: 0,
+          updated_at: 0,
+        },
+      }}
+      offlineMode={false}
+      serverHostedMode
+      abandonCareer={jest.fn()}
+    />,
+  );
+
+  // Visual vitality gauge & mood badge instead of raw "干劲 5"
+  expect(screen.getByLabelText('体力 62/108')).toBeInTheDocument();
+  expect(screen.getByText('极好')).toBeInTheDocument();
+  expect(screen.queryByText('干劲 5')).toBeNull();
+  expect(screen.queryByText('点击条目可修改设置或顺序')).toBeNull();
+
+  // Long queue collapses to 6 items and expands to all 12 on demand
+  expect(
+    screen.getByRole('heading', { name: 'UAF 配置 1' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('UAF 配置 12')).toBeNull();
+  // First queue item should NOT duplicate "单次" twice
+  const firstQueueRow = screen.getByRole('button', { name: /UAF 配置 1\b/ });
+  expect(firstQueueRow.textContent?.match(/单次/g)).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole('button', { name: '展开全部 (12)' }));
+  expect(screen.getByText('UAF 配置 12')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '收起队列' }));
+  expect(screen.queryByText('UAF 配置 12')).toBeNull();
+});
+
+test('keeps the trainee character icon unboxed without border or background wrapper', () => {
+  render(
+    <AutomationControlCard
+      automation={buildAutomation()}
+      runnerStopping={false}
+      runnerPaused={false}
+      busy=""
+      runDailyTasksWithCareer={false}
+      openScheduleSettings={jest.fn()}
+      pauseCareer={jest.fn()}
+      resumeCareer={jest.fn()}
+      closeCareerPlan={jest.fn()}
+      editPreset={jest.fn()}
+      canAppendCareerPlan
+      openAppendCareerPlan={jest.fn()}
+      currentCareerActive
+      activeCareerIconPath="trained_chr_icon/1001_100101.png"
+      activeCareer={{ name: '特别周' } as never}
+      currentRunnerStats={{}}
+      offlineMode={false}
+      serverHostedMode
+      abandonCareer={jest.fn()}
+    />,
+  );
+
+  const portrait = screen.getByAltText('特别周');
+  const wrapper = portrait.parentElement;
+  expect(wrapper).not.toBeNull();
+  expect(wrapper?.className).not.toMatch(
+    /\bborder\b|\bbg-|\brounded-|\boverflow-hidden\b/,
+  );
 });

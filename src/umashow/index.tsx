@@ -159,7 +159,7 @@ function Connection({ state }: { state: Status }) {
         >
           <Activity />
           <span>
-            本机训练推荐<small>用手机处理器计算，可能增加耗电</small>
+            本机训练推荐<small>本机运算，可能增加耗电</small>
           </span>
           {settings.enabled && <Check />}
         </button>
@@ -172,9 +172,7 @@ function Connection({ state }: { state: Status }) {
             <ChartColumn />
             <span>
               持续计算
-              <small>
-                监控时追加模拟并更新排名，离开监控页或切到后台时暂停
-              </small>
+              <small>监控时追加模拟，后台自动暂停</small>
             </span>
             {autoRefine && <Check />}
           </button>
@@ -381,8 +379,8 @@ function Shell({ onMonitoring }: { onMonitoring: (active: boolean) => void }) {
                     </h2>
                     <p>
                       {state.game
-                        ? '进入训练界面后，回合数据会自动显示。'
-                        : '在 LSPosed 中启用 UmaShow，再重新启动游戏。'}
+                        ? '进入训练界面后自动显示回合数据'
+                        : '在 LSPosed 中启用 UmaShow 后重启游戏'}
                     </p>
                     <Link to="/settings">
                       连接设置 <ChevronRight size={17} />

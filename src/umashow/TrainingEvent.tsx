@@ -45,15 +45,34 @@ function Effects({ effects }: { effects: EventGainEffect[] }) {
 
 export default function TrainingEvent({ row }: { row: EventDetailData }) {
   const { options } = groupEventOptionEffects(row.options);
+  const hasBadges = Boolean(
+    row.recommendedChoice ||
+      row.needsInGameInspect ||
+      row.recommendationDisabled,
+  );
   return (
     <section className="us-event" aria-label={row.eventName}>
       <h3>
-        {row.eventName}
-        {row.panelNotice && (
-          <span className="ml-2 inline-block text-caption font-medium">
-            {row.panelNotice}
+        <span className="us-event-title">{row.eventName}</span>
+        {hasBadges ? (
+          <span className="us-event-badges">
+            {row.recommendedChoice ? (
+              <span className="us-event-badge is-rec">
+                推荐 #{row.recommendedChoice}
+              </span>
+            ) : null}
+            {row.needsInGameInspect ? (
+              <span className="us-event-badge is-warn">点「i」读收益</span>
+            ) : null}
+            {row.recommendationDisabled ? (
+              <span className="us-event-badge">未开推荐</span>
+            ) : null}
           </span>
-        )}
+        ) : row.panelNotice ? (
+          <span className="us-event-badges">
+            <span className="us-event-badge">{row.panelNotice}</span>
+          </span>
+        ) : null}
       </h3>
       {options.map((option, index) => {
         const { shared, optional, alternatives } = splitOutcomes(
@@ -62,12 +81,15 @@ export default function TrainingEvent({ row }: { row: EventDetailData }) {
         const firstOutcomeLabel =
           optional && shared.length ? '可能额外' : '可能';
         return (
-          <div key={index}>
+          <div
+            key={index}
+            className={option.recommended ? 'is-recommended' : undefined}
+          >
             {shouldShowEventOptionLabel(option.option) && (
               <b>
                 {option.option}
                 {option.recommended && (
-                  <span className="ml-1 text-green-800">推荐</span>
+                  <span className="us-event-opt-rec">推荐</span>
                 )}
               </b>
             )}

@@ -21,8 +21,8 @@ jest.mock('umdb/RaceDataParser', () => ({
   deserializeFromBase64: jest.fn(() => ({})),
 }));
 jest.mock('renderer/components/RaceDataPresenter', () => {
-  function Presenter() {
-    return <div>比赛内容</div>;
+  function Presenter({ showLegacyPage }: { showLegacyPage?: boolean }) {
+    return <div>{showLegacyPage ? '比赛内容' : '比赛回放视图'}</div>;
   }
   return Presenter;
 });
@@ -186,5 +186,48 @@ test('a running dialog can close and reopen without stopping, and its task stays
   );
   expect(screen.getByRole('status')).toHaveTextContent(
     '已停止，已保存 3 场模拟',
+  );
+});
+
+test('supports opening directly in replay view and switching between detail and replay tabs', async () => {
+  window.electron = {
+    race: {
+      getRepeatSimulationStatus: jest
+        .fn()
+        .mockResolvedValue({ running: false, stopping: false }),
+      onRepeatSimulationStatus: jest.fn(() => jest.fn()),
+    },
+  } as unknown as typeof window.electron;
+
+  render(
+    <MemoryRouter
+      initialEntries={[
+        {
+          pathname: '/race',
+          state: {
+            scenario: 'race',
+            horseInfo: '[]',
+            raceMetaInfo: { race_instance_id: 1 },
+            initialView: 'replay',
+          },
+        },
+      ]}
+    >
+      <Routes>
+        <Route path="/race" element={<RaceDataPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText('比赛回放视图')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '回放' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '详情' }));
+  expect(screen.getByText('比赛内容')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '详情' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
   );
 });

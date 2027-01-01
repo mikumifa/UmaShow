@@ -865,6 +865,9 @@ export function TrainingEventsSection({
               key={row.uafEventId || row.eventId}
               eventName={row.eventName}
               panelNotice={row.panelNotice}
+              recommendedChoice={row.recommendedChoice}
+              needsInGameInspect={row.needsInGameInspect}
+              recommendationDisabled={row.recommendationDisabled}
               options={row.options}
             />
           ))}

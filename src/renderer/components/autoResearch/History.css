@@ -2,7 +2,7 @@
 .historyTracking {
   min-width: 0;
   container-type: inline-size;
-  color: #334155;
+  color: var(--uma-clay-text, #303744);
   font-size: var(--uma-type-label);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
@@ -10,7 +10,7 @@
 
 .autoResearchHistory button:focus-visible,
 .historyTracking button:focus-visible {
-  outline: 2px solid #4f46e5;
+  outline: 2px solid var(--uma-clay-accent, #24783d);
   outline-offset: 2px;
 }
 
@@ -24,24 +24,26 @@
   z-index: 1600;
   display: grid;
   place-items: center;
-  background: rgb(15 23 42 / 12%);
+  background: rgb(15 23 42 / 14%);
+  backdrop-filter: blur(2px);
   cursor: progress;
 }
 
 .historyLoadingSpinner {
   padding: 16px;
-  border: 1px solid var(--uma-clay-border, #e2e8f0);
-  border-radius: 12px;
-  background: var(--uma-clay-surface, #f5efdf);
-  color: var(--uma-clay-accent, #4f46e5);
+  border: 1px solid var(--uma-clay-border, #cedde5);
+  border-radius: 16px;
+  background: var(--uma-clay-surface, #fff);
+  color: var(--uma-clay-accent, #24783d);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.12);
   line-height: 0;
 }
 
 .historyContent {
   overflow: hidden;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--uma-clay-border, #cedde5);
   border-radius: 12px;
-  background: var(--uma-clay-surface, #f5efdf);
+  background: var(--uma-clay-surface, #fff);
 }
 
 .historyToolbar {
@@ -49,17 +51,18 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  gap: 10px 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--uma-clay-border, #cedde5);
 }
 
 .historyViewSwitch {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
   padding: 4px;
   border-radius: 12px;
-  background: #f1f5f9;
+  background: var(--uma-clay-soft, #edf3f7);
 }
 
 .historyViewSwitch button,
@@ -76,33 +79,44 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 12px 16px 0;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgb(206 221 229 / 0.55);
+  background: rgb(237 243 247 / 0.45);
 }
 
 .historyGroupActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
 }
 
 .historyRecordRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 540px) 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px) 16px;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
   width: 100%;
-  padding: 16px;
+  padding: 14px 16px;
   text-align: left;
   transition: background-color 150ms ease-out;
+}
+
+.historyRowChevron {
+  transition: transform 150ms ease-out;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .historyRecordRow:hover,
   .historyTable tbody tr:hover,
   .historyRun:hover {
-    background: #f8fafc;
+    background: #f5faf6;
+  }
+
+  .historyRecordRow:hover .historyRowChevron {
+    transform: translateX(2px);
+    color: var(--uma-clay-accent, #24783d);
   }
 }
 
@@ -115,14 +129,15 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0;
   min-width: 0;
-  padding: 8px 0;
-  border-radius: 8px;
-  background: var(--uma-clay-soft);
+  padding: 8px 4px;
+  border: 1px solid rgb(206 221 229 / 0.7);
+  border-radius: 12px;
+  background: rgb(242 247 250 / 0.72);
 }
 
 .historyMetrics-summary {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 540px;
+  max-width: 480px;
 }
 
 .historyMetric {
@@ -130,43 +145,71 @@
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  padding: 0 4px;
+  padding: 0 6px;
   text-align: center;
 }
 
 .historyMetric + .historyMetric {
-  border-left: 1px solid var(--uma-clay-border);
+  border-left: 1px solid rgb(206 221 229 / 0.8);
 }
 
 .historyMetricLabel {
-  color: var(--uma-clay-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--uma-clay-muted, #626975);
   font-size: var(--uma-type-caption, 12px);
-  line-height: 1.5;
+  line-height: 1.4;
   white-space: nowrap;
 }
+
+.historyMetricDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #64748b;
+  flex: none;
+}
+
+.historyMetric-completed_count .historyMetricDot {
+  background: #16a34a;
+}
+
+.historyMetric-jewel_drop_count .historyMetricDot {
+  background: #d97706;
+}
+
+.historyMetric-jewels_earned .historyMetricDot {
+  background: #0284c7;
+}
+
 .historyMetricValue {
   display: flex;
   justify-content: center;
   align-items: baseline;
   gap: 2px;
-  margin-top: 4px;
-  color: var(--uma-clay-text);
+  margin-top: 2px;
+  color: var(--uma-clay-text, #303744);
   white-space: nowrap;
 }
+
 .historyMetricValue strong {
-  font-size: 18px;
-  line-height: 1.5;
+  font-size: 17px;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
+
 .historyMetricUnit,
 .historyMetricMissing {
-  color: var(--uma-clay-muted);
+  color: var(--uma-clay-muted, #626975);
   font-size: var(--uma-type-caption, 12px);
 }
+
 .historySummaryOverview {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--uma-clay-border);
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(206 221 229 / 0.7);
 }
 
 .historyCompactRuns {
@@ -184,9 +227,11 @@
   column-gap: 24px;
 }
 
+/* Asset Tracking */
 .historyTracking {
   --tracking-accent: #087e8b;
-  --tracking-soft: #e0f5f7;
+  --tracking-soft: #e6f6f8;
+  --tracking-border: #b8e3e8;
   padding: 16px;
   border: 1px solid var(--uma-clay-border, #cedde5);
   border-radius: 16px;
@@ -195,24 +240,20 @@
 
 .historyTracking[data-asset='support_tickets'] {
   --tracking-accent: #b54708;
-  --tracking-soft: #fff1df;
+  --tracking-soft: #fff3e4;
+  --tracking-border: #f5cfa5;
 }
+
 .historyTracking[data-asset='character_tickets'] {
   --tracking-accent: #be185d;
-  --tracking-soft: #fce7f3;
+  --tracking-soft: #fdf0f6;
+  --tracking-border: #f5bfd6;
 }
+
 .historyTracking[data-asset='energy_drinks'] {
   --tracking-accent: #15803d;
-  --tracking-soft: #dcfce7;
-}
-.historyAssetSwitch button[aria-pressed='true'] {
-  border-color: var(--tracking-accent);
-  background: var(--tracking-soft);
-  color: var(--tracking-accent);
-  box-shadow: inset 0 -2px 0 var(--tracking-accent);
-}
-.historyAssetSwitch button:active {
-  background: var(--tracking-soft);
+  --tracking-soft: #e8f8ee;
+  --tracking-border: #b4e4c4;
 }
 
 .historyAssetSwitch {
@@ -221,62 +262,125 @@
   gap: 8px;
 }
 
+.historyAssetTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--uma-clay-border, #cedde5);
+  border-radius: 10px;
+  background: var(--uma-clay-surface, #fff);
+  color: var(--uma-clay-muted, #626975);
+  font-size: var(--uma-type-label);
+  font-weight: 600;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .historyAssetTab:hover:not([aria-pressed='true']) {
+    background: var(--uma-clay-soft, #edf3f7);
+    color: var(--uma-clay-text, #303744);
+  }
+}
+
+.historyAssetTab[aria-pressed='true'] {
+  border-color: var(--tracking-border);
+  background: var(--tracking-soft);
+  color: var(--tracking-accent);
+  box-shadow: inset 0 0 0 1px var(--tracking-border);
+}
+
+.historyAssetAccentIcon {
+  color: var(--tracking-accent);
+}
+
 .historyAssetOverview {
   display: grid;
-  grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.3fr);
-  align-items: center;
-  gap: 24px;
-  padding-block: 20px;
+  grid-template-columns: minmax(220px, 0.78fr) minmax(0, 1.22fr);
+  align-items: stretch;
+  gap: 18px;
+  padding-block: 16px;
 }
 
 .historyAssetBalance {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
-  padding: 20px;
+  padding: 16px 18px;
   border-radius: 14px;
-  border: 1px solid var(--uma-clay-border, #cedde5);
-  border-top: 4px solid var(--tracking-accent);
+  border: 1px solid var(--tracking-border);
   background: var(--tracking-soft);
   overflow-wrap: anywhere;
 }
-.historyAssetBalance > .text-title {
+
+.historyAssetValue {
   color: var(--tracking-accent);
-  font-size: clamp(28px, 5cqi, 36px);
+  font-size: clamp(26px, 4.4cqi, 34px);
+  letter-spacing: -0.02em;
 }
 
 .historyAssetChart {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
+  padding: 12px 14px 8px;
+  border: 1px solid rgb(206 221 229 / 0.8);
+  border-radius: 14px;
+  background: rgb(248 251 253 / 0.8);
 }
 
-.historyAssetChart svg {
+.historyAssetChartSvg {
   display: block;
   width: 100%;
-  height: 232px;
+  height: 214px;
   overflow: visible;
 }
+
 .historyChartGrid {
   stroke: var(--uma-clay-border, #cedde5);
   stroke-dasharray: 3 4;
 }
+
+.historyChartCrosshair {
+  stroke: var(--tracking-accent);
+  stroke-opacity: 0.4;
+  stroke-dasharray: 3 3;
+  stroke-width: 1.2;
+}
+
 .historyChartLabel {
   fill: var(--uma-clay-muted, #626975);
-  font-size: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+
 .historyChartLine {
   stroke: var(--tracking-accent);
   stroke-linecap: round;
 }
+
 .historyChartPoint {
   fill: var(--tracking-accent);
   stroke: var(--uma-clay-surface, #fff);
-  stroke-width: 1.5;
+  stroke-width: 1.75;
 }
-.historyChartNote {
-  margin: 4px 0 0;
-  color: var(--uma-clay-muted, #626975);
-  font-size: var(--uma-type-caption, 12px);
+
+.historyChartPointDense {
+  fill: var(--tracking-accent);
+  stroke: none;
 }
+
+.historyChartPointHalo {
+  fill: var(--tracking-accent);
+  fill-opacity: 0.16;
+}
+
 .historyAssetTableScroll {
   min-width: 0;
   overflow-x: auto;
@@ -286,32 +390,23 @@
 
 .historyAssetTable {
   width: 100%;
+  border-collapse: collapse;
   text-align: left;
   font-size: var(--uma-type-label);
 }
 
 .historyAssetTable th,
 .historyAssetTable td {
-  padding: 12px;
-}
-
-.historyAssetTable th:first-child,
-.historyAssetTable td:first-child {
-  padding-left: 12px;
-}
-
-.historyAssetTable th:last-child,
-.historyAssetTable td:last-child {
-  padding-right: 12px;
+  padding: 10px 12px;
 }
 
 .historyAssetTable tbody tr:nth-child(even) {
-  background: #f8fafc;
+  background: rgb(242 247 250 / 0.45);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .historyAssetTable tbody tr:hover {
-    background: #eef2ff;
+    background: var(--tracking-soft);
   }
 }
 
@@ -330,7 +425,7 @@
 
   .historyRecordRow {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 16px;
-    gap: 16px;
+    gap: 14px;
   }
 
   .historyIdentity {
@@ -344,6 +439,13 @@
   .historyRowChevron {
     grid-column: 3;
     grid-row: 1;
+  }
+}
+
+@container (max-width: 680px) {
+  .historyAssetOverview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
   }
 }
 
@@ -361,7 +463,7 @@
   }
 
   .historyGroupHeader {
-    padding: 12px 12px 0;
+    padding: 10px 12px;
   }
 
   .historyGroupHeader > div,
@@ -375,7 +477,7 @@
 
   .historyRecordRow {
     grid-template-columns: minmax(0, 1fr) 16px;
-    gap: 16px 8px;
+    gap: 12px 8px;
     padding: 12px;
   }
 
@@ -388,7 +490,7 @@
   }
 
   .historyMetricValue strong {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .historyMetricMissing {
@@ -399,13 +501,8 @@
     display: none;
   }
 
-  .historyRaces,
-  .historyAssetOverview {
+  .historyRaces {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .historyAssetOverview {
-    gap: 16px;
   }
 
   .historyAssetSwitch {
@@ -419,35 +516,35 @@
 
   .historyAssetCaptureMobile {
     display: block;
-    margin-top: 4px;
-    font-size: var(--uma-type-caption);
+    margin-top: 2px;
+    font-size: 11px;
     font-weight: 400;
+    line-height: 1.5;
     color: #64748b;
   }
 
   .historyAssetTable th,
   .historyAssetTable td {
-    padding: 12px 8px;
+    padding: 10px 8px;
   }
 
   .historyAssetTable {
     table-layout: fixed;
     font-size: 12px;
   }
+
   .historyAssetTable th:first-child {
     width: 44%;
   }
+
   .historyAssetTable th:nth-child(2),
   .historyAssetTable th:nth-child(3) {
     width: 28%;
   }
+
   .historyAssetTable td {
     vertical-align: top;
     overflow-wrap: anywhere;
-  }
-  .historyAssetCaptureMobile {
-    font-size: 11px;
-    line-height: 1.6;
   }
 }
 
@@ -461,6 +558,7 @@
   .autoResearchHistory {
     touch-action: pan-y;
   }
+
   .autoResearchHistory .historyAction,
   .historyViewSwitch button,
   .historyTracking button {

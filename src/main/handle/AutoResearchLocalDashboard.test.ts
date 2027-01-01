@@ -3,6 +3,29 @@ import { buildLocalDashboard } from './AutoResearchLocalDashboard';
 jest.mock('electron', () => ({}));
 jest.mock('better-sqlite3', () => jest.fn());
 
+test.each([
+  [1_800_000_000, 1_800_000_000],
+  ['1700000000', 1_700_000_000],
+  [0, 0],
+  [-1, null],
+  [true, null],
+  [1_800_000_000_000, null],
+  ['invalid', null],
+  [undefined, null],
+])('reads the current factor pass expiry (%p)', (raw, expected) => {
+  const data = {
+    factor_order_pass_info:
+      raw === undefined ? undefined : { pass_end_time: raw },
+    factor_order_pass_purchase_info_array: [{ pass_end_time: 1_900_000_000 }],
+  };
+  [{ data }, data].forEach((packet) => {
+    const dashboard = buildLocalDashboard(packet, {
+      masterDatabasePath: 'missing-fixture.mdb',
+    });
+    expect(dashboard.account.factor_order_pass_end_time).toBe(expected);
+  });
+});
+
 test('keeps recommended lenders in the local index without extending rental parents', () => {
   const summaries = [
     { viewer_id: 101, support_card_id: 30001, friend_state: 1, name: '关注' },

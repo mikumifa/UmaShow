@@ -53,6 +53,56 @@ test('switching the tracked item updates the chart and daily changes', () => {
   expect(screen.queryByText('+20')).toBeNull();
 });
 
+test('scopes chart svg class away from header icons, prevents clustered x-tick overlap, and uses opaque table header', () => {
+  const sparseSnapshots: DailyAssetSnapshot[] = [
+    ...Array.from({ length: 8 }, (_, idx) => ({
+      business_day: `2026-01-${String(idx + 1).padStart(2, '0')}`,
+      captured_at: `2026-01-${String(idx + 1).padStart(2, '0')}T08:00:00+08:00`,
+      jewels: 1000 + idx * 50,
+      support_tickets: 1,
+      character_tickets: 1,
+      energy_drinks: 1,
+    })),
+    {
+      business_day: '2026-03-15',
+      captured_at: '2026-03-15T08:00:00+08:00',
+      jewels: 5000,
+      support_tickets: 2,
+      character_tickets: 2,
+      energy_drinks: 2,
+    },
+  ];
+
+  const { container } = render(
+    <AssetTracking snapshots={sparseSnapshots} loading={false} />,
+  );
+
+  // Only the main trend chart SVG carries historyAssetChartSvg (not the 13px TrendingUp Lucide icon)
+  const chartSvgs = container.querySelectorAll('.historyAssetChartSvg');
+  expect(chartSvgs).toHaveLength(1);
+  const allSvgsInChartBox = container.querySelectorAll(
+    '.historyAssetChart svg',
+  );
+  expect(allSvgsInChartBox.length).toBeGreaterThan(1);
+  expect(allSvgsInChartBox[0].classList.contains('historyAssetChartSvg')).toBe(
+    false,
+  );
+
+  // Clustered January days + distant March day should not stack x-axis labels on top of each other
+  const xTickTexts = Array.from(chartSvgs[0].querySelectorAll('text[y="204"]'));
+  const xs = xTickTexts.map((node) => Number(node.getAttribute('x')));
+  for (let i = 1; i < xs.length; i += 1) {
+    expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(24);
+  }
+  expect(xTickTexts[0].textContent).toBe('01/01');
+  expect(xTickTexts[xTickTexts.length - 1].textContent).toBe('03/15');
+
+  // Table header must use solid background (not semi-transparent /95)
+  const thead = container.querySelector('.historyAssetTable thead');
+  expect(thead?.className).toContain('bg-slate-50');
+  expect(thead?.className).not.toMatch(/bg-slate-50\/\d+/);
+});
+
 test('daily work shows the current task and completed results as updates arrive', () => {
   const daily: DailyTasksConfig = {
     run_with_career: true,

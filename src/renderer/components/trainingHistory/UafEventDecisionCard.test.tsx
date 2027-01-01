@@ -53,13 +53,13 @@ test('shows search values, empirical counts and unknown rates from the recording
   });
   render(<UafEventDecisionCard entry={event} storyName={String} />);
   const detail = screen.getByRole('region', { name: 'UAF 事件选择' });
-  expect(detail).toHaveTextContent('选项 1（编号 7） · 蒙特卡洛推演');
-  expect(detail).toHaveTextContent('收益来自本机共享缓存');
-  expect(detail).toHaveTextContent('模拟 256 次 · 最大深度 5');
-  expect(detail).toHaveTextContent('估值 13.000');
-  expect(detail).toHaveTextContent('分支 2 · 14.000（75.0%）');
-  expect(detail).toHaveTextContent('实战样本 8 次');
-  expect(detail).toHaveTextContent('概率未知，取最低分支估值');
+  expect(detail).toHaveTextContent('选项 1（#7） · 蒙特卡洛');
+  expect(detail).toHaveTextContent('共享缓存');
+  expect(detail).toHaveTextContent('256 次 · 深度 5');
+  expect(detail).toHaveTextContent('13.000');
+  expect(detail).toHaveTextContent('分支 2 · 14.000 (75.0%)');
+  expect(detail).toHaveTextContent('8 次样本');
+  expect(detail).toHaveTextContent('取最低分支');
   expect(detail).not.toHaveTextContent('50.0%');
 });
 
@@ -79,9 +79,9 @@ test('separates an early lower-level gold hint from a broken invitation', () => 
     />,
   );
   expect(
-    screen.getByText(/提前获得情绪☆嗨爆↑ Lv1，后续最高 Lv3/),
+    screen.getByText(/提前获得情绪☆嗨爆↑ Lv1（后续 Lv3）/),
   ).toBeVisible();
-  expect(screen.getByText(/后续事件 · 故事830154003/)).toBeVisible();
+  expect(screen.getByText(/后续 · 故事830154003/)).toBeVisible();
   expect(screen.queryByText(/断链/)).not.toBeInTheDocument();
   const invitation = entry(
     { ...event, blocked_skills: { 11: [202801] }, future: [] },
@@ -93,12 +93,12 @@ test('separates an early lower-level gold hint from a broken invitation', () => 
 
 test('fixed choices and legacy records never claim to have been simulated', () => {
   const fixed = entry({ number: 11, reason: 'event_fixed' });
-  expect(decisionSummary(fixed)).toBe('选项 2（编号 11） · 按固定预设选择');
+  expect(decisionSummary(fixed)).toBe('选项 2（#11） · 固定预设');
   render(<UafEventDecisionCard entry={fixed} storyName={String} />);
-  expect(screen.queryByText(/估值|模拟|排除/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/深度|排除/)).not.toBeInTheDocument();
   expect(
     decisionSummary(entry({ number: 11, reason: 'event_recorded' })),
-  ).toContain('历史未记录决策依据');
+  ).toContain('未记录依据');
   expect(decisionSummary({ ...fixed, uafEvent: undefined })).toBe('');
 });
 
@@ -108,6 +108,6 @@ test('shows a recorded stop even without a matching local story', () => {
     120,
   );
   render(<UafEventDecisionCard entry={event} storyName={String} />);
-  expect(screen.getByText('中断连续事件')).toBeVisible();
-  expect(screen.getByText('中断后不再触发 · 121')).toBeVisible();
+  expect(screen.getByText('中断连携')).toBeVisible();
+  expect(screen.getByText('中断后续 · 121')).toBeVisible();
 });

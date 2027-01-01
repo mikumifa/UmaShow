@@ -87,7 +87,10 @@ export default function HistoryMetrics({
           className={`historyMetric historyMetric-${key}`}
           title={`${label}：${value === null ? '未记录' : `${formatHistoryMetric(value)} ${unit}`}`}
         >
-          <span className="historyMetricLabel">{label}</span>
+          <span className="historyMetricLabel">
+            <span aria-hidden="true" className="historyMetricDot" />
+            {label}
+          </span>
           <span className="historyMetricValue">
             {value === null ? (
               <span className="historyMetricMissing">未记录</span>

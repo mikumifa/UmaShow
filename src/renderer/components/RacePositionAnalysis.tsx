@@ -28,8 +28,8 @@ type Props = {
 };
 
 const field =
-  'rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900';
-const hint = 'text-xs leading-5 text-gray-500';
+  'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-label text-slate-800';
+const hint = 'text-xs leading-5 text-slate-500';
 function percent(count: number, total: number) {
   return total ? `${((count / total) * 100).toFixed(1)}%` : '—';
 }
@@ -150,59 +150,64 @@ function LaterSkillList({
     compareRaceSkills,
   );
   return (
-    <section aria-label="后续技能" className="border-t border-gray-200 pt-3">
-      <div className="overflow-x-auto md:overflow-visible">
-        <table className="w-full min-w-[620px] text-right text-sm tabular-nums">
-          <thead className="sticky top-0 z-10 bg-gray-50 text-xs text-gray-600">
+    <section
+      aria-label="后续技能"
+      className="border-t border-slate-200/80 pt-3"
+    >
+      <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-white md:overflow-visible">
+        <table className="w-full min-w-[620px] text-right text-label tabular-nums">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-caption text-slate-600">
             <tr>
-              <td colSpan={4} className="p-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-white py-2 text-left text-sm text-gray-800">
-                  <h4 className="font-semibold">
+              <td colSpan={4} className="border-b border-slate-200/70 p-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2.5 text-left text-label text-slate-800">
+                  <h4 className="font-semibold text-slate-900">
                     {meters} 米之后的技能{' '}
-                    <span className="ml-1 text-xs font-normal text-gray-500">
+                    <span className="ml-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-caption font-normal text-slate-600">
                       途中第 {rank} 名 · {main.atRank} 场
                     </span>
                   </h4>
-                  <label
-                    htmlFor="race-candidates"
-                    className="flex items-center gap-1.5 text-xs text-gray-600"
-                    title="按距离、阶段和赛道条件粗筛，未验证动态条件和技能冷却"
-                  >
-                    <input
-                      type="checkbox"
-                      id="race-candidates"
-                      checked={includeCandidates}
-                      onChange={(e) => setIncludeCandidates(e.target.checked)}
-                    />
-                    含未实测候选（{candidates.length}）
-                  </label>
-                  <label
-                    htmlFor="compare-race-skills"
-                    className="flex items-center gap-2 text-xs text-gray-600"
-                  >
-                    对比
-                    <select
-                      id="compare-race-skills"
-                      className={`${field} max-w-[19rem]`}
-                      value={compareKey}
-                      onChange={(e) => setCompareKey(e.target.value)}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <label
+                      htmlFor="race-candidates"
+                      className="flex cursor-pointer items-center gap-1.5 text-caption text-slate-600"
+                      title="按距离、阶段和赛道条件粗筛，未验证动态条件和技能冷却"
                     >
-                      <option value="">当前马娘 · 全部位次</option>
-                      {horses.map((horse, i) => (
-                        <option key={horse.key} value={horse.key}>
-                          {i + 1}. {horseLabel(horse)}
-                          {horse.key === horseKey ? '（当前）' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <input
+                        type="checkbox"
+                        id="race-candidates"
+                        checked={includeCandidates}
+                        onChange={(e) => setIncludeCandidates(e.target.checked)}
+                      />
+                      含未实测候选（{candidates.length}）
+                    </label>
+                    <label
+                      htmlFor="compare-race-skills"
+                      className="flex items-center gap-1.5 text-caption text-slate-600"
+                    >
+                      对比
+                      <select
+                        id="compare-race-skills"
+                        className={`${field} max-w-[18rem]`}
+                        value={compareKey}
+                        onChange={(e) => setCompareKey(e.target.value)}
+                      >
+                        <option value="">当前马娘 · 全部位次</option>
+                        {horses.map((horse, i) => (
+                          <option key={horse.key} value={horse.key}>
+                            {i + 1}. {horseLabel(horse)}
+                            {horse.key === horseKey ? '（当前）' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
               </td>
             </tr>
             <tr>
               <th className="px-3 py-2 text-left font-medium">技能</th>
               <th className="px-3 py-2 font-medium">实测范围</th>
-              <th className="px-3 py-2 font-medium text-blue-800">
+              <th className="px-3 py-2 font-medium text-emerald-800">
                 当前 · 第 {rank} 名
               </th>
               <th className="px-3 py-2 font-medium text-violet-800">
@@ -210,23 +215,25 @@ function LaterSkillList({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100 border-b border-gray-200">
+          <tbody className="divide-y divide-slate-100">
             {ids.map((id) => {
               const stat = main.skills.get(id);
               const second = other?.skills.get(id);
               const label =
                 learned.get(id) ?? compared.get(id) ?? UMDB.skillName(id);
               return (
-                <tr key={id} className="hover:bg-gray-50">
+                <tr key={id} className="hover:bg-slate-50/80">
                   <td className="max-w-[18rem] px-3 py-1.5 text-left">
                     <RaceSkillName skillId={id} label={label} />
                   </td>
-                  <td className="whitespace-nowrap px-3 py-1 text-xs text-gray-600">
+                  <td className="whitespace-nowrap px-3 py-1 text-caption text-slate-600">
                     {!observed.has(id) ? (
-                      '条件候选'
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-500">
+                        条件候选
+                      </span>
                     ) : (
                       <>
-                        <div className={reference ? 'text-blue-800' : ''}>
+                        <div className={reference ? 'text-emerald-800' : ''}>
                           {skillRange(stat)}
                         </div>
                         {reference && (
@@ -265,7 +272,7 @@ function LaterSkillList({
             })}
             {!ids.length && (
               <tr>
-                <td colSpan={4} className="py-4 text-center text-gray-500">
+                <td colSpan={4} className="py-5 text-center text-slate-500">
                   {meters === group.length
                     ? '已到终点'
                     : '此位置之后没有技能发动记录'}
@@ -275,10 +282,9 @@ function LaterSkillList({
           </tbody>
         </table>
       </div>
-      <p className={`mt-1 ${hint}`}>
-        列出各位次回放中在此处之后发动过的技能。位置为全部位次的实测范围，发动率按场次计算，同场重复发动只计一次。
-        {includeCandidates &&
-          '条件候选仅按距离、阶段和赛道等条件粗筛，实际发动还受位次变化、技能冷却等影响。'}
+      <p className={`mt-1.5 ${hint}`}>
+        按场次去重统计，实测范围为全部位次记录。
+        {includeCandidates && ' 条件候选仅按赛道与阶段粗筛。'}
       </p>
     </section>
   );
@@ -364,12 +370,12 @@ function PositionBreakdown({
   ];
   return (
     <div className="space-y-3 tabular-nums">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           aria-label="后退 1 米"
           title="后退 1 米（←）"
-          className="rounded-md border border-gray-300 px-2 py-1.5 text-blue-700 enabled:hover:bg-blue-50 disabled:text-gray-400"
+          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-caption font-semibold text-emerald-800 transition-colors enabled:hover:bg-emerald-50 disabled:opacity-40"
           disabled={meters <= 1}
           onClick={() => setMeters(meters - 1)}
         >
@@ -377,7 +383,7 @@ function PositionBreakdown({
         </button>
         <label
           htmlFor="race-analysis-point"
-          className="flex items-center gap-2"
+          className="flex items-center gap-1.5 text-label text-slate-700"
         >
           距起点
           <EditableNumberInput
@@ -387,7 +393,7 @@ function PositionBreakdown({
             max={length}
             value={meters}
             onValueChange={setMeters}
-            className={`${field} w-24`}
+            className={`${field} w-20 text-right font-semibold`}
           />
           米
         </label>
@@ -395,37 +401,45 @@ function PositionBreakdown({
           type="button"
           aria-label="前进 1 米"
           title="前进 1 米（→）"
-          className="rounded-md border border-gray-300 px-2 py-1.5 text-blue-700 enabled:hover:bg-blue-50 disabled:text-gray-400"
+          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-caption font-semibold text-emerald-800 transition-colors enabled:hover:bg-emerald-50 disabled:opacity-40"
           disabled={meters >= length}
           onClick={() => setMeters(meters + 1)}
         >
           +1 米
         </button>
-        <span className="mr-auto text-gray-500">剩余 {length - meters} 米</span>
-        {points.map(({ label, m }) => (
-          <button
-            key={label}
-            type="button"
-            title={`${m} 米`}
-            aria-pressed={meters === m}
-            onClick={() => setMeters(m)}
-            className={`rounded-md px-2 py-1.5 text-xs ${meters === m ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-blue-50'}`}
-          >
-            {label}
-          </button>
-        ))}
+        <span className="mr-auto rounded-md bg-slate-100 px-2 py-1 text-caption font-medium text-slate-600">
+          剩余 {length - meters} 米
+        </span>
+        <div className="flex flex-wrap items-center gap-1">
+          {points.map(({ label, m }) => (
+            <button
+              key={label}
+              type="button"
+              title={`${m} 米`}
+              aria-pressed={meters === m}
+              onClick={() => setMeters(m)}
+              className={`rounded-lg px-2.5 py-1 text-caption font-semibold transition-colors ${
+                meters === m
+                  ? 'bg-emerald-700 text-white'
+                  : 'border border-slate-200/80 bg-white text-emerald-900 hover:bg-emerald-50'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <RaceCourseDiagram group={group} meters={meters} onChange={setMeters} />
-      <div className="grid gap-5 md:grid-cols-[1.6fr_1fr]">
+      <div className="grid gap-4 md:grid-cols-[1.55fr_1fr]">
         <div>
-          <h4 className="mb-2 font-semibold">
+          <h4 className="mb-2 text-label font-semibold text-slate-900">
             {meters} 米处的位次分布{' '}
-            <span className="text-xs font-normal text-gray-500">
+            <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-caption font-normal text-slate-600">
               共 {total} 场
             </span>
           </h4>
-          <div className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200">
-            <div className="grid grid-cols-[3.25rem_1fr_1fr] gap-3 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+            <div className="grid grid-cols-[3.25rem_1fr_1fr] gap-3 bg-slate-50/90 px-3 py-2 text-caption font-medium text-slate-500">
               <span>位次</span>
               <span className="text-right">出现占比 · 场数</span>
               <span className="text-right">胜率 · 胜场</span>
@@ -439,10 +453,14 @@ function PositionBreakdown({
                 }}
                 onClick={() => setRank(row.rank)}
                 aria-pressed={row === selected}
-                className={`grid w-full grid-cols-[3.25rem_1fr_1fr] items-center gap-3 px-3 py-2 text-left focus-visible:outline-offset-[-2px] ${row === selected ? 'bg-blue-50 text-blue-800' : 'hover:bg-gray-50'}`}
+                className={`grid w-full grid-cols-[3.25rem_1fr_1fr] items-center gap-3 px-3 py-2 text-left transition-colors focus-visible:outline-offset-[-2px] ${
+                  row === selected
+                    ? 'bg-emerald-50/85 font-semibold text-emerald-900'
+                    : 'hover:bg-slate-50'
+                }`}
               >
                 <span>第 {row.rank} 名</span>
-                <Rate count={row.count} total={total} />
+                <Rate count={row.count} total={total} color="bg-sky-500" />
                 <Rate
                   count={row.finishes[0]}
                   total={row.count}
@@ -453,14 +471,14 @@ function PositionBreakdown({
           </div>
         </div>
         <div aria-live="polite">
-          <h4 className="mb-2 font-semibold">
+          <h4 className="mb-2 text-label font-semibold text-slate-900">
             途中第 {selected.rank} 名 → 完赛名次{' '}
-            <span className="text-xs font-normal text-gray-500">
+            <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-caption font-normal text-slate-600">
               {selected.count} 场
             </span>
           </h4>
-          <div className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200">
-            <div className="flex justify-between bg-gray-50 px-3 py-2 text-xs text-gray-600">
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+            <div className="flex justify-between bg-slate-50/90 px-3 py-2 text-caption font-medium text-slate-500">
               <span>完赛</span>
               <span>占比 · 场数</span>
             </div>
@@ -469,7 +487,9 @@ function PositionBreakdown({
                 key={i}
                 className="grid grid-cols-[3.25rem_1fr] items-center gap-3 px-3 py-2"
               >
-                <span>第 {i + 1} 名</span>
+                <span className="font-medium text-slate-700">
+                  第 {i + 1} 名
+                </span>
                 <Rate
                   count={count}
                   total={selected.count}
@@ -481,8 +501,7 @@ function PositionBreakdown({
         </div>
       </div>
       <p className={hint}>
-        点选途中位次查看完赛分布。按这匹马经过所选位置时的回放帧插值估算，终点采用正式名次。无样本时显示
-        —。
+        按经过所选位置的回放帧插值，终点取正式名次；点选左侧位次查看完赛分布。
       </p>
       <LaterSkillList
         archive={archive}
@@ -567,7 +586,7 @@ export default function RacePositionAnalysis({
     <div
       className={`min-h-0 flex-col text-sm text-gray-800 ${page === 'overview' ? 'hidden' : 'flex'}`}
     >
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 py-3 text-xs text-gray-500">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-3.5 py-2.5 text-xs text-gray-500 sm:px-5 sm:py-3">
         {analysis.groups.length > 1 ? (
           <select
             aria-label="赛道与参赛人数"
@@ -593,7 +612,7 @@ export default function RacePositionAnalysis({
       </div>
       <div
         data-position-scroll
-        className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4"
+        className="min-h-0 overflow-y-auto overscroll-contain px-3.5 pb-4 sm:px-5"
       >
         <PositionBreakdown
           key={group.key}

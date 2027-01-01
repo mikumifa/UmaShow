@@ -577,6 +577,18 @@ function activeCareer(
   };
 }
 
+function factorOrderPassEndTime(data: UnknownRecord) {
+  const raw = asRecord(data.factor_order_pass_info)?.pass_end_time;
+  const seconds =
+    typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw;
+  return typeof seconds === 'number' &&
+    Number.isInteger(seconds) &&
+    seconds >= 0 &&
+    seconds <= 2_147_483_647
+    ? seconds
+    : null;
+}
+
 function accountStatus(
   data: UnknownRecord,
   rawData: unknown,
@@ -605,6 +617,7 @@ function accountStatus(
     gold: items.get(59) || 0,
     clocks: items.get(95) || 0,
     energy_drinks: items.get(32) || 0,
+    factor_order_pass_end_time: factorOrderPassEndTime(data),
     rental_succession: {
       known: rentalKnown,
       used: Math.max(0, rentalUsed || 0),

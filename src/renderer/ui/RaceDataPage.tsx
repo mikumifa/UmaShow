@@ -8,6 +8,7 @@ import {
   Loader2,
   Play,
   RefreshCw,
+  Tv,
   X,
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -31,6 +32,7 @@ type RaceDataPageProps = {
     horseInfo?: string;
     raceMetaInfo?: RaceMetaInfo;
     archiveId?: string;
+    initialView?: 'detail' | 'replay';
   };
   navigate: NavigateFunction; // 传入 navigate 函数以便支持返回操作
   simulationStatus: SimulationStatus;
@@ -81,7 +83,7 @@ class RaceDataPageClass extends React.Component<
       parsedHorseInfo: undefined,
       parsedRaceData: undefined,
       error: undefined,
-      showLegacyPage: true,
+      showLegacyPage: props.initialValues?.initialView !== 'replay',
       simulationOpen: false,
       simulationAccounts: [],
       selectedSimulationAccountId: '',
@@ -94,8 +96,39 @@ class RaceDataPageClass extends React.Component<
   async componentDidMount() {
     this.mounted = true;
     window.addEventListener('keydown', this.handleSimulationKeyDown);
+    await this.loadInitialRaceData();
+  }
+
+  componentDidUpdate(prevProps: RaceDataPageProps) {
+    const { initialValues } = this.props;
+    const prevValues = prevProps.initialValues;
+    if (
+      initialValues?.scenario !== prevValues?.scenario ||
+      initialValues?.horseInfo !== prevValues?.horseInfo
+    ) {
+      this.setState({
+        parsedRaceData: undefined,
+        parsedHorseInfo: undefined,
+        error: undefined,
+        showLegacyPage: initialValues?.initialView !== 'replay',
+      });
+      this.loadInitialRaceData();
+    } else if (initialValues?.initialView !== prevValues?.initialView) {
+      this.setState({
+        showLegacyPage: initialValues?.initialView !== 'replay',
+      });
+    }
+  }
+
+  componentWillUnmount() {
+    this.mounted = false;
+    window.removeEventListener('keydown', this.handleSimulationKeyDown);
+  }
+
+  loadInitialRaceData = async () => {
     const { initialValues } = this.props;
     await loadUMDB();
+    if (!this.mounted) return;
     if (!initialValues || !initialValues.scenario) {
       this.setState({
         error: '未提供比赛数据，请从比赛记录页打开。',
@@ -114,22 +147,20 @@ class RaceDataPageClass extends React.Component<
         }
       }
 
+      if (!this.mounted) return;
       this.setState({
         parsedRaceData: parsedData,
         parsedHorseInfo: parsedHorse,
+        error: undefined,
       });
     } catch (e) {
       console.error('Parse error:', e);
+      if (!this.mounted) return;
       this.setState({
         error: '比赛数据解析失败，数据格式可能无效。',
       });
     }
-  }
-
-  componentWillUnmount() {
-    this.mounted = false;
-    window.removeEventListener('keydown', this.handleSimulationKeyDown);
-  }
+  };
 
   closeSimulation = () => {
     this.setState({ simulationOpen: false }, () =>
@@ -293,10 +324,12 @@ class RaceDataPageClass extends React.Component<
 
     const name = `race_data_${raceInstanceId}_${timestamp}.json`;
     if (window.electron.saveJson) {
-      window.electron.saveJson({name, json}).catch(() => window.alert('比赛数据导出失败'));
+      window.electron
+        .saveJson({ name, json })
+        .catch(() => window.alert('比赛数据导出失败'));
       return;
     }
-    const blob = new Blob([json], {type: 'application/json;charset=utf-8'});
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -346,24 +379,30 @@ class RaceDataPageClass extends React.Component<
           className="uma-dialog-surface max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
           onMouseDown={(event) => event.stopPropagation()}
         >
-          <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+          <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-                <RefreshCw size={18} className="text-blue-600" />
+                <RefreshCw size={18} className="text-emerald-700" />
                 重复模拟
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                如所选账号有未结束的练习，开始模拟时会自动结束该场且不保存。
-                本次模拟使用当前 RaceData，结果统一保存到同一个存档。
-                关闭面板后继续在后台运行，可在顶部查看进度或停止。
-              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-caption">
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600">
+                  自动结束未完练习
+                </span>
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600">
+                  统一保存至同一存档
+                </span>
+                <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-800">
+                  关闭后继续后台运行
+                </span>
+              </div>
             </div>
             <button
               type="button"
               aria-label="关闭重复模拟"
               title={simulationBusy ? '收起面板，后台继续运行' : '关闭'}
               onClick={this.closeSimulation}
-              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <X size={18} />
             </button>
@@ -618,13 +657,45 @@ class RaceDataPageClass extends React.Component<
                 <ArrowLeft size={16} />
                 返回
               </button>
+              <div
+                role="group"
+                aria-label="页面视图"
+                className="inline-flex items-center rounded-lg bg-black/[0.06] p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={isDetailPage}
+                  onClick={() => this.setState({ showLegacyPage: true })}
+                  className={`flex h-6 items-center gap-1 rounded-md px-2.5 text-caption font-semibold transition-colors ${
+                    isDetailPage
+                      ? 'bg-white text-emerald-800 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FileText size={13} aria-hidden="true" />
+                  详情
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!isDetailPage}
+                  onClick={() => this.setState({ showLegacyPage: false })}
+                  className={`flex h-6 items-center gap-1 rounded-md px-2.5 text-caption font-semibold transition-colors ${
+                    !isDetailPage
+                      ? 'bg-white text-emerald-800 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Tv size={13} aria-hidden="true" />
+                  回放
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={this.downloadParsedRaceData}
                 className={raceHeaderButtonClass}
               >
-                <Download size={16} />
-                导出 RaceData JSON
+                <Download size={15} />
+                导出 JSON
               </button>
               {isPracticeRace && window.electron.autoResearch && (
                 <button
@@ -632,22 +703,10 @@ class RaceDataPageClass extends React.Component<
                   onClick={this.openSimulation}
                   className={raceHeaderButtonClass}
                 >
-                  <RefreshCw size={16} />
+                  <RefreshCw size={15} />
                   重复模拟
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() =>
-                  this.setState((state) => ({
-                    showLegacyPage: !state.showLegacyPage,
-                  }))
-                }
-                className={raceHeaderButtonClass}
-              >
-                <FileText size={16} />
-                {isDetailPage ? '回放' : '返回详细'}
-              </button>
             </>
           }
         >
@@ -697,6 +756,7 @@ export default function RaceDataPage() {
     horseInfo?: string;
     raceMetaInfo?: RaceMetaInfo;
     archiveId?: string;
+    initialView?: 'detail' | 'replay';
   } | null;
 
   return (

@@ -513,7 +513,7 @@ test('creates an online UAF setting with a scenario 7 preset only after viewer l
   fireEvent.change(screen.getByLabelText('耐力软上限'), { target: { value: '800' } });
   expect(screen.getByLabelText('跑法')).toHaveValue('0');
   fireEvent.change(screen.getByLabelText('跑法'), { target: { value: '2' } });
-  fireEvent.click(screen.getByRole('switch', { name: '免费因子重抽与筛选' }));
+  fireEvent.click(screen.getByRole('switch', { name: '免费重抽与筛选' }));
   fireEvent.click(screen.getByRole('button', { name: '新建优先级组' }));
   fireEvent.click(screen.getByRole('button', { name: '添加技能' }));
   const picker = within(
@@ -657,7 +657,11 @@ test('edits migrated UAF races, skills and default style on the outer page and s
   }));
   const dashboard = {
     ...options,
-    account: { tp: { current: 40, max: 100 }, carrots: { total: 0 } },
+    account: {
+      tp: { current: 40, max: 100 },
+      carrots: { total: 0 },
+      factor_order_pass_end_time: Math.floor(Date.now() / 1000) + 3600,
+    },
     umas: [
       {
         id: 100101,
@@ -734,6 +738,9 @@ test('edits migrated UAF races, skills and default style on the outer page and s
     '0',
   );
   fireEvent.change(style, { target: { value: '0' } });
+  const order = screen.getByRole('combobox', { name: '指定因子' });
+  expect(order).toHaveAccessibleDescription(/通行证至/);
+  fireEvent.change(order, { target: { value: '3' } });
   fireEvent.click(screen.getByRole('button', { name: '移除顺时针○' }));
   const label = skillPurchaseTurnLabel(race.turn);
   fireEvent.click(
@@ -761,7 +768,10 @@ test('edits migrated UAF races, skills and default style on the outer page and s
           {
             preset: expected,
             request: {
-              factor_selection: { targets: [{ name: '保持领先' }] },
+              factor_selection: {
+                factor_order_group_id: 3,
+                targets: [{ name: '保持领先' }],
+              },
             },
           },
         ],
@@ -770,7 +780,11 @@ test('edits migrated UAF races, skills and default style on the outer page and s
   );
   expect(request('/configuration/career/upsert')).toMatchObject({
     payload: {
-      setting: { running_style: 0, uaf_race_ids: [] },
+      setting: {
+        running_style: 0,
+        uaf_race_ids: [],
+        factor_selection: { factor_order_group_id: 3 },
+      },
       preset: expected,
     },
   });
@@ -932,7 +946,11 @@ test('copies a career setting to an independent cloud ID and opens that copy', a
     offline_scenario_id: 1,
     parent_key_1: 'own:123',
     offline_design: { source: 'custom', goal: 'jewels', raceIds: [101, 202] },
-    factor_selection: { targets: [], mode: 'transfer' },
+    factor_selection: {
+      targets: [],
+      mode: 'transfer',
+      factor_order_group_id: 34,
+    },
   };
   const { api, fetchMock } = setup(false, true, true, false, [
     source,
@@ -954,6 +972,7 @@ test('copies a career setting to an independent cloud ID and opens that copy', a
   });
   fireEvent.click(await screen.findByRole('button', { name: '复制详设挂钻' }));
   expect(await screen.findByText('离线育成设置')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '指定因子' })).toHaveValue('34');
   expect(writes).toHaveLength(1);
   const copy = writes[0];
   expect(copy.config_id).toBeTruthy();

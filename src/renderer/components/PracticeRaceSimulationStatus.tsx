@@ -72,29 +72,54 @@ export default function PracticeRaceSimulationStatus() {
       setStopError(`停止失败：${(error as Error).message}`);
     }
   };
+  const current = status.progress.current ?? 0;
+  const total = status.progress.total ?? 0;
+  const progressRatio =
+    total > 0 ? Math.max(0, Math.min(1, current / total)) : 0;
+
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-2 text-sm text-slate-700">
-      <span className="flex min-w-0 flex-1 items-center gap-2" role="status">
+    <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-slate-200/90 bg-white/95 px-4 py-2 text-label text-slate-700 shadow-sm">
+      <span className="flex min-w-0 flex-1 items-center gap-2.5" role="status">
         {status.running && (
-          <Loader2 size={15} className="shrink-0 animate-spin" />
+          <Loader2
+            size={15}
+            className="shrink-0 animate-spin text-emerald-700"
+          />
         )}
-        <span className="break-words">
-          重复模拟 · {status.progress.archiveName} ·{' '}
+        <span className="inline-flex shrink-0 items-center rounded-md bg-emerald-50 px-2 py-0.5 text-caption font-semibold text-emerald-800">
+          重复模拟
+        </span>
+        <span className="min-w-0 break-words tabular-nums">
+          <strong className="font-semibold text-slate-900">
+            {status.progress.archiveName}
+          </strong>{' '}
+          ·{' '}
           {status.stopping
             ? '正在停止，等待当前操作结束…'
             : status.progress.detail}{' '}
-          （{status.progress.current ?? 0}/{status.progress.total ?? 0}）
+          （{current}/{total}）
         </span>
+        {total > 0 && (
+          <span
+            aria-hidden="true"
+            className="hidden h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-slate-200/80 md:block"
+          >
+            <span
+              className="uma-progress-fill block h-full rounded-full bg-emerald-600"
+              style={{ transform: `scaleX(${progressRatio})` }}
+            />
+          </span>
+        )}
       </span>
       {stopError && (
-        <span role="alert" className="text-red-700">
+        <span role="alert" className="text-caption font-medium text-rose-700">
           {stopError}
         </span>
       )}
       {archiveId && (
         <button
           type="button"
-          className="rounded px-2 py-1 text-blue-700 hover:bg-blue-50"
+          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-caption font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           onClick={() => navigate('/races', { state: { archiveId } })}
         >
           查看存档
@@ -105,7 +130,7 @@ export default function PracticeRaceSimulationStatus() {
           type="button"
           disabled={status.stopping}
           onClick={stop}
-          className="rounded px-2 py-1 text-red-700 hover:bg-red-50 disabled:opacity-50"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-caption font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
         >
           {status.stopping ? '正在退出…' : '退出模拟'}
         </button>
@@ -114,7 +139,7 @@ export default function PracticeRaceSimulationStatus() {
           type="button"
           aria-label="收起模拟结果"
           onClick={() => setDismissed(true)}
-          className="rounded p-1 hover:bg-slate-100"
+          className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
         >
           <X size={16} />
         </button>

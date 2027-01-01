@@ -516,11 +516,7 @@ function CareerTab(props: CareerTabProps) {
         return compatibilityMap.get(parent.selection_id)?.total || 0;
       }
       if (parentPickerSort === 'blue') {
-        return parentPickerFactorStars(
-          parent,
-          'blue',
-          parentPickerBlueFactors,
-        );
+        return parentPickerFactorStars(parent, 'blue', parentPickerBlueFactors);
       }
       if (parentPickerSort === 'aptitude') {
         return parentPickerFactorStars(
@@ -585,11 +581,13 @@ function CareerTab(props: CareerTabProps) {
       parentPickerSortDirection !== 'desc',
   );
   const copyingSetting = busy.startsWith('career-copy:');
-  const canResumeUaf = uafEnabled && activeCareer?.scenario_id === UAF_SCENARIO_ID;
+  const canResumeUaf =
+    uafEnabled && activeCareer?.scenario_id === UAF_SCENARIO_ID;
   const offlineDetailBlockedByActiveCareer = Boolean(
     careerSaveOpen && careerMode === 'offline' && activeCareer?.active,
   );
-  const canCreateCareerSave = Boolean(newCareerSaveName.trim()) &&
+  const canCreateCareerSave =
+    Boolean(newCareerSaveName.trim()) &&
     (uafEnabled || newCareerGoal !== 'uaf');
   const createCareerSaveFromDialog = () => {
     if (!canCreateCareerSave) return;
@@ -607,15 +605,22 @@ function CareerTab(props: CareerTabProps) {
           design={offlineDesign}
           setDesign={setOfflineDesign}
           charaId={selectedUma?.chara_id || 0}
-          scenarioId={offlineScenarioId || defaultLocalScenario(offlineScenarios)}
+          scenarioId={
+            offlineScenarioId || defaultLocalScenario(offlineScenarios)
+          }
           parents={dashboard.parents}
           selectedParents={[selectedParent1, selectedParent2]}
           onLocalChange={(local) => {
-            setOfflineDesign((current) => ({ ...current, source: local ? 'custom' : 'api' }));
-            if (local && !offlineScenarioId) changeOfflineScenario(defaultLocalScenario(offlineScenarios));
+            setOfflineDesign((current) => ({
+              ...current,
+              source: local ? 'custom' : 'api',
+            }));
+            if (local && !offlineScenarioId)
+              changeOfflineScenario(defaultLocalScenario(offlineScenarios));
           }}
           onApplySchedule={() => {
-            if (!offlineScenarioId) changeOfflineScenario(defaultLocalScenario(offlineScenarios));
+            if (!offlineScenarioId)
+              changeOfflineScenario(defaultLocalScenario(offlineScenarios));
           }}
           aptitudes={selectedUmaAptitudes}
           disabled={Boolean(busy)}
@@ -629,6 +634,7 @@ function CareerTab(props: CareerTabProps) {
       busy={busy}
       prepare={prepareOfflineCareer}
       saveDeck={saveOfflineRaceDeck}
+      factorOrderPassEndTime={dashboard.account.factor_order_pass_end_time}
       factorSelection={offlineFactorSelection}
       setFactorSelection={setOfflineFactorSelection}
       parents={dashboard.parents}
@@ -678,7 +684,9 @@ function CareerTab(props: CareerTabProps) {
         {canResumeUaf ? (
           <div className="flex flex-wrap gap-2">
             {accountCareerSettings
-              .filter((setting) => careerSettingMatchesCurrent(setting, activeCareer))
+              .filter((setting) =>
+                careerSettingMatchesCurrent(setting, activeCareer),
+              )
               .map((setting) => (
                 <button
                   key={setting.id}
@@ -703,7 +711,7 @@ function CareerTab(props: CareerTabProps) {
           </div>
         ) : (
           <p className="uma-prose rounded-lg bg-slate-50 px-3 py-4 text-data text-slate-500">
-            当前育成尚未结束，暂时无法开始离线育成。
+            当前育成未结束，需先完成或放弃后再开始离线育成。
           </p>
         )}
       </div>
@@ -713,11 +721,9 @@ function CareerTab(props: CareerTabProps) {
       <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-950">
         <AlertTriangle size={20} className="mt-0.5 flex-none text-amber-600" />
         <div>
-          <h2 className="text-section font-semibold">当前普通育成尚未结束</h2>
+          <h2 className="text-section font-semibold">当前育成尚未结束</h2>
           <p className="uma-prose mt-1 text-data leading-6 text-amber-800">
-            游戏仍报告“{activeCareer?.name || '当前育成'}
-            ”正在进行，不能启动离线育成详设。
-            请先放弃当前育成，或返回详设选择界面。
+            「{activeCareer?.name || '当前育成'}」进行中，请先放弃后再开始离线育成。
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button
@@ -765,9 +771,7 @@ function CareerTab(props: CareerTabProps) {
               size={16}
               className={busy === 'cloud-config-pull' ? 'animate-spin' : ''}
             />
-            <span>
-              {busy === 'cloud-config-pull' ? '拉取中…' : '拉取云端'}
-            </span>
+            <span>{busy === 'cloud-config-pull' ? '拉取中…' : '拉取云端'}</span>
           </button>
         </div>
         <AppFloatingAction>
@@ -779,9 +783,7 @@ function CareerTab(props: CareerTabProps) {
             title="拉取云端"
           >
             <CloudDownload size={15} />
-            <span>
-              {busy === 'cloud-config-pull' ? '拉取中…' : '拉取云端'}
-            </span>
+            <span>{busy === 'cloud-config-pull' ? '拉取中…' : '拉取云端'}</span>
           </button>
         </AppFloatingAction>
         <div className="grid auto-rows-fr gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -962,24 +964,27 @@ function CareerTab(props: CareerTabProps) {
               >
                 新建育成设置
               </h2>
-              <div className={uafEnabled ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : 'grid grid-cols-3 gap-2'}>
-                {careerGoals.filter(([goal]) => goal !== 'uaf' || uafEnabled).map(([goal, label]) => (
-                  <button
-                    key={goal}
-                    type="button"
-                    aria-pressed={newCareerGoal === goal}
-                    onClick={() => setNewCareerGoal(goal)}
-                    className={`rounded-md border px-3 py-2 text-data font-medium ${newCareerGoal === goal ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div
+                className={
+                  uafEnabled
+                    ? 'grid grid-cols-2 gap-2 sm:grid-cols-4'
+                    : 'grid grid-cols-3 gap-2'
+                }
+              >
+                {careerGoals
+                  .filter(([goal]) => goal !== 'uaf' || uafEnabled)
+                  .map(([goal, label]) => (
+                    <button
+                      key={goal}
+                      type="button"
+                      aria-pressed={newCareerGoal === goal}
+                      onClick={() => setNewCareerGoal(goal)}
+                      className={`rounded-md border px-3 py-2 text-data font-medium ${newCareerGoal === goal ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
               </div>
-              {uafEnabled && newCareerGoal === 'uaf' && (
-                <p className="text-data text-slate-600">
-                  服务器将使用 AI 模型选择训练和咨询。启动后无需打开游戏。
-                </p>
-              )}
               <label className="block text-label font-medium text-slate-700">
                 育成设置名称
                 <input
@@ -1044,7 +1049,7 @@ function CareerTab(props: CareerTabProps) {
                 : 'career-uaf-races',
               '赛程',
             ],
-            ['career-factor-options', '因子与技能'],
+            ['career-factor-options', '因子设置'],
             ['career-other-options', '其他'],
           ].map(([target, label]) => (
             <button
@@ -1164,7 +1169,7 @@ function CareerTab(props: CareerTabProps) {
           <div id="career-selection" className="scroll-mt-28 space-y-5">
             {continuingCurrentCareer && (
               <p className="text-data text-slate-600">
-                当前育成沿用游戏中的支援卡和继承马娘。下方选择用于后续新开育成。
+                本局沿用当前卡组与种马，下方修改将在下局生效。
               </p>
             )}
             {careerMode === 'offline' && (
@@ -1205,7 +1210,9 @@ function CareerTab(props: CareerTabProps) {
                 <div className="mt-3 w-full xl:max-w-xl">
                   <SuccessionPickerTrigger
                     label="育成马娘"
-                    disabled={continuingCurrentCareer && Boolean(activeCareer?.card_id)}
+                    disabled={
+                      continuingCurrentCareer && Boolean(activeCareer?.card_id)
+                    }
                     selected={Boolean(selectedUma)}
                     required
                     portrait={
@@ -1671,7 +1678,8 @@ function CareerTab(props: CareerTabProps) {
                         (support) => support.chara_id,
                       );
                       const disabled =
-                        (careerMode === 'online' && Boolean(uafDeckError(deck.support_card_ids))) ||
+                        (careerMode === 'online' &&
+                          Boolean(uafDeckError(deck.support_card_ids))) ||
                         deck.cards.length !== 5 ||
                         new Set(deckCharaIds).size !== deckCharaIds.length ||
                         deckCharaIds.some((charaId) =>
@@ -1692,7 +1700,10 @@ function CareerTab(props: CareerTabProps) {
                     })}
                   </div>
                 </div>
-                <div id="career-friend-support" className="min-w-0 scroll-mt-28">
+                <div
+                  id="career-friend-support"
+                  className="min-w-0 scroll-mt-28"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-section font-semibold text-gray-800">
                       借用
@@ -1705,7 +1716,9 @@ function CareerTab(props: CareerTabProps) {
                     >
                       <RefreshCw
                         size={13}
-                        className={busy === 'options-index' ? 'animate-spin' : ''}
+                        className={
+                          busy === 'options-index' ? 'animate-spin' : ''
+                        }
                       />
                       {busy === 'options-index'
                         ? '刷新中…'
@@ -1769,7 +1782,7 @@ function CareerTab(props: CareerTabProps) {
                 </span>
                 <div>
                   <h3 className="text-section font-semibold text-gray-800">
-                    编辑其他设置
+                    其他设置
                   </h3>
                 </div>
               </div>
@@ -1793,7 +1806,7 @@ function CareerTab(props: CareerTabProps) {
                           详细育成设置
                         </strong>
                         <span className="mt-0.5 block text-caption font-medium text-indigo-600">
-                          设置技能学习条件与事件选项 →
+                          技能条件与事件选项 →
                         </span>
                       </span>
                     </button>

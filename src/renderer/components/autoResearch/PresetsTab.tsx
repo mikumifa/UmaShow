@@ -401,8 +401,12 @@ function PresetsTab(props: PresetsTabProps) {
           {[
             ['preset-basic', '基础'],
             ['preset-skills', '技能'],
-            ['preset-training', '养成'],
-            ...(!isUaf ? [['preset-races', '赛事']] : []),
+            ...(!isUaf
+              ? [
+                  ['preset-training', '养成'],
+                  ['preset-races', '赛事'],
+                ]
+              : []),
           ].map(([target, label]) => (
             <button
               key={target}
@@ -677,7 +681,7 @@ function PresetsTab(props: PresetsTabProps) {
               })}
               {isUaf ? (
                 <p className="col-span-full self-center text-caption text-slate-500">
-                  在育成设置的「因子与技能」中增删技能和调整优先级。
+                  技能列表与优先级请在「因子设置」中调整
                 </p>
               ) : !skillSelections.length ? (
                 <button
@@ -722,7 +726,7 @@ function PresetsTab(props: PresetsTabProps) {
                   结束时用剩余技能点最大化评价分
                 </strong>
                 <span className="mt-0.5 block text-caption leading-5 text-slate-500">
-                  优先学习上方技能，剩余点数自动按最高评价分配
+                  剩余点数按最高评价分配
                 </span>
               </span>
             </label>
@@ -735,7 +739,7 @@ function PresetsTab(props: PresetsTabProps) {
                   统一购买技能时间
                 </p>
                 <p className="mt-0.5 text-label text-slate-500">
-                  到达所选日期统一购买；留空则仅在结算前购买
+                  留空则在结算前购买
                 </p>
               </div>
               {skillPurchaseTurns.length ? (
@@ -842,12 +846,8 @@ function PresetsTab(props: PresetsTabProps) {
           setFixedEventChoices={setFixedEventChoices}
         />
 
-        <section id="preset-training" className="mt-4 scroll-mt-28">
-          {isUaf ? (
-            <p className="rounded-lg border border-gray-200 bg-gray-50/60 p-4 text-data text-slate-700">
-              UAF 的训练、咨询与休息由 AI 模型根据每回合的游戏状态决定。
-            </p>
-          ) : (
+        {!isUaf && (
+          <section id="preset-training" className="mt-4 scroll-mt-28">
             <div className="space-y-4">
               <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-4">
                 <div className="flex items-start gap-2">
@@ -859,7 +859,7 @@ function PresetsTab(props: PresetsTabProps) {
                       最终目标属性
                     </p>
                     <p className="mt-0.5 text-label text-slate-500">
-                      达标后不再点对应训练；填 0 表示不限
+                      0 为不限
                     </p>
                   </div>
                 </div>
@@ -1016,8 +1016,8 @@ function PresetsTab(props: PresetsTabProps) {
                 </div>
               </div>
             </div>
-          )}
-        </section>
+          </section>
+        )}
         {!isUaf && (
           <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
             <RaceSchedulePicker

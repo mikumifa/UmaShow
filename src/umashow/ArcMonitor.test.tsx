@@ -64,7 +64,7 @@ test.each(['compact', 'desktop'])(
     try {
       mockRecommendation.mockReturnValue({ settings: { enabled: false } });
       const { rerender } = render(makeView(info));
-      expect(screen.getByText(/启用育成推荐后/)).toBeTruthy();
+      expect(screen.getByText('未开推荐')).toBeTruthy();
       expect(analyze).not.toHaveBeenCalled();
       let release!: () => void;
       const stopped = new Promise<void>((resolve) => {
@@ -77,7 +77,7 @@ test.each(['compact', 'desktop'])(
       rerender(makeView(info));
       expect(analyze).not.toHaveBeenCalled();
       release();
-      expect(await screen.findByText(/本地推演推荐第 2 项/)).toBeTruthy();
+      expect(await screen.findByText('推荐 #2')).toBeTruthy();
       expect(analyze).toHaveBeenCalledTimes(1);
       rerender(
         makeView({
@@ -92,8 +92,8 @@ test.each(['compact', 'desktop'])(
           ],
         }),
       );
-      expect(screen.queryByText(/本地推演推荐第/)).toBeNull();
-      expect(screen.getByText(/在游戏内点「i」/)).toBeTruthy();
+      expect(screen.queryByText(/推荐 #/)).toBeNull();
+      expect(screen.getByText('点「i」读收益')).toBeTruthy();
     } finally {
       Object.defineProperty(window, 'electron', {
         value: previous,

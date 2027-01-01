@@ -10,9 +10,12 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlarmClock,
+  AlertCircle,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Download,
   ExternalLink,
   ListTodo,
@@ -161,17 +164,40 @@ const totalRaceCount = (value?: Record<string, number>) =>
 const runStatus = (run: CareerSessionRun, current = false) => {
   if (current) {
     if (run.status === 'running' || run.in_progress) {
-      return { label: '正在进行中', className: 'text-sky-600' };
+      return {
+        label: '正在进行中',
+        className: 'border-sky-200 bg-sky-50 text-sky-700',
+      };
     }
-    return { label: '暂停时', className: 'text-amber-600' };
+    return {
+      label: '暂停时',
+      className: 'border-amber-200 bg-amber-50 text-amber-700',
+    };
   }
-  if (run.completed) return { label: '已完成', className: 'text-emerald-600' };
-  if (run.discarded) return { label: '已放弃', className: 'text-slate-500' };
+  if (run.completed)
+    return {
+      label: '已完成',
+      className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    };
+  if (run.discarded)
+    return {
+      label: '已放弃',
+      className: 'border-slate-200 bg-slate-100 text-slate-600',
+    };
   if (run.status === 'continuing')
-    return { label: '跨日育成', className: 'text-sky-600' };
+    return {
+      label: '跨日育成',
+      className: 'border-sky-200 bg-sky-50 text-sky-700',
+    };
   if (run.status === 'stopped' || run.status === 'paused')
-    return { label: '已中断', className: 'text-amber-600' };
-  return { label: '未完成', className: 'text-red-600' };
+    return {
+      label: '已中断',
+      className: 'border-amber-200 bg-amber-50 text-amber-700',
+    };
+  return {
+    label: '未完成',
+    className: 'border-rose-200 bg-rose-50 text-rose-700',
+  };
 };
 
 const currentDurationLabel = (run: CareerSessionRun) =>
@@ -341,9 +367,17 @@ const hasLocalCareerSetting = (
   );
 };
 
-const hasCareerSettingSnapshot = (records: CareerSessionRecord[], uafEnabled: boolean) => {
-  const snapshot = records.find((record) => record.career_setting_snapshot?.setting)?.career_setting_snapshot;
-  return Boolean(snapshot?.setting && (uafEnabled || !isOnlineUaf(snapshot.setting, snapshot.preset)));
+const hasCareerSettingSnapshot = (
+  records: CareerSessionRecord[],
+  uafEnabled: boolean,
+) => {
+  const snapshot = records.find(
+    (record) => record.career_setting_snapshot?.setting,
+  )?.career_setting_snapshot;
+  return Boolean(
+    snapshot?.setting &&
+      (uafEnabled || !isOnlineUaf(snapshot.setting, snapshot.preset)),
+  );
 };
 
 const aggregateRecords = (records: CareerSessionRecord[]) => {
@@ -451,9 +485,10 @@ function HistoryTab({
     identify: (row) => row.business_day,
   });
   const careerHistory = loadHistoryPage ? historyPages.rows : legacyHistory;
-  const paged = historyView === 'tracking'
-    ? Boolean(loadTrackingPage)
-    : Boolean(loadHistoryPage);
+  const paged =
+    historyView === 'tracking'
+      ? Boolean(loadTrackingPage)
+      : Boolean(loadHistoryPage);
   const activePage = historyView === 'tracking' ? trackingPages : historyPages;
   const historyLoading = paged ? activePage.loading : busy === 'history';
   const pageError = paged ? activePage.error : '';
@@ -595,7 +630,10 @@ function HistoryTab({
       selectedCareerRecords,
       accountCareerSettings,
     );
-    const canDownloadSetting = hasCareerSettingSnapshot(selectedCareerRecords, uafEnabled);
+    const canDownloadSetting = hasCareerSettingSnapshot(
+      selectedCareerRecords,
+      uafEnabled,
+    );
     const planSummary =
       historyView === 'task' ? taskPlanSummary(selectedCareerRecords[0]) : '';
 
@@ -631,10 +669,10 @@ function HistoryTab({
             ) : null}
           </div>
         </header>
-        <section className={panelClass('uma-task-card p-3 sm:p-5')}>
+        <section className={panelClass('uma-task-card p-3.5 sm:p-5')}>
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-              <span className="h-12 w-12 flex-none sm:h-16 sm:w-16">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
+              <span className="flex h-14 w-14 flex-none items-center justify-center sm:h-16 sm:w-16">
                 {recordUma ? (
                   <AssetIcon
                     path={recordUma.iconPath || ''}
@@ -649,36 +687,58 @@ function HistoryTab({
                     className="h-full w-full object-contain"
                   />
                 ) : (
-                  <Trophy size={22} className="m-5 text-slate-300" />
+                  <Trophy size={24} className="text-slate-300" />
                 )}
               </span>
               <div className="min-w-0">
                 <h2 className="historyLongText text-section font-semibold text-slate-900">
-                  {settingName} ·{' '}
-                  {historyView === 'task'
-                    ? '任务全量记录'
-                    : formatRecordDate(dateKey)}
+                  {settingName}
                 </h2>
-                <p className="uma-prose mt-1 text-label text-slate-600">
-                  {offlineHistory
-                    ? '离线详设'
-                    : `在线详设 · 预设：${selectedCareerRecords[0]?.preset_name || '未命名'}`}
-                  {planSummary ? ` · ${planSummary}` : ''}
-                </p>
-                <p className="historyLongText mt-1 text-caption text-slate-500">
-                  {formatReportTime(aggregate.startedAt)} 至{' '}
-                  {formatReportTime(aggregate.endedAt)} · 合并{' '}
-                  {selectedCareerRecords.length} 次托管
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-caption">
+                  <span className={careerSettingModeBadgeClass(offlineHistory)}>
+                    {offlineHistory ? '离线' : '在线'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                    {historyView === 'task'
+                      ? '任务全量记录'
+                      : formatRecordDate(dateKey)}
+                  </span>
+                  {!offlineHistory && selectedCareerRecords[0]?.preset_name ? (
+                    <span className="inline-flex items-center rounded-md border border-slate-200/80 bg-white px-2 py-0.5 text-slate-600">
+                      预设 · {selectedCareerRecords[0].preset_name}
+                    </span>
+                  ) : null}
+                  {planSummary ? (
+                    <span className="inline-flex items-center rounded-md border border-indigo-200/80 bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">
+                      {planSummary}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="historyLongText mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption tabular-nums text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock size={12} aria-hidden="true" />
+                    {formatReportTime(aggregate.startedAt)} –{' '}
+                    {formatReportTime(aggregate.endedAt)}
+                  </span>
+                  <span>·</span>
+                  <span>合并 {selectedCareerRecords.length} 次托管</span>
                 </p>
               </div>
             </div>
           </div>
 
           {aggregate.errors.length ? (
-            <div className="historyLongText mt-4 space-y-1 rounded-lg bg-red-50 px-3 py-2 text-label text-red-700">
-              {aggregate.errors.map((error) => (
-                <p key={error}>{error}</p>
-              ))}
+            <div className="historyLongText mt-3.5 flex items-start gap-2 rounded-xl border border-rose-200/80 bg-rose-50/80 px-3 py-2.5 text-label text-rose-800">
+              <AlertCircle
+                size={15}
+                aria-hidden="true"
+                className="mt-0.5 shrink-0 text-rose-600"
+              />
+              <div className="min-w-0 space-y-1">
+                {aggregate.errors.map((error) => (
+                  <p key={error}>{error}</p>
+                ))}
+              </div>
             </div>
           ) : null}
 
@@ -691,13 +751,16 @@ function HistoryTab({
         </section>
 
         <section className={panelClass('uma-task-card overflow-hidden')}>
-          <h3 className="border-b border-slate-200 p-3 text-data font-semibold text-slate-800">
-            育成记录
-          </h3>
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 px-3.5 py-2.5 sm:px-4">
+            <h3 className="text-data font-semibold text-slate-800">育成记录</h3>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-caption font-medium tabular-nums text-slate-600">
+              {aggregate.rows.length} 条
+            </span>
+          </div>
           <div>
             {aggregate.rows.length ? (
               <>
-                <div className="historyCompactRuns divide-y divide-slate-200">
+                <div className="historyCompactRuns divide-y divide-slate-100">
                   {aggregate.rows.map(
                     ({ run, current, startedAt, endedAt, sequence }, index) => {
                       const status = runStatus(run, current);
@@ -713,21 +776,21 @@ function HistoryTab({
                       return (
                         <article
                           key={run.run_id || `mobile-current-${index}`}
-                          className="historyRun px-3 py-4 sm:px-4"
+                          className="historyRun px-3.5 py-3.5 sm:px-4"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="min-w-0">
-                              <strong className="text-data text-slate-800">
+                            <span className="flex min-w-0 flex-wrap items-center gap-2">
+                              <strong className="text-data tabular-nums text-slate-900">
                                 {sequence ? `第 ${sequence} 次` : '当前进度'}
                               </strong>
                               <span
-                                className={`ml-2 text-caption ${status.className}`}
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-caption font-semibold ${status.className}`}
                               >
                                 {status.label}
                               </span>
                             </span>
                             <span className="max-w-[55%] text-right text-caption tabular-nums text-slate-500">
-                              <span className="block">
+                              <span className="block font-medium text-slate-700">
                                 {historyView === 'task'
                                   ? formatRunDateTime(startedAt)
                                   : formatRunTime(startedAt)}
@@ -741,23 +804,25 @@ function HistoryTab({
                             </span>
                           </div>
                           {run.last_error ? (
-                            <p className="historyLongText mt-2 text-caption text-red-700">
+                            <p className="historyLongText mt-2 rounded-lg border border-rose-200/70 bg-rose-50/70 px-2.5 py-1.5 text-caption text-rose-700">
                               {formatAccountError(run.last_error)}
                             </p>
                           ) : null}
-                          <div className="mt-3">
+                          <div className="mt-2.5">
                             <HistoryMetrics values={runMetrics(run)} />
                           </div>
-                          <div className="mt-2 flex items-center justify-between gap-2 text-caption text-slate-500">
-                            <span className="flex flex-wrap gap-x-3 gap-y-1">
+                          <div className="mt-2.5 flex items-center justify-between gap-2 text-caption text-slate-500">
+                            <span className="flex flex-wrap gap-1.5">
                               {!offlineHistory ? (
-                                <span className="text-amber-700">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-200/70 bg-amber-50/80 px-2 py-0.5 font-medium tabular-nums text-amber-800">
+                                  <Trophy size={11} aria-hidden="true" />
                                   大差 {run.large_margin_count || 0}/
                                   {totalRaceCount(run.g123_race_counts)}
                                 </span>
                               ) : null}
                               {!offlineHistory ? (
-                                <span className="text-sky-700">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-sky-200/70 bg-sky-50/80 px-2 py-0.5 font-medium tabular-nums text-sky-800">
+                                  <AlarmClock size={11} aria-hidden="true" />
                                   闹钟 {run.clocks_used || 0}
                                 </span>
                               ) : null}
@@ -778,8 +843,17 @@ function HistoryTab({
                                     downloadTrainingHistory(trainingHistoryId);
                                   }
                                 }}
-                                className="historyAction shrink-0 rounded-md bg-indigo-50 px-3 font-medium text-indigo-700 disabled:opacity-50"
+                                className={`historyAction inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 text-caption font-semibold disabled:opacity-50 ${
+                                  downloaded
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                    : 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                                }`}
                               >
+                                {downloaded ? (
+                                  <ExternalLink size={13} aria-hidden="true" />
+                                ) : (
+                                  <Download size={13} aria-hidden="true" />
+                                )}
                                 {downloaded ? '查看' : '下载记录'}
                               </button>
                             ) : null}
@@ -790,27 +864,34 @@ function HistoryTab({
                   )}
                 </div>
                 <div className="historyDesktopRuns overflow-x-auto">
-                  <table className="historyTable w-full min-w-[980px] text-left text-label">
-                    <thead className="bg-slate-50 text-caption text-slate-500">
+                  <table className="historyTable w-full min-w-[940px] text-left text-label">
+                    <thead className="border-b border-slate-200/80 bg-slate-50/90 text-caption text-slate-500">
                       <tr>
-                        <th className="px-4 py-3 font-medium">次数</th>
-                        <th className="px-3 py-3 font-medium">状态</th>
+                        <th className="px-4 py-2.5 font-medium">次数</th>
+                        <th className="px-3 py-2.5 font-medium">状态</th>
                         {historyMetrics.map(({ key, label }) => (
-                          <th key={key} className="px-3 py-3 font-medium">
+                          <th
+                            key={key}
+                            className="px-3 py-2.5 text-right font-medium"
+                          >
                             {label}
                           </th>
                         ))}
                         {!offlineHistory ? (
-                          <th className="px-3 py-3 font-medium">比赛大差</th>
+                          <th className="px-3 py-2.5 text-right font-medium">
+                            比赛大差
+                          </th>
                         ) : null}
                         {!offlineHistory ? (
-                          <th className="px-3 py-3 font-medium">闹钟</th>
+                          <th className="px-3 py-2.5 text-right font-medium">
+                            闹钟
+                          </th>
                         ) : null}
-                        <th className="px-3 py-3 font-medium">开始</th>
-                        <th className="px-3 py-3 font-medium">结束</th>
-                        <th className="px-3 py-3 font-medium">持续</th>
+                        <th className="px-3 py-2.5 font-medium">开始</th>
+                        <th className="px-3 py-2.5 font-medium">结束</th>
+                        <th className="px-3 py-2.5 font-medium">持续</th>
                         {canManageTrainingHistory && !offlineHistory ? (
-                          <th className="px-3 py-3 text-right font-medium">
+                          <th className="px-4 py-2.5 text-right font-medium">
                             养成记录
                           </th>
                         ) : null}
@@ -834,13 +915,17 @@ function HistoryTab({
                             localTrainingHistoryIds.has(trainingHistoryId);
                           return (
                             <tr key={run.run_id || `current-${index}`}>
-                              <td className="px-4 py-3 font-medium text-slate-700">
-                                {sequence ?? '-'}
+                              <td className="px-4 py-2.5 font-semibold tabular-nums text-slate-700">
+                                {sequence ? `#${sequence}` : '当前'}
                               </td>
-                              <td className={`px-3 py-3 ${status.className}`}>
-                                {status.label}
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={`inline-flex items-center rounded-md border px-2 py-0.5 text-caption font-semibold ${status.className}`}
+                                >
+                                  {status.label}
+                                </span>
                                 {run.last_error ? (
-                                  <span className="historyLongText mt-1 block max-w-40 text-caption text-red-700">
+                                  <span className="historyLongText mt-1 block max-w-44 text-caption text-rose-700">
                                     {formatAccountError(run.last_error)}
                                   </span>
                                 ) : null}
@@ -848,42 +933,42 @@ function HistoryTab({
                               {historyMetrics.map(({ key }) => (
                                 <td
                                   key={key}
-                                  className="px-3 py-3 text-slate-700"
+                                  className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-800"
                                 >
                                   {formatHistoryMetric(runMetrics(run)[key])}
                                 </td>
                               ))}
                               {!offlineHistory ? (
-                                <td className="px-3 py-3 text-amber-700">
+                                <td className="px-3 py-2.5 text-right font-medium tabular-nums text-amber-700">
                                   {run.large_margin_count || 0} /{' '}
                                   {totalRaceCount(run.g123_race_counts)} 场
                                 </td>
                               ) : null}
                               {!offlineHistory ? (
-                                <td className="px-3 py-3 text-sky-700">
+                                <td className="px-3 py-2.5 text-right font-medium tabular-nums text-sky-700">
                                   {run.clocks_used || 0} 次
                                 </td>
                               ) : null}
-                              <td className="whitespace-nowrap px-3 py-3 text-caption text-slate-600">
+                              <td className="whitespace-nowrap px-3 py-2.5 text-caption tabular-nums text-slate-600">
                                 {historyView === 'task'
                                   ? formatRunDateTime(startedAt)
                                   : formatRunTime(startedAt)}
                               </td>
-                              <td className="whitespace-nowrap px-3 py-3 text-caption text-slate-600">
+                              <td className="whitespace-nowrap px-3 py-2.5 text-caption tabular-nums text-slate-600">
                                 {current
                                   ? '未结束'
                                   : historyView === 'task'
                                     ? formatRunDateTime(endedAt)
                                     : formatRunTime(endedAt)}
                               </td>
-                              <td className="whitespace-nowrap px-3 py-3 text-caption text-slate-500">
+                              <td className="whitespace-nowrap px-3 py-2.5 text-caption tabular-nums text-slate-500">
                                 {duration ||
                                   (current
                                     ? currentDurationLabel(run)
                                     : '未知')}
                               </td>
                               {canManageTrainingHistory && !offlineHistory ? (
-                                <td className="px-3 py-3 text-right">
+                                <td className="px-4 py-2.5 text-right">
                                   {trainingHistoryId ? (
                                     <button
                                       type="button"
@@ -902,7 +987,7 @@ function HistoryTab({
                                           );
                                         }
                                       }}
-                                      className={`historyAction inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-caption font-medium disabled:opacity-50 ${
+                                      className={`historyAction inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-caption font-semibold transition-colors disabled:opacity-50 ${
                                         downloaded
                                           ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                                           : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
@@ -914,10 +999,10 @@ function HistoryTab({
                                       }
                                     >
                                       {downloaded ? (
-                                        <ExternalLink size={14} />
+                                        <ExternalLink size={13} />
                                       ) : (
                                         <Download
-                                          size={14}
+                                          size={13}
                                           className={
                                             busy ===
                                             `history-download:${trainingHistoryId}`
@@ -929,8 +1014,8 @@ function HistoryTab({
                                       {downloaded ? '查看记录' : '下载到本地'}
                                     </button>
                                   ) : (
-                                    <span className="text-caption text-slate-500">
-                                      无数据
+                                    <span className="text-caption text-slate-400">
+                                      —
                                     </span>
                                   )}
                                 </td>
@@ -944,8 +1029,10 @@ function HistoryTab({
                 </div>
               </>
             ) : (
-              <p className="py-12 text-center text-data text-slate-600">
-                当天没有可显示的育成结果
+              <p className="py-12 text-center text-data text-slate-500">
+                {historyView === 'task'
+                  ? '该任务没有可显示的育成结果'
+                  : '当天没有可显示的育成结果'}
               </p>
             )}
           </div>
@@ -979,9 +1066,13 @@ function HistoryTab({
           )
         : null}
       {detailError ? (
-        <p role="alert" className="text-red-600">
-          {detailError}
-        </p>
+        <div
+          role="alert"
+          className="mb-3 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-label text-rose-700"
+        >
+          <AlertCircle size={15} aria-hidden="true" className="shrink-0" />
+          <span>{detailError}</span>
+        </div>
       ) : null}
       <div className="historyContent">
         <div className="historyToolbar">
@@ -1042,119 +1133,134 @@ function HistoryTab({
         {visibleGroups.map(
           ({ key, settingName, dateKey, records, aggregate }) => {
             const recordUma = resolveRecordUma(aggregate.cardId);
-          const offline = records.every(
-            (record) => recordCareerMode(record) === 'offline',
-          );
-          const settingDownloaded = hasLocalCareerSetting(
-            records,
-            accountCareerSettings,
-          );
-          const canDownloadSetting = hasCareerSettingSnapshot(records, uafEnabled);
-          const planSummary =
-            historyView === 'task' ? taskPlanSummary(records[0]) : '';
-          return (
-            <section key={key} className="historyGroup uma-task-card">
-              <div className="historyGroupHeader">
-                <div className="min-w-0 flex-1">
-                  <h3 className="historyLongText text-data font-semibold text-slate-800">
-                    {historyView === 'task'
-                      ? settingName
-                      : formatRecordDate(dateKey)}
-                  </h3>
-                  {planSummary ? (
-                    <p className="mt-0.5 text-caption font-medium text-indigo-600">
-                      {planSummary}
-                    </p>
-                  ) : null}
-                </div>
-                <span className="historyGroupActions">
-                  <span className={careerSettingModeBadgeClass(offline)}>
-                    {offline ? '离线' : '在线'}
-                  </span>
-                  <span className="text-caption text-slate-500">
-                    {aggregate.count} 次育成 ·{' '}
-                    {records.reduce(
-                      (total, record) => total + (record.task_count || 1),
-                      0,
-                    )}{' '}
-                    次托管
-                  </span>
-                  {!readOnly && canDownloadSetting ? (
-                    <button
-                      type="button"
-                      disabled={
-                        settingDownloaded ||
-                        busy.startsWith('history-setting-download:')
-                      }
-                      onClick={() => downloadCareerSetting(records)}
-                      className="historyAction inline-flex items-center gap-1.5 rounded-md px-2 text-caption font-medium text-indigo-700 hover:bg-indigo-50 disabled:text-slate-500 disabled:opacity-70"
-                      title={
-                        settingDownloaded
-                          ? 'UmaShow 中已有这个详设'
-                          : '将记录中的详设保存到 UmaShow'
-                      }
-                    >
-                      <Download size={14} />
-                      {settingDownloaded ? '详设已保存' : '下载详设'}
-                    </button>
-                  ) : null}
-                </span>
-              </div>
-              <button
-                type="button"
-                disabled={detailLoading}
-                onClick={() => {
-                  void openDetails(records);
-                }}
-                className="historyRecordRow"
-              >
-                <span className="historyIdentity flex min-w-0 items-center gap-3">
-                  <span className="h-12 w-12 flex-none">
-                    {recordUma ? (
-                      <AssetIcon
-                        path={recordUma.iconPath || ''}
-                        fallback={
-                          <AssetIcon
-                            path={characterIconPath(recordUma.id) || ''}
-                            alt={settingName}
-                            className="h-full w-full object-contain"
-                          />
-                        }
-                        alt={settingName}
-                        className="h-full w-full object-contain"
+            const offline = records.every(
+              (record) => recordCareerMode(record) === 'offline',
+            );
+            const settingDownloaded = hasLocalCareerSetting(
+              records,
+              accountCareerSettings,
+            );
+            const canDownloadSetting = hasCareerSettingSnapshot(
+              records,
+              uafEnabled,
+            );
+            const planSummary =
+              historyView === 'task' ? taskPlanSummary(records[0]) : '';
+            const taskCount = records.reduce(
+              (total, record) => total + (record.task_count || 1),
+              0,
+            );
+            return (
+              <section key={key} className="historyGroup uma-task-card">
+                <div className="historyGroupHeader">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-label font-semibold text-slate-700">
+                      <CalendarDays
+                        size={14}
+                        aria-hidden="true"
+                        className="shrink-0 text-slate-400"
                       />
-                    ) : (
-                      <Trophy size={20} className="m-3.5 text-slate-300" />
-                    )}
+                      <span className="historyLongText">
+                        {formatRecordDate(dateKey)}
+                      </span>
+                    </span>
+                    {planSummary ? (
+                      <span className="inline-flex items-center rounded-md border border-indigo-200/75 bg-indigo-50 px-2 py-0.5 text-caption font-medium text-indigo-700">
+                        {planSummary}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="historyGroupActions">
+                    <span className={careerSettingModeBadgeClass(offline)}>
+                      {offline ? '离线' : '在线'}
+                    </span>
+                    <span className="rounded-md bg-slate-100/90 px-2 py-0.5 text-caption font-medium tabular-nums text-slate-600">
+                      {aggregate.count} 次育成 · {taskCount} 次托管
+                    </span>
+                    {!readOnly && canDownloadSetting ? (
+                      <button
+                        type="button"
+                        disabled={
+                          settingDownloaded ||
+                          busy.startsWith('history-setting-download:')
+                        }
+                        onClick={() => downloadCareerSetting(records)}
+                        className="historyAction inline-flex items-center gap-1.5 rounded-lg px-2 text-caption font-semibold text-indigo-700 transition-colors enabled:hover:bg-indigo-50 disabled:opacity-50"
+                        title={
+                          settingDownloaded
+                            ? 'UmaShow 中已有这个详设'
+                            : '将记录中的详设保存到 UmaShow'
+                        }
+                      >
+                        <Download size={13} aria-hidden="true" />
+                        {settingDownloaded ? '详设已保存' : '下载详设'}
+                      </button>
+                    ) : null}
                   </span>
-                  <span className="min-w-0">
-                    <strong className="historyLongText block text-data font-semibold text-slate-900">
-                      {settingName}
-                    </strong>
-                    <span className="historyLongText mt-1 block text-caption text-slate-500">
-                      {formatReportTime(aggregate.startedAt)} 至{' '}
-                      {formatReportTime(aggregate.endedAt)}
+                </div>
+                <button
+                  type="button"
+                  disabled={detailLoading}
+                  onClick={() => {
+                    void openDetails(records);
+                  }}
+                  className="historyRecordRow"
+                >
+                  <span className="historyIdentity flex min-w-0 items-center gap-3">
+                    <span className="flex h-12 w-12 flex-none items-center justify-center">
+                      {recordUma ? (
+                        <AssetIcon
+                          path={recordUma.iconPath || ''}
+                          fallback={
+                            <AssetIcon
+                              path={characterIconPath(recordUma.id) || ''}
+                              alt={settingName}
+                              className="h-full w-full object-contain"
+                            />
+                          }
+                          alt={settingName}
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <Trophy size={20} className="text-slate-300" />
+                      )}
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="historyLongText block text-data font-semibold text-slate-900">
+                        {settingName}
+                      </strong>
+                      <span className="historyLongText mt-0.5 inline-flex items-center gap-1 text-caption tabular-nums text-slate-500">
+                        <Clock
+                          size={11}
+                          aria-hidden="true"
+                          className="shrink-0"
+                        />
+                        {formatReportTime(aggregate.startedAt)} –{' '}
+                        {formatReportTime(aggregate.endedAt)}
+                      </span>
                     </span>
                   </span>
-                </span>
 
-                <HistoryMetrics
-                  values={aggregate.metricsTotal}
-                  completedCount={aggregate.count}
-                />
+                  <HistoryMetrics
+                    values={aggregate.metricsTotal}
+                    completedCount={aggregate.count}
+                  />
 
-                <ChevronRight
-                  size={16}
-                  className="historyRowChevron text-slate-400"
-                  aria-hidden="true"
-                />
-              </button>
-            </section>
-          );
+                  <ChevronRight
+                    size={16}
+                    className="historyRowChevron text-slate-400"
+                    aria-hidden="true"
+                  />
+                </button>
+              </section>
+            );
           },
         )}
         {pageError ? (
-          <div role="alert" className="py-4 text-center text-label text-red-600">
+          <div
+            role="alert"
+            className="py-4 text-center text-label text-red-600"
+          >
             <p>{pageError}</p>
             <button
               type="button"

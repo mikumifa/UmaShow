@@ -179,6 +179,7 @@ export type DailyAssetSnapshot = {
 export type SessionAccount = {
   tp: { current: number; max: number };
   carrots: { total: number };
+  factor_order_pass_end_time?: number | null;
   gold: number;
   clocks: number;
   energy_drinks: number;
@@ -669,6 +670,7 @@ export type OfflineSkillSettings = {
 
 export type OfflineFactorSelection = {
   transfer_mode?: 'keep' | 'direct';
+  factor_order_group_id?: number;
   enabled: boolean;
   evaluation_mode: 'parent' | 'ancestor';
   use_skill_priority: boolean;

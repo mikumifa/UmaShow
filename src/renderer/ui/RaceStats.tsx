@@ -867,8 +867,10 @@ function informationGainDetail(
 }
 
 function liftTone(value: number | undefined) {
-  if (value == null || value === 0) return 'text-gray-500';
-  return value > 0 ? 'text-emerald-700' : 'text-red-600';
+  if (value == null || value === 0) return 'text-slate-500';
+  return value > 0
+    ? 'rounded-md bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700'
+    : 'rounded-md bg-rose-50 px-1.5 py-0.5 font-semibold text-rose-700';
 }
 
 function WinRateLiftValue({
@@ -1114,7 +1116,7 @@ function HorseIcon({
   if (!url) {
     return (
       <span
-        className={`${size} flex shrink-0 items-center justify-center rounded-md border border-gray-200 bg-gray-100 text-xs text-gray-600`}
+        className={`${size} flex shrink-0 items-center justify-center text-xs font-medium text-slate-500`}
       >
         {compact ? name.slice(0, 2) : ''}
       </span>
@@ -1128,8 +1130,8 @@ function HorseIcon({
 
 function StatPill({ item }: { item: HorseStatusItem }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded bg-gray-100 px-1.5 py-0.5">
-      <span className="text-gray-500">{item.label}</span>
+    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100/90 px-1.5 py-0.5">
+      <span className="text-slate-500">{item.label}</span>
       <span
         className={`rounded px-1 font-mono font-semibold ${valueTone(
           item.value,
@@ -1150,37 +1152,39 @@ function HorseSummary({
   groupSize: number;
   onClick: () => void;
 }) {
-  let widthClass = 'min-w-[280px] max-w-[360px]';
+  let widthClass = 'min-w-[260px] max-w-[360px]';
   if (groupSize === 1) {
-    widthClass = 'min-w-[520px] max-w-[820px] flex-1';
+    widthClass = 'min-w-[260px] sm:min-w-[420px] max-w-[780px] flex-1';
   } else if (groupSize === 2) {
-    widthClass = 'min-w-[360px] max-w-[520px] flex-1';
+    widthClass = 'min-w-[260px] sm:min-w-[340px] max-w-[500px] flex-1';
   } else if (groupSize === 3) {
-    widthClass = 'w-[300px] min-w-[300px] max-w-[300px] shrink-0';
+    widthClass = 'w-[280px] min-w-[280px] max-w-[290px] shrink-0';
   }
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`${widthClass} rounded-md border border-gray-200 bg-white p-2 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/30`}
+      className={`${widthClass} rounded-xl border border-slate-200/85 bg-white p-2.5 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/25`}
     >
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2.5">
         <HorseIcon path={horse.iconPath} name={horse.name} />
         <div className="min-w-0 flex-1">
-          <div
-            className="truncate font-medium text-gray-900"
-            title={horse.name}
-          >
-            {horse.name}
+          <div className="flex items-baseline justify-between gap-2">
+            <div
+              className="truncate text-data font-semibold text-slate-900"
+              title={horse.name}
+            >
+              {horse.name}
+            </div>
+            <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-caption font-medium tabular-nums text-slate-600">
+              {horse.winAppearances}/{horse.appearances} 胜
+            </span>
           </div>
-          <div className="truncate text-xs text-gray-500">
+          <div className="truncate text-caption text-slate-500">
             {horse.trainerName || '-'}
           </div>
-          <div className="mt-1 text-caption text-blue-600">
-            {horse.appearances} 场 / 胜场 {horse.winAppearances}
-          </div>
-          <div className="mt-1 flex flex-wrap gap-1 text-xs">
+          <div className="mt-1.5 flex flex-wrap gap-1 text-xs">
             {horse.status.map((item) => (
               <StatPill key={item.label} item={item} />
             ))}
@@ -1188,10 +1192,10 @@ function HorseSummary({
         </div>
       </div>
 
-      <div className="mt-2 space-y-1 text-xs">
+      <div className="mt-2 space-y-1 border-t border-slate-100 pt-1.5 text-xs">
         {horse.properGroups.map((group) => (
           <div key={group.label} className="flex items-center gap-1.5">
-            <span className="w-4 text-gray-400">{group.label}</span>
+            <span className="w-4 text-slate-400">{group.label}</span>
             <div className="flex flex-wrap gap-1">
               {group.items.map((item) => (
                 <StatPill key={`${group.label}-${item.label}`} item={item} />
@@ -1224,19 +1228,19 @@ function StatTable({
   const emptyColSpan = showTopRates ? 6 : 4;
 
   return (
-    <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-200 bg-white">
+    <div className="uma-task-card min-h-0 flex-1 overflow-hidden">
       <div className="h-full overflow-auto overscroll-contain">
-        <table className="min-w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
+        <table className="min-w-full text-label tabular-nums">
+          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-caption text-slate-500">
             <tr>
-              <th className="px-3 py-2 text-left font-medium">
+              <th className="px-3.5 py-2.5 text-left font-medium">
                 <SortHeader
                   label="对象"
                   active={sort.key === 'label'}
                   onClick={() => onSort('label')}
                 />
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th className="px-3 py-2.5 text-right font-medium">
                 <SortHeader
                   label="胜率"
                   active={sort.key === 'winRate'}
@@ -1246,7 +1250,7 @@ function StatTable({
               </th>
               {showTopRates && (
                 <>
-                  <th className="px-3 py-2 text-right font-medium">
+                  <th className="px-3 py-2.5 text-right font-medium">
                     <SortHeader
                       label="前2率"
                       active={sort.key === 'top2Rate'}
@@ -1254,7 +1258,7 @@ function StatTable({
                       align="right"
                     />
                   </th>
-                  <th className="px-3 py-2 text-right font-medium">
+                  <th className="px-3 py-2.5 text-right font-medium">
                     <SortHeader
                       label="前3率"
                       active={sort.key === 'top3Rate'}
@@ -1264,7 +1268,7 @@ function StatTable({
                   </th>
                 </>
               )}
-              <th className="px-3 py-2 text-right font-medium">
+              <th className="px-3 py-2.5 text-right font-medium">
                 <SortHeader
                   label="胜场"
                   active={sort.key === 'wins'}
@@ -1272,7 +1276,7 @@ function StatTable({
                   align="right"
                 />
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th className="px-3.5 py-2.5 text-right font-medium">
                 <SortHeader
                   label="场次"
                   active={sort.key === 'total'}
@@ -1282,10 +1286,10 @@ function StatTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-slate-100">
             {rows.map((row) => (
-              <tr key={row.key} className="align-top hover:bg-gray-50">
-                <td className="px-3 py-3 text-gray-700">
+              <tr key={row.key} className="align-top hover:bg-slate-50/75">
+                <td className="px-3.5 py-3 text-slate-700">
                   <div
                     className={`flex gap-2 ${
                       row.horses.length >= 3
@@ -1304,23 +1308,39 @@ function StatTable({
                     ))}
                   </div>
                 </td>
-                <td className="px-3 py-3 text-right font-mono font-bold text-blue-700">
-                  {percent(row.winRate)}
+                <td className="px-3 py-3 text-right">
+                  <div className="font-mono text-data font-bold text-emerald-800">
+                    {percent(row.winRate)}
+                  </div>
+                  <div className="ml-auto mt-1.5 h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-emerald-600"
+                      style={{
+                        width: `${Math.min(100, Math.round(row.winRate * 100))}%`,
+                      }}
+                    />
+                  </div>
                 </td>
                 {showTopRates && (
                   <>
                     <td className="px-3 py-3 text-right font-mono text-indigo-700">
-                      {percent(row.top2Rate)} ({row.top2})
+                      <div>{percent(row.top2Rate)}</div>
+                      <div className="text-caption text-slate-400">
+                        {row.top2} 场
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-right font-mono text-violet-700">
-                      {percent(row.top3Rate)} ({row.top3})
+                      <div>{percent(row.top3Rate)}</div>
+                      <div className="text-caption text-slate-400">
+                        {row.top3} 场
+                      </div>
                     </td>
                   </>
                 )}
-                <td className="px-3 py-3 text-right font-mono text-emerald-700">
+                <td className="px-3 py-3 text-right font-mono font-semibold text-emerald-700">
                   {row.wins}
                 </td>
-                <td className="px-3 py-3 text-right font-mono text-gray-600">
+                <td className="px-3.5 py-3 text-right font-mono text-slate-600">
                   {row.total}
                 </td>
               </tr>
@@ -1328,7 +1348,7 @@ function StatTable({
             {rows.length === 0 && (
               <tr>
                 <td
-                  className="px-3 py-10 text-center text-gray-400"
+                  className="px-3 py-12 text-center text-slate-400"
                   colSpan={emptyColSpan}
                 >
                   暂无可统计数据
@@ -1367,7 +1387,7 @@ function ProcStatsTable({
   const sortedRows = useMemo(() => sortProcStats(rows, sort), [rows, sort]);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-gray-200">
+    <div className="overflow-x-auto rounded-lg border border-gray-200">
       <table className="min-w-full text-sm">
         <thead className="bg-gray-50 text-xs text-gray-500">
           <tr>
@@ -1478,7 +1498,7 @@ function SkillStatsTable({
   const sortedRows = useMemo(() => sortSkillStats(rows, sort), [rows, sort]);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-gray-200">
+    <div className="overflow-x-auto rounded-lg border border-gray-200">
       <table className="min-w-full text-sm">
         <thead className="bg-gray-50 text-xs text-gray-500">
           <tr>
@@ -1596,9 +1616,9 @@ function InterferenceSkillStatsTable({
   );
 
   return (
-    <div className="overflow-hidden rounded-lg border border-rose-200">
+    <div className="overflow-x-auto rounded-lg border border-rose-200">
       <table className="min-w-full text-sm">
-        <thead className="bg-rose-50 text-xs text-gray-500">
+        <thead className="bg-rose-50 text-xs text-rose-900">
           <tr>
             <th className="px-3 py-2 text-left font-medium">
               <SortHeader
@@ -1838,11 +1858,16 @@ function HorseSkillsModal({
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
 
     return () => {
       document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
+  }, [onClose]);
 
   const toggleEventSort = (
     key:
@@ -1887,22 +1912,40 @@ function HorseSkillsModal({
     }));
   };
 
+  const winRateText =
+    horse.appearances > 0
+      ? percent(horse.winAppearances / horse.appearances)
+      : '-';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl">
-        <div className="flex shrink-0 flex-wrap items-start gap-2 border-b border-gray-200 px-5 py-4 md:flex-nowrap">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+      <button
+        type="button"
+        aria-label="关闭弹窗背景"
+        tabIndex={-1}
+        onClick={onClose}
+        className="fixed inset-0 cursor-default bg-slate-950/45 backdrop-blur-[2px]"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={horse.name}
+        className="relative z-10 flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl"
+      >
+        <div className="flex shrink-0 flex-wrap items-start gap-2 border-b border-slate-200/80 px-3.5 py-3 sm:px-5 sm:py-3.5 md:flex-nowrap">
           <div className="min-w-0 flex-1" aria-live="polite">
             <div
               title={horse.name}
-              className="truncate text-lg font-semibold text-gray-900"
+              className="truncate text-section font-bold text-slate-900"
             >
               {horse.name}
             </div>
-            <div className="mt-1 text-sm text-gray-500">
-              {horse.trainerName || '-'}
-            </div>
-            <div className="mt-1 text-xs text-gray-500">
-              出场 {horse.appearances} 场，胜场 {horse.winAppearances}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-slate-500">
+              <span>{horse.trainerName || '-'}</span>
+              <span>·</span>
+              <span>
+                出场 {horse.appearances} 场，胜场 {horse.winAppearances}
+              </span>
             </div>
           </div>
           {archiveId && (
@@ -1912,21 +1955,25 @@ function HorseSkillsModal({
             type="button"
             aria-label="关闭马娘详情"
             onClick={onClose}
-            className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800"
           >
             <X size={18} />
           </button>
         </div>
 
         {archiveId && (
-          <div className="flex shrink-0 gap-5 border-b border-gray-200 px-5">
+          <div className="flex shrink-0 gap-1 border-b border-slate-200/80 bg-slate-50/70 px-3.5 py-1.5 sm:px-5">
             {(Object.keys(detailPages) as (keyof typeof detailPages)[]).map(
               (key) => (
                 <button
                   type="button"
                   key={key}
                   aria-pressed={page === key}
-                  className={`border-b-2 py-2.5 text-sm font-medium ${page === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-900'}`}
+                  className={`rounded-lg px-3 py-1.5 text-label font-semibold transition-colors ${
+                    page === key
+                      ? 'bg-white text-emerald-800 shadow-sm ring-1 ring-inset ring-slate-200/80'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
                   onClick={() => showPage(key)}
                 >
                   {detailPages[key]}
@@ -1945,37 +1992,44 @@ function HorseSkillsModal({
         )}
         <div
           hidden={page !== 'overview'}
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3.5 py-3.5 sm:px-5 sm:py-4"
         >
-          <div>
-            <div className="mb-2 text-sm font-medium text-gray-900">HP情况</div>
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="rounded-lg border border-gray-200 bg-violet-50 px-3 py-3">
-                <div className="text-xs text-gray-500">平均HP</div>
-                <div className="mt-1 font-mono text-lg font-bold text-violet-700">
-                  {hpText(average(horse.finalHpTotal, horse.finalHpCount))}
-                </div>
-                <div className="mt-1 text-caption text-gray-500">
-                  基于 {horse.finalHpCount} 场
-                </div>
+          <div className="grid grid-cols-3 divide-x divide-slate-200/80 rounded-xl border border-slate-200/80 bg-slate-50/70 tabular-nums">
+            <div className="px-3.5 py-2.5">
+              <div className="text-caption text-slate-500">胜率</div>
+              <div className="mt-0.5 text-lg font-bold text-emerald-800">
+                {winRateText}
               </div>
-              <div className="rounded-lg border border-gray-200 bg-fuchsia-50 px-3 py-3">
-                <div className="text-xs text-gray-500">胜场HP</div>
-                <div className="mt-1 font-mono text-lg font-bold text-fuchsia-700">
-                  {hpText(
-                    average(horse.winFinalHpTotal, horse.winFinalHpCount),
-                  )}
-                </div>
-                <div className="mt-1 text-caption text-gray-500">
-                  基于 {horse.winFinalHpCount} 场
-                </div>
+              <div className="text-caption text-slate-400">
+                {horse.winAppearances}/{horse.appearances} 场
+              </div>
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="text-caption text-slate-500">平均剩余 HP</div>
+              <div className="mt-0.5 text-lg font-bold text-violet-700">
+                {hpText(average(horse.finalHpTotal, horse.finalHpCount))}
+              </div>
+              <div className="text-caption text-slate-400">
+                {horse.finalHpCount} 场样本
+              </div>
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="text-caption text-slate-500">胜场剩余 HP</div>
+              <div className="mt-0.5 text-lg font-bold text-fuchsia-700">
+                {hpText(average(horse.winFinalHpTotal, horse.winFinalHpCount))}
+              </div>
+              <div className="text-caption text-slate-400">
+                {horse.winFinalHpCount} 场样本
               </div>
             </div>
           </div>
 
           <div>
-            <div className="mb-2 text-sm font-medium text-gray-900">
-              事件发动率
+            <div className="mb-2 flex items-center justify-between text-label font-semibold text-slate-800">
+              <span>事件发动率</span>
+              <span className="text-caption font-normal text-slate-400">
+                {horse.procStats.length} 项
+              </span>
             </div>
             <ProcStatsTable
               rows={horse.procStats}
@@ -1985,8 +2039,11 @@ function HorseSkillsModal({
           </div>
 
           <div>
-            <div className="mb-2 text-sm font-medium text-gray-900">
-              闸技能发动率
+            <div className="mb-2 flex items-center justify-between text-label font-semibold text-slate-800">
+              <span>闸技能发动率</span>
+              <span className="text-caption font-normal text-slate-400">
+                {horse.interferenceSkillStats.length} 项
+              </span>
             </div>
             <InterferenceSkillStatsTable
               rows={horse.interferenceSkillStats}
@@ -1996,8 +2053,11 @@ function HorseSkillsModal({
           </div>
 
           <div>
-            <div className="mb-2 text-sm font-medium text-gray-900">
-              技能发动率
+            <div className="mb-2 flex items-center justify-between text-label font-semibold text-slate-800">
+              <span>技能发动率</span>
+              <span className="text-caption font-normal text-slate-400">
+                {horse.skillStats.length} 项
+              </span>
             </div>
             <SkillStatsTable
               rows={horse.skillStats}
@@ -2185,62 +2245,65 @@ export default function RaceStats() {
         </>
       }
     >
-      <div className="mb-4 border-b border-gray-200">
-        <div className="flex flex-wrap items-end gap-2">
-          {archives.map((archive) => (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/80 pb-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {archives.map((archive) => {
+            const isCurrent = activeArchiveId === archive.id;
+            return (
+              <button
+                key={archive.id}
+                type="button"
+                onClick={() => setActiveArchiveId(archive.id)}
+                className={`rounded-xl border px-3 py-1.5 text-label font-semibold transition-colors ${
+                  isCurrent
+                    ? 'border-emerald-300 bg-emerald-50/90 text-emerald-800'
+                    : 'border-transparent bg-white/75 text-slate-600 hover:border-slate-200 hover:bg-white hover:text-slate-900'
+                }`}
+              >
+                {archive.name}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+          {statConfigs.map((config) => (
             <button
-              key={archive.id}
+              key={config.key}
               type="button"
-              onClick={() => setActiveArchiveId(archive.id)}
-              className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
-                activeArchiveId === archive.id
-                  ? 'border-blue-600 text-blue-700'
-                  : 'border-transparent text-gray-500 hover:text-gray-800'
+              onClick={() => setActiveConfig(config.key)}
+              className={`rounded-lg px-3.5 py-1 text-label font-semibold transition-colors ${
+                activeConfig === config.key
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {archive.name}
+              {config.title}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="mb-4 inline-flex rounded-lg border border-gray-200 bg-white p-1">
-        {statConfigs.map((config) => (
-          <button
-            key={config.key}
-            type="button"
-            onClick={() => setActiveConfig(config.key)}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-              activeConfig === config.key
-                ? 'bg-blue-600 text-white'
-                : 'text-gray-600 hover:bg-gray-100'
-            }`}
-          >
-            {config.title}
-          </button>
-        ))}
-      </div>
-
-      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-gray-500">
-        <span>
-          统计存档：
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption tabular-nums text-slate-500">
+        <span className="font-medium text-slate-700">
           {archives.find((archive) => archive.id === activeArchiveId)?.name ??
             '默认'}
         </span>
-        <span>共 {rows.length} 个统计对象</span>
-        {cacheInfo && (
-          <span>
-            缓存时间：
-            {cacheInfo.cacheUpdatedAt
-              ? new Date(cacheInfo.cacheUpdatedAt).toLocaleString()
-              : '-'}
-          </span>
-        )}
+        <span>·</span>
+        <span>共 {rows.length} 个对象</span>
+        {cacheInfo?.cacheUpdatedAt ? (
+          <>
+            <span>·</span>
+            <span>
+              更新于 {new Date(cacheInfo.cacheUpdatedAt).toLocaleString()}
+            </span>
+          </>
+        ) : null}
       </div>
 
       {loadingStats ? (
-        <div className="rounded-lg border border-gray-200 bg-white px-4 py-10 text-center text-gray-400">
-          正在计算统计...
+        <div className="uma-task-card px-4 py-12 text-center text-data text-slate-500">
+          正在计算统计…
         </div>
       ) : (
         <StatTable

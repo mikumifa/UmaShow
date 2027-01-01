@@ -312,42 +312,42 @@ export default function SchedulePlanDialog({
     {
       id: 'single',
       title: '单次',
-      detail: isQueueContext ? '完成一次后切换下一项' : '完成一次育成后停止',
+      detail: isQueueContext ? '跑完 1 局切换下一项' : '跑完 1 局停止',
       icon: Play,
     },
     {
       id: 'continuous',
       title: '持续',
-      detail: '持续自动开始下一次，直至手动停止',
+      detail: '循环运行，手动停止',
       icon: RefreshCw,
     },
     {
       id: 'count',
       title: '完成 X 次',
-      detail: isQueueContext ? '完成指定次数后切换下一项' : '完成指定次数后停止',
+      detail: isQueueContext ? '达次后切换下一项' : '达次后停止',
       icon: ListChecks,
     },
     {
       id: 'jewel_drops',
       title: '获得 X 次',
-      detail: `累计指定次数掉钻（${jewelQuotaLabel}）`,
+      detail: `累计掉钻次数（${jewelQuotaLabel}）`,
       icon: Gem,
     },
     {
       id: 'rental_exhausted',
       title: '直到借马用完',
       detail: rentalDisabled
-        ? '当前配置未借用好友继承马娘'
+        ? '未借用好友种马'
         : rentalQuotaHint
-          ? `借马次数用完后自动结束（${rentalQuotaHint}）`
-          : '借马次数用完后自动停止或切换下一项',
+          ? `用完即停（${rentalQuotaHint}）`
+          : '用完后停止或切换下一项',
       icon: Users,
       disabled: rentalDisabled,
     },
     {
       id: 'jewel_full',
       title: '直到刷满钻石',
-      detail: `刷满当日 20 次宝石掉落后停止（${jewelQuotaLabel}）`,
+      detail: `当日 20 次掉钻（${jewelQuotaLabel}）`,
       icon: Sparkles,
     },
   ];
@@ -645,12 +645,12 @@ export default function SchedulePlanDialog({
                   />
                 </label>
                 <p className="text-slate-400">
-                  北京时间，支持跨日（同设为 05:00 即全天周期）
+                  北京时间 · 同设为 05:00 即全天
                 </p>
               </div>
             ) : isQueueContext ? (
               <p className="mt-2 px-1 text-xs text-slate-500">
-                单次任务完成后将自动从队列移除，不影响每日任务。
+                单次项完成后自动移出队列
               </p>
             ) : null}
           </section>
@@ -690,7 +690,10 @@ export default function SchedulePlanDialog({
             />
           ) : null}
 
-          {mode === 'edit' && selectedEditItem ? (
+          {mode === 'edit' &&
+          selectedEditItem &&
+          formatScheduleItemWindowSummary(selectedEditItem, schedule) !==
+            '单次' ? (
             <p className="mt-3 px-1 text-xs text-slate-400">
               当前时段：
               {formatScheduleItemWindowSummary(selectedEditItem, schedule)}

@@ -118,7 +118,7 @@ function UafRaceSchedule({
       <OfflineScheduleHeader>
         <div className="ml-auto flex flex-wrap items-center gap-3">
         {calendar && !calendar.error && (
-          <span className="text-data text-slate-600">
+          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-600">
             已选 {validIds.length} 场额外比赛
           </span>
         )}
@@ -152,13 +152,11 @@ function UafRaceSchedule({
         </p>
       )}
       {!calendar && !message && (
-        <p className="mt-3 text-data text-slate-600">
-          请先选择育成马娘，再安排预设比赛。
-        </p>
+        <p className="mt-3 text-data text-slate-500">请先选择育成马娘</p>
       )}
       {calendar && conflictCount > 0 && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-data text-amber-800">
-          <span>有 {conflictCount} 场比赛不可用或日期重复。</span>
+          <span>{conflictCount} 场比赛不可用或日期冲突</span>
           <button
             type="button"
             className="font-semibold underline underline-offset-4"

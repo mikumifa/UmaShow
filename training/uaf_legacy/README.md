@@ -1,0 +1,232 @@
+# UAF 早期训练与评测
+
+本目录保留旧版配对训练和树搜索实验。使用当前 V3 模型时，请参考[独立训练入口](../README.md)。两代环境使用各自的动态库和模型输入，构建目录也应分开。
+
+本文所有训练和评测实验仅在远端 Linux 主机运行。以下命令均从 **UmaShow 仓库根目录** 执行。每次运行给 `--out` 指定一个新目录，产物保存在该目录，不会替换客户端内置模型。
+
+## 环境与输入
+
+使用 C++17、CMake、Python 3.10 及以上版本、NumPy、支持 CUDA 的 PyTorch、ONNX 和 ONNX Runtime。C++ 搜索评测另需将 Linux x64 版 ONNX Runtime 1.22.0 解压到 `tmp/deps/onnxruntime-linux-x64-1.22.0`，或在配置 CMake 时用 `-DUMASHOW_ONNXRUNTIME_ROOT=路径` 指定。GCC 8 构建时会自动链接 `stdc++fs`。
+
+首次复现时固定四个输入文件。已有实验快照时直接沿用该目录，跳过复制步骤。原版 V1 模型的来源和校验值见 [UmaAi 上游说明](../../native/monte-carlo-uaf/UPSTREAM.md)。
+
+```bash
+mkdir -p tmp/uaf-input
+cp -n assets/native/UmaShowMonteCarloUAF.onnx assets/data/monte_carlo.json \
+  src/constant/raceGradeCalendar.json src/renderer/data/race_planner_data.json tmp/uaf-input/
+cmake -S training/uaf_legacy -B tmp/uaf-build -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/uaf-build --target uaf_env -j 4
+UAF_INPUTS=tmp/uaf-input python training/uaf_legacy/test_uaf.py
+UAF_INPUTS=tmp/uaf-input python training/uaf_legacy/test_transformer.py
+```
+
+### 配卡、固有和终分
+
+- [decks.json](decks.json) 的 6 套模板覆盖英里前列、英里居中、长距离领头、长距离前列、中距离前列和中距离居中。主卡与替换卡合计 44 张，模板按种子轮换。默认有 35% 概率替换一个槽位。遇到同角色的不同卡，会再调整冲突槽位，无法组成合法卡组时会报错。
+- 六张卡各自独立、等概率抽取 0–4 破，取该突破档的满级面板。育成角色从 178 个版本中排除与支援卡同角色的候选后随机抽取，固定五星。距离和跑法是模板名称，抽角色时不限定适性。跨列或叠放的替换槽位按截图推定。继承默认蓝因子为 9/3/3/3/0。
+- 离线完整育成按场地和距离适性均达 B 及以上、当前估算粉丝数筛选自由赛。假设胜利，仅累计可匹配的固定赛和实际选择的自由赛的基础粉丝，未计支援加成。条件型赛程目标、低体力和连赛风险仍未完整模拟。搜索使用实况当回合的可比赛状态，未来赛程未做同样的逐场粉丝推演。
+- 模拟器按各档等级判断固有是否解锁，并计算羁绊、编成、训练人数等条件。部分效果仍有近似，例如粉丝数和离线已学技能数按回合估计。实况包提供 `uaf_skillCounts` 时采用当前速度、加速、回复技能数，后续推演不模拟新购技能。分类依据正向自身效果，见[生成脚本](../../python/generate_uaf_skill_types.py)。
+- **只优化模拟终分**。五项属性按上限和评分表计分，技能点按每点 2 分折算，再加模拟器中的技能分。大会奖励已计入结算，75 胜仅用于观察，不额外加分。继承、随机事件、技能购买收益等存在近似，模拟分差不能直接换算成实战提升。
+
+### 模型接口
+
+V1 输入为 1,121 个浮点值。V2 保留全部 V1 特征，再加入 50 个训练与相谈组合的预览（每个 20 项）、6 张卡的实际效果和解锁信息（每张 16 项）、32 项育成进度信息，共 2,249 项。两版输出均为 53 个行动分数和 3 个估值。只在合法行动中选择，固定比赛由模拟器跳过。治病由完整模拟处理。详细偏移见[输入约定](../../native/monte-carlo-uaf/UPSTREAM.md#search-settings)。
+
+## 先蒸馏 UmaAi，再用终分强化学习
+
+[run_distill.sh](run_distill.sh) 启动独立的对照实验。教师是固定的原版 UmaAi V1，学生从树搜索续训第 2,048 次新增更新保存的 d256 检查点加载权重。学生使用 V2 特征，导出的 ONNX 可以单独推理。蒸馏与 PPO 分别初始化 Adam，阶段内恢复时沿用对应的优化器、随机数状态和育成种子。
+
+1. 前 2,048 次更新做策略蒸馏。教师和学生在同一盘面分别选择自己的最高分合法动作。由教师实际走下一步的概率从 1 线性降到 0，教师始终为双方遇到的盘面提供标签。标签由 75% 的低温策略分布和 25% 的教师首选动作组成。温度默认 0.12。首次拟合前把学生策略头的输出缩放至 0.2 倍，保持原有动作排序。价值头和终分分布只学实际结算分。
+2. 按固定集平均终分选择蒸馏阶段的 `distilled.pt`。PPO 从该权重重新采集完整育成，混合策略轨迹不参与 PPO。前 4,096 次 PPO 更新对冻结的蒸馏策略加 KL 约束，系数从 0.1 线性降到 0。PPO 学习率默认 0.000015。树搜索仅参与评测，不生成训练标签。
+3. 两阶段共 40,960 次更新，默认每次 192 局。训练种子从 200,000,000 开始。固定集与原树搜索实验共用，新种子验证从 `2,500,000,000 + 新增更新次数 × 3072` 开始，独立测试从 3,600,000,000 开始。
+
+在已准备好 C++ 库和原检查点的远端运行。输出目录应与树搜索实验分开。
+
+```bash
+bash training/uaf_legacy/run_distill.sh training/uaf_legacy/runs/tree-v1/distill-d256
+```
+
+恢复时用同一脚本、新的输出目录，并添加 `--resume 上一目录/latest.pt`。保留上一目录中的 `best.pt` 和已生成的 `distilled.pt`。脚本会检查阶段参数、原始权重和环境输入。横轴从蒸馏开始计数。
+
+| 曲线 | 用途 |
+| --- | --- |
+| `fresh/vs_v1` | 首选。新种子上学生相对原版 UmaAi 的平均终分差。 |
+| `fresh/vs_distilled` | 进入 PPO 后相对蒸馏最佳检查点的平均终分差。 |
+| `fresh/vs_start` | 相对载入的 d256 初始权重的平均终分差。 |
+| `distill/agreement`、`distill/teacher_kl` | 训练盘面的首选一致率和策略分布差异，仅用于检查拟合过程。 |
+| `train/anchor_weight` | PPO 对冻结蒸馏策略的约束系数。 |
+
+## 多分支配对 PPO
+
+[run_paired.sh](run_paired.sh) 从蒸馏实验 `distill-d256/update-3072.pt` 接续模型、Adam、随机数状态和下一个育成种子。前面已跑 2,048 步蒸馏和 1,024 步 PPO。保留原 `distilled.pt` 作为冻结策略，KL 约束沿用已完成的 PPO 步数递减。新版横轴从 0 开始，剩余 37,888 步。每步采集 192 局主轨迹，树搜索只用于评测。
+
+- GAE 使用 γ=1、λ=0.99，终局奖励仍是模拟器结算分。每轮在 78 个可能的决策位置上分层抽取最多 64 个盘面，每局至多一个，跳过已结束的局。抽样位置在采集动作前确定。
+- [paired.py](paired.py) 枚举原策略概率最高的两个动作，从剩余合法动作中按条件概率抽一个。第三项权重为剩余概率之和，动作概率比仍按其原始无条件概率计算。若不足三个可选动作，用零权重合法动作补齐。各候选都独立于主轨迹，按冻结的当轮策略续推到结算。
+- 每个候选模拟 8 次。同组内各候选在每个决策步骤共用模拟器随机种子和各动作的 Gumbel 随机数。不同动作可能触发不同事件，配对无法保证未来完全相同。记录前两项终分差的抽样标准误，以及按独立采样估计的标准误。
+- 每对续推使用前两项按相对概率加权的终分作共同基线。配对优势用于带概率权重的 PPO 裁剪损失，占策略损失 5%，和主轨迹共用一次优化器更新、KL 提前停止和梯度裁剪。
+- 各候选的均分按策略概率加权，得到分支点的估值。分支点及之前的价值均值目标混入 75% 的该估值，分支点之前的 GAE 也混入该估值。分支点自身的主轨迹动作优势、后续决策和终分分布目标保留实际轨迹信息，避免把多次平均后的低方差学成单局的低方差。
+
+在远端仓库根目录构建和测试，已运行的实验无需重复启动。
+
+```bash
+cmake -S training/uaf_legacy -B tmp/uaf-pair-build -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/uaf-pair-build --target uaf_env -j 3
+UAF_INPUTS=tmp/uaf-input UAF_LIBRARY=tmp/uaf-pair-build/libuaf_env.so .venv/bin/python -m unittest discover -s training/uaf_legacy -p 'test_*.py'
+bash training/uaf_legacy/run_paired.sh training/uaf_legacy/runs/tree-v1/paired-d256
+```
+
+续跑时确认旧进程已退出，用新目录并追加 `--resume 上一目录/latest.pt`。保留前一目录的 `best.pt`、原始蒸馏实验及编译好的环境库。若接续原曲线的最后一步，追加 `--tensorboard training/uaf_legacy/runs/tree-v1/paired-d256/tensorboard`。
+
+| TensorBoard 指标 | 频率和含义 |
+| --- | --- |
+| `train/score` | 每步。主轨迹按策略采样的平均终分。 |
+| `fixed/score`、`fresh/score` | 第 0、32、64 步和每 256 步，各 3,072 局。固定集选检查点，新种子集复核。 |
+| `fresh/vs_start`、`fresh/vs_distilled`、`fresh/vs_v1` | 同局配对比较旧 PPO 第 3,072 步、纯蒸馏和原版 UmaAi。结合各自的 `_low95`、`_high95` 读数。 |
+| `paired/variance_ratio` | 每步。前两个候选的配对分差方差与独立采样估计方差之比，小于 1 表示配对降低估计方差。终分收益需另外验证。 |
+| `paired/roots`、`paired/rollouts`、`paired/optimizer_steps` | 每步。有效盘面数、额外续推数和实际参数更新次数。 |
+| `tree/score`、`tree/vs_greedy` | 每 1,024 步，384 局全程树搜索及相对同模型直接选动作的分差。 |
+
+## 从已有 Transformer 继续树搜索训练
+
+[tree_scale.py](tree_scale.py) 从已有 PPO 检查点恢复 Transformer 的全部参数、Adam 状态和随机数状态。默认启动脚本选择 d256 验证最佳的第 768 步，训练使用新的育成种子。新实验独占自己的输出目录，横轴使用**新增更新次数**。第 0 步代表原检查点。原版 V1 只用于评测。
+
+### 查看 TensorBoard
+
+| 曲线 | 怎么读 |
+| --- | --- |
+| `fresh/vs_start` | 首选。当前模型在新抽的 3,072 局中比起始检查点平均多拿的终分。 |
+| `fresh/vs_start_low95`、`fresh/vs_start_high95` | 按完整育成配对的分差区间。下界高于 0 表示本轮有改善的证据。 |
+| `fresh/score`、`fresh/vs_v1` | 当前模型的平均终分、相对原版 UmaAi 直接选动作的分差。 |
+| `fixed/score` | 每轮复用相同的 3,072 局，用于挑选检查点。`fixed/start` 和 `fixed/v1` 固定不动是预期行为。 |
+| `tree/vs_greedy` | 每回合都开搜索，相对同一模型直接选动作的平均终分差。正数表示搜索提高了得分。 |
+| `tree/score`、`tree/vs_v1` | 全程开搜索后的平均终分、相对 V1 直接选动作的分差。 |
+| `search/overestimate` | 搜索与策略有分歧时，预计分差减去独立续推分差。越接近零，平均偏差越小。 |
+| `search/gap_rmse`、`fresh/value_rmse` | 分歧动作的分差预测误差、验证集终分预测误差。前者也包含 4 组续推的抽样噪声。 |
+
+看配对区间时将 TensorBoard 的平滑设为 0。区间按每局分差的样本标准差计算，半宽为 `1.96 × SD / √局数`。它只描述本次评测的抽样波动，不校正反复挑选检查点的影响，也不覆盖模拟器与实机的机制偏差。`train/score` 包含探索，`search/paired_career_score` 使用了独立续推择优，两者均不能代表直接部署的表现。
+
+基准评测在起点、新增 32 步、64 步、其后每 256 步和训练结束时运行。固定集从 2,200,000,000 开始，新种子集从 `2,300,000,000 + 新增更新次数 × 3072` 开始。两侧按相同育成种子、角色、卡组和突破数配对，随行动不同，后续随机事件可能分叉。每轮保存逐局的 `.npz`。全程树搜索另取从 2,800,000,000 开始的 384 局，统一每回合 96 次预算。在新增 8 步时评测冻结的起点，随后每 1,024 步评测当前模型。评测期间训练会暂停，进度见 `evaluation-progress.jsonl`。
+
+训练结束后只用固定集选出的最佳检查点，在独立的 12,288 局上测试纯模型，再用互斥的 1,536 局比较单模型搜索、最佳与起点等权集成搜索。集成对合法动作的概率取平均，估值合并模型内和模型间方差。最终测试种子从 3,500,000,000 开始。
+
+### 每次更新
+
+1. 以当前策略采样 192 局完整育成，用 PPO 联合更新共享编码器、策略、终分均值、方差、分位数和 128 桶分布。沿用原优化器，学习率改为 0.00005。
+2. 再开独立的 48 局，在第 0–67 次可操作决策中分四段各抽一个位置调用 [C++ 树搜索](../../native/monte-carlo-uaf/Search/UafTree.cpp)。已结束的行跳过。先验和估值来自同一份刚更新的权重。前 2,048 步每个盘面最多 96 次模拟，到第 8,192 步用 128 次，此后用 192 次。
+3. 搜索与直接选动作不一致时，从同一盘面分别执行两个动作，再按同一网络贪心续推到结算。每对动作使用 4 组新的配对随机数，搜索不能访问真实育成的随机数状态。按平均终分差的方向和大小学习动作偏好，用两边动作产生的盘面和实际终分校正估值。此批数据单独更新，不混入 PPO 的行为概率。没有手写动作标签或额外胜场奖励。
+
+### 远端运行和恢复
+
+在远端仓库根目录准备好上文的数据和 `.venv`，在 `umaai` 会话的独立标签中运行。默认用 GPU 0，PyTorch 分配器上限为显存的 10%。启动前检查现有进程，避免重复运行。
+
+```bash
+cmake -S training/uaf_legacy -B tmp/uaf-tree-build -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/uaf-tree-build --target uaf_env -j 4
+UAF_INPUTS=tmp/uaf-input UAF_LIBRARY=tmp/uaf-tree-build/libuaf_env.so \
+    .venv/bin/python -m unittest discover -s training/uaf_legacy -p 'test_*.py'
+bash training/uaf_legacy/run_tree.sh training/uaf_legacy/runs/tree-v1/d256
+```
+
+用 `.venv/bin/python training/uaf_legacy/progress.py training/uaf_legacy/runs/tree-v1/d256` 查看进度。TensorBoard 的日志根目录为 `training/uaf_legacy/runs/tree-v1`。检查点每 16 次更新、评测和关键节点原子保存。长期保留 `update-*.pt`，另有 `latest.pt`、`best.pt` 与通过 ONNX Runtime 对齐检查的 `best.onnx`。若导出失败，查看 `export-errors.jsonl` 和 `export-update.txt`。
+
+中断后保留旧目录，在新目录续训。这里的 `--updates` 是从最初 PPO 检查点起算的总新增更新数，默认 40,960，已完成的部分自动扣除。
+
+```bash
+run=training/uaf_legacy/runs/tree-v1/d256
+bash training/uaf_legacy/run_tree.sh "$run-resume-1" --resume "$run/latest.pt" \
+    --tensorboard "$run/tensorboard"
+```
+
+`--tensorboard` 用于向原曲线追加数据。只有在原进程结束且续训接着最后一个已记录的更新时才使用此选项。若从更早的快照重新试验，省略该参数以分开显示曲线。
+
+## 原始 Transformer PPO 实验
+
+[transformer.py](transformer.py) 参考 [AlphaDefect 的实体编码与动作打分](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/04_observation_and_model.md#L68-L104)。每回合编码 6 张支援卡、5 个训练位、3 种竞技颜色和 1 个育成全局状态。把支援卡与所在位置关联，变换卡槽顺序不影响结果。训练增量、相谈后的颜色和连携效果由 C++ 直接计算。每个合法动作使用共享网络打分。价值网络估计终分均值、波动和第 84 百分位，另用 128 桶 HL-Gauss 辅助预测同一个终分。没有手写策略标签、原模型权重或额外胜数奖励。原版只用于评测。
+
+| 参数 | 主模型 | 对照模型 |
+| --- | ---: | ---: |
+| 总参数 | 20,609,668 | 5,258,628 |
+| 编码层数 | 6 | 6 |
+| 隐藏宽度 / 注意力头 | 512 / 8 | 256 / 4 |
+| 前馈宽度 | 2,048 | 1,024 |
+
+[scale.py](scale.py) 使用 PPO，每次采集 384 局完整育成。合法动作按策略分布采样，终局回报为 `(终分 - 30000) / 5000`。GAE 使用 γ=1 和 λ=0.95，裁剪范围 0.8–1.2，熵系数 0.005。每批最多训练两轮，KL 过大时提前停止。使用 BF16、梯度累积和全局梯度裁剪。每组计划 40,960 次更新，共 15,728,640 局，约 10.4 亿次决策，以实际步数为准。两组使用相同的数据种子和优化设置，改变宽度和相应的头数。每个规模只有一条训练轨迹。
+
+训练机还需 TensorBoard 和支持 BF16 的 GPU。以下命令在远端分别于两个终端运行，默认使用项目的 `.venv`。已启动时不要重复执行。
+
+```bash
+bash training/uaf_legacy/run_scale.sh 0 512 training/uaf_legacy/runs/scale-v1/d512
+bash training/uaf_legacy/run_scale.sh 1 256 training/uaf_legacy/runs/scale-v1/d256
+```
+
+### 监控和恢复
+
+```bash
+.venv/bin/python training/uaf_legacy/progress.py training/uaf_legacy/runs/scale-v1/d{512,256}
+CUDA_VISIBLE_DEVICES=-1 .venv/bin/tensorboard --host 127.0.0.1 --port 6007 --logdir training/uaf_legacy/runs/scale-v1
+```
+
+TensorBoard 横轴是累计决策数。看 `validation/candidate` 和 `validation/delta` 判断终分变化，结合配对区间和各套卡组分差。训练时的采样分数和预测误差无法代替评测。种子从 12000000 开始训练，在第 1、64 次及其后每 256 次更新用从 2200000000 开始的 3,072 个固定种子贪心评测。训练结束后用从 3300000000 开始的 12,288 个独立种子复核验证最佳检查点。两组应按相同决策数比较，再用实际搜索评测复核。
+
+- `progress.jsonl`、`validation.jsonl` 和 `test.jsonl` 保存训练、验证和独立测试记录。`config.json` 含参数和输入文件校验值。
+- `latest.pt` 每 32 次更新和每次评测前原子替换，`update-*.pt` 在第 1、64、256、512 次及随后每 1,024 次永久保留。含模型、Adam、随机数状态、累计步数和下一个育成种子。
+- `best.pt` 和 `best.npz` 保存本次运行的最高验证均分及配对记录。`best.onnx` 通过 PyTorch 和 ONNX Runtime 一致性检查后才替换。核对 `export-update.txt` 和可能的 `export-errors.jsonl`。桌面端可在「助手 → 推荐设置 → ONNX 模型 → UAF」手动选择，默认仍为 V1。
+
+发生中断时先确认对应进程已退出，再用原设置续跑到新目录。下例只继续剩余的更新，旧检查点和验证最佳结果保留在原目录。多段续训需比较各段验证最高分。
+
+```bash
+run=training/uaf_legacy/runs/scale-v1/d512
+done_updates=$(.venv/bin/python -c 'import sys,torch; print(torch.load(sys.argv[1], map_location="cpu", weights_only=True)["update"])' "$run/latest.pt")
+bash training/uaf_legacy/run_scale.sh 0 512 "$run-resume-1" --resume "$run/latest.pt" --updates "$((40960 - done_updates))"
+```
+
+## 复现旧版残差训练
+
+[train.py](train.py) 从原版 V1 初始化，给策略和估值加上初始输出为零的残差分支。PPO 每次更新采集 192 局完整育成，终局奖励为 `(终分 - 38000) / 2000`。两组各更新 256 次，每 64 次保留检查点。
+
+```bash
+common=(--inputs tmp/uaf-input --updates 256 --games 192 --batch-size 2048
+        --snapshot-every 64 --seed 420000 --eval-games 3072 --eval-seed 1100000000)
+python training/uaf_legacy/train.py "${common[@]}" --out tmp/uaf-frozen
+python training/uaf_legacy/train.py "${common[@]}" --out tmp/uaf-explore \
+  --trunk-lr 0.000003 --anchor 0 --temperature 0.35 --entropy 0.01
+```
+
+第一组冻结原版主干，第二组允许主干小步更新。输出包含 `config.json`、`decks.json`、`latest.pt`、`update-*.pt`、`candidate.onnx`、`pairs.npz` 和 `metrics.json`。续训可用 `--resume` 指定检查点，沿用原输入和优化器配置。脚本会校验原版模型与数据库指纹。
+
+## 评测
+
+### 完整育成
+
+两侧从相同角色、配卡和随机种子出发，分别用各自模型逐回合贪心选择，直至终局。这里不运行搜索。分差统一按候选减原版计算。独立复评使用未参与训练和筛选的新种子。`evaluate.py` 的 `--seed` 对应 `train.py` 的 `--eval-seed`。
+
+```bash
+python training/uaf_legacy/evaluate.py tmp/uaf-frozen/update-128.pt \
+  --inputs tmp/uaf-input --games 12288 --seed 3100000000 --out tmp/uaf-holdout
+```
+
+| 旧版实验 | 配对局数 | 平均终分差 |
+| --- | ---: | ---: |
+| 冻结主干，第 256 次更新 | 3,072 | −2.51 |
+| 联合更新主干，第 256 次更新 | 3,072 | −70.17 |
+| 冻结主干，第 128 次更新，独立复评 | 12,288 | −4.99 ± 25.00 |
+
+表中 ± 为配对均分差的近似 95% 置信区间半宽。独立复评区间包含零，旧版实验未证实候选可以提高平均终分。数值按当时的离线赛程和模拟规则记录，若更新赛程或模拟器，请在同一版本上重新评测两侧。
+
+### 同盘面首步搜索
+
+```bash
+cmake -S training/uaf_legacy -B tmp/uaf-decision -DBUILD_DECISION_BENCH=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/uaf-decision --target decision_bench -j 4
+python training/uaf_legacy/decision_bench.py --inputs tmp/uaf-input \
+  --candidate tmp/uaf-frozen/candidate.onnx --candidate-radical 3 \
+  --boards 512 --budget 512 --group-size 8 --rollouts 16 \
+  --workers 4 --seed 4000000000 --out tmp/uaf-decisions
+```
+
+每局用 V1 贪心走到早、中、晚三个阶段之一的随机可操作回合。两侧在同一盘面、同一搜索种子下跑 C++ Search。选项不同时，两侧首步各用同一组独立于搜索的新种子，再由 V1 贪心续推到结算。选项相同时共用结果，分差记零。所有盘面都参与均值和标准误计算，每个盘面只算一个样本。
+
+- 每次搜索单线程，批量 8，深度 2。每个合法行动至少分配一组，实际模拟量可能超过预算。用 `--budget 4096 --group-size 64` 可比较较大的采样预算。
+- 基线搜索、前缀和续推固定使用 V1，激进系数为 3。将 `--candidate` 指向 `tmp/uaf-input/UmaShowMonteCarloUAF.onnx` 并设 `--candidate-radical 0`，可单独比较同模型下按均分选择的效果。
+- `metrics.json` 记录两侧参数、分差、标准误、改选率、耗时和分阶段结果。`boards-*.json` 与 `pairs-*.jsonl` 保留配卡、种子、行动和各次续推分数。这项评测只衡量改变首步的影响，不能推断全程使用候选搜索的收益或桌面多线程延迟。
+- 旧版冻结主干第 128 次更新的模型在上述 512 个盘面中改选 149 次，平均终分差 +5.52 ± 17.03。该实验使用 512 次预算，未证明在默认 4,096 次预算下会改善推荐。

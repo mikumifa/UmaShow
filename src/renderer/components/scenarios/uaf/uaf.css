@@ -2,7 +2,7 @@
 .uaf-wait {
   color: #25374e;
   background: #fff;
-  border: 1px solid #d7e1eb;
+  border: 1px solid #d5e2eb;
   border-radius: 12px;
   padding: 8px 12px;
   font-size: 13px;
@@ -23,28 +23,59 @@
 .uaf-recommend,
 .uaf-caption {
   flex-wrap: wrap;
-  column-gap: 14px;
+  column-gap: 8px;
+  row-gap: 4px;
 }
 .uaf-title > svg {
   color: #925614;
-  margin-right: -8px;
+  flex: none;
 }
 .uaf-title b {
-  font-size: 15px;
+  font-size: 14px;
+}
+.uaf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #3f5168;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.uaf-pill b {
+  font-size: inherit;
+}
+.uaf-pill-ok {
+  background: #e2f6ee;
+  color: #05634e;
+}
+.uaf-pill-warn {
+  background: #ffefe8;
+  color: #ac3721;
 }
 .uaf-stock {
   margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #f3f1ff;
+  color: #464581;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .uaf-stock img,
 .uaf-change img {
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
   object-fit: contain;
 }
 .uaf-grid {
   display: grid;
-  gap: 3px;
-  margin-top: 4px;
+  gap: 4px;
+  margin-top: 6px;
 }
 .uaf-row {
   display: grid;
@@ -57,17 +88,20 @@
 .uaf-row[data-color='1'],
 .uaf-change[data-color='1'] {
   --ink: #195999;
-  --wash: #e2f1ff;
+  --wash: #e5f3ff;
+  --bar: #3b82f6;
 }
 .uaf-row[data-color='2'],
 .uaf-change[data-color='2'] {
   --ink: #a72c43;
-  --wash: #ffe9ec;
+  --wash: #ffeaee;
+  --bar: #f43f5e;
 }
 .uaf-row[data-color='3'],
 .uaf-change[data-color='3'] {
   --ink: #884906;
-  --wash: #fff2ce;
+  --wash: #fff3d1;
+  --bar: #f59e0b;
 }
 .uaf-head,
 .uaf-caption {
@@ -75,17 +109,17 @@
   color: #52657c;
 }
 .uaf-caption {
-  padding-top: 5px;
+  padding-top: 6px;
 }
 .uaf-heat,
 .uaf-total {
   color: var(--ink);
   background: var(--wash);
-  border-radius: 6px;
+  border-radius: 7px;
 }
 .uaf-heat img {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
 }
 .uaf-heat strong {
@@ -93,10 +127,11 @@
   background: var(--ink);
   color: white;
   border-radius: 4px;
+  font-size: 11px;
 }
 .uaf-sport {
-  min-height: 35px;
-  border-radius: 6px;
+  min-height: 34px;
+  border-radius: 7px;
   background: #f5f7fa;
 }
 .uaf-sport[data-active] {
@@ -104,16 +139,16 @@
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 .uaf-sport img {
-  width: 32px;
-  height: 31px;
+  width: 30px;
+  height: 29px;
   object-fit: contain;
 }
 .uaf-sport b,
 .uaf-total b {
-  font-size: 16px;
+  font-size: 15px;
 }
 .uaf-sport small {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 650;
 }
 .uaf-warn {
@@ -125,18 +160,26 @@
 .uaf-recommend {
   background: #fff4d5;
   color: #77410e;
-  border-radius: 6px;
-  padding: 4px 8px;
-  margin-top: 5px;
+  border-radius: 8px;
+  padding: 5px 9px;
+  margin-top: 6px;
 }
 .uaf-change {
   justify-content: center;
   flex-wrap: wrap;
   color: #464581;
   background: #f1f0ff;
-  padding: 4px;
+  border-radius: 6px;
+  padding: 3px 6px;
   gap: 2px 6px;
-  font-size: 13px;
+  font-size: 12px;
+}
+.uaf-change-cost {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(70 69 129 / 0.1);
+  font-size: 11px;
+  font-weight: 600;
 }
 .uaf-change small {
   display: flex;
@@ -164,7 +207,7 @@
 }
 @container (max-width: 780px) {
   .uaf-row {
-    grid-template-columns: 1.15fr repeat(5, minmax(0, 1fr)) 1.4fr;
+    grid-template-columns: 1.05fr repeat(5, minmax(0, 1fr)) 1.3fr;
     gap: 2px;
   }
   .uaf-row > * {
@@ -174,27 +217,24 @@
     line-height: 1.2;
   }
   .uaf-sport img {
-    width: 23px;
-    height: 23px;
+    width: 22px;
+    height: 22px;
   }
   .uaf-sport small {
-    font-size: 11px;
+    font-size: 10px;
   }
   .uaf-total span {
     font-size: 11px;
   }
   .uaf-title {
-    column-gap: 6px;
+    column-gap: 5px;
     font-size: 12px;
-  }
-  .uaf-title > svg {
-    margin-right: 0;
   }
   .uaf-title b {
     font-size: 13px;
   }
   .uaf-stock {
-    margin-left: 0;
+    margin-left: auto;
   }
 }
 @container (max-width: 600px) {
@@ -210,59 +250,100 @@
     text-align: center;
   }
   .uaf-grid .uaf-sport {
-    padding: 3px 0;
+    padding: 3px 1px;
   }
   .uaf-sport img {
-    width: 100%;
+    width: 20px;
+    height: 20px;
   }
   .uaf-sport b,
   .uaf-total b {
-    font-size: 14px;
+    font-size: 13px;
   }
   .uaf-heat img {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
   }
   .uaf-board:not(.uaf-compact) .uaf-total {
     flex-direction: column;
   }
 }
+
+/* Compact split-screen HUD mode */
 .uaf-compact {
-  padding: 4px 6px;
-  font-size: 12px;
+  padding: 5px 7px;
+  font-size: 11px;
+  border-radius: 10px;
 }
 .uaf-compact .uaf-title {
-  justify-content: space-between;
-  gap: 1px 4px;
-}
-.uaf-compact .uaf-title > svg {
-  margin: 0;
+  gap: 3px 5px;
 }
 .uaf-compact .uaf-title b {
-  font-size: 13px;
+  font-size: 12px;
+}
+.uaf-compact .uaf-pill,
+.uaf-compact .uaf-stock {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.uaf-compact .uaf-stock img {
+  width: 14px;
+  height: 14px;
 }
 .uaf-compact .uaf-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 2px;
+  gap: 4px;
+  margin-top: 4px;
 }
 .uaf-compact .uaf-row {
+  position: relative;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-around;
+  justify-content: space-between;
+  gap: 2px;
   background: var(--wash);
-  border-radius: 5px;
-  padding: 2px;
+  border-radius: 7px;
+  padding: 2px 6px 5px;
+  overflow: hidden;
+}
+.uaf-compact .uaf-heat,
+.uaf-compact .uaf-total {
+  background: transparent;
+  padding: 0;
+  gap: 3px;
 }
 .uaf-compact .uaf-heat img {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
 }
 .uaf-compact .uaf-total b {
   font-size: 13px;
 }
+.uaf-compact .uaf-total span {
+  font-size: 10px;
+  opacity: 0.85;
+}
 .uaf-compact .uaf-heat strong {
-  padding: 0 2px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 14px;
+}
+.uaf-heat-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgb(15 23 42 / 0.08);
+  justify-content: flex-start !important;
+  pointer-events: none;
+}
+.uaf-heat-bar i {
+  display: block;
+  height: 100%;
+  background: var(--bar);
+  border-radius: 0 2px 2px 0;
 }
 @container (max-width: 470px) {
   .uaf-compact .uaf-heat img,
