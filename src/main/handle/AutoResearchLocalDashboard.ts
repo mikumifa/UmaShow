@@ -828,22 +828,23 @@ function normalizeFriends(
   });
   const excluded = new Set<number>();
   const seen = new Set<string>();
-  const bestBySupport = new Map<number, Friend>();
+  // Online UAF also accepts recommendations. Keep the individual lenders
+  // until the editor can apply the chosen mode's rules before ranking them.
+  const friends: Friend[] = [];
   summaries.forEach((summary) => {
     const friendState = followedFriendState(summary);
-    if (!friendState) return;
     const viewerId = positiveNumber(summary.viewer_id);
     const supportId = positiveNumber(summary.support_card_id);
     const key = `${viewerId}:${supportId}`;
     if (!viewerId || !supportId || seen.has(key)) return;
     seen.add(key);
-    excluded.add(viewerId);
+    if (friendState) excluded.add(viewerId);
     const metadata = supportInfo(supportId, owned, master);
     const supportCard =
       cardsByOwnerAndSupport.get(key) ||
       asRecord(summary.user_support_card) ||
       {};
-    const candidate: Friend = {
+    friends.push({
       viewer_id: viewerId,
       name: cleanText(summary.name),
       support_card_id: supportId,
@@ -857,23 +858,10 @@ function normalizeFriends(
         numberValue(supportCard.limit_break_count),
       ),
       friend_state: friendState,
-    };
-    const current = bestBySupport.get(supportId);
-    if (
-      !current ||
-      candidate.limit_break_count > current.limit_break_count ||
-      (candidate.limit_break_count === current.limit_break_count &&
-        candidate.exp > current.exp)
-    ) {
-      bestBySupport.set(supportId, candidate);
-    }
+    });
   });
   return {
-    friends: [...bestBySupport.values()].sort(
-      (left, right) =>
-        left.support_card_id - right.support_card_id ||
-        left.viewer_id - right.viewer_id,
-    ),
+    friends,
     friendExcludeIds: [...excluded],
   };
 }

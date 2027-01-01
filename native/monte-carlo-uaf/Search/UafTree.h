@@ -4,6 +4,7 @@
 #include <vector>
 #include "../Game/Game.h"
 #include "../NeuralNet/NNInput.h"
+#include "Objective.h"
 
 namespace uaf_tree {
 struct Options {
@@ -13,6 +14,8 @@ struct Options {
   int finish = 4;
   int width = NNINPUT_CHANNELS_V2;
   double cpuct = 1.;
+  Objective objective;
+  bool rollToEnd = false;
 };
 
 struct Root {

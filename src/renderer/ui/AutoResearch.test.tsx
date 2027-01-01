@@ -9,7 +9,9 @@ jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 
 jest.mock('renderer/utils/umdb', () => ({
   UMDB: { data: { cards: {}, charas: {} }, cardRarityData: {} },
-  loadUMDB: jest.fn().mockResolvedValue({ cards: {}, charas: {} }),
+  loadUMDB: jest.fn().mockResolvedValue({
+    cards: {}, charas: {}, supportCardLevels: { 3: { 1: 0, 15: 150, 16: 160, 50: 1000 } },
+  }),
 }));
 jest.mock('renderer/components/AppMenuPortal', () => ({
   __esModule: true,
@@ -300,7 +302,7 @@ test('downloads daily settings on entry and preserves local edits until the serv
   const { api, fetchMock, toggle, changeRemote } = await openDaily(dailyConfig);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).toHaveBeenCalledWith(savedServer + '/api/account/configuration/query',
-    expect.objectContaining({ method: 'POST', body: JSON.stringify({ uid: account.uid, access_key: 'test-key' }) }));
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ uid: account.uid, access_key: 'test-key', viewer_id: account.uid }) }));
   expect(api.dailyTasksOverview).toHaveBeenCalledWith(account.id, automaticConfig);
   expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect(screen.queryByRole('switch', {name: '养马同时完成日常'})).toBeNull();
@@ -388,6 +390,7 @@ test('hides saved online settings and creates offline career settings directly w
   expect(screen.queryByDisplayValue('旧在线配置')).toBeNull();
   fireEvent.click(screen.getAllByRole('button', { name: '新建育成设置' })[0]);
   expect(screen.queryByRole('button', { name: '在线自动育成' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'UAF 在线' })).toBeNull();
   expect(screen.queryByRole('button', { name: '游戏离线育成' })).toBeNull();
   expect(screen.getByRole('button', { name: '种马' })).toBeVisible();
   expect(screen.getByRole('button', { name: '挂钻' })).toBeVisible();
@@ -397,6 +400,149 @@ test('hides saved online settings and creates offline career settings directly w
   });
   fireEvent.click(screen.getByRole('button', { name: '新建并进入' }));
   expect(await screen.findByText('离线育成设置')).toBeVisible();
+});
+
+const uafSetting = {
+  id: 'uaf-save',
+  name: '中距离 AI',
+  mode: 'online',
+  scenario_id: 7,
+  preset_name: 'UAF · 中距离',
+  card_id: 100101,
+  deck_id: 1,
+  support_card_ids: [1, 2, 3, 4, 5],
+  friend_card_id: 6,
+  parent_id_1: 11,
+  parent_id_2: 12,
+};
+
+function setupUaf() {
+  const { api, fetchMock } = setup(false);
+  const baseFetch = fetchMock.getMockImplementation()!;
+  let enabled = true;
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input);
+    const body = JSON.parse(String(init?.body || '{}'));
+    if (url.endsWith('/configuration/query')) {
+      return { ok: true, json: async () => ({
+        success: true,
+        uaf_enabled: enabled && body.viewer_id === '987654',
+        career_configs: [{
+          config_id: uafSetting.id,
+          name: uafSetting.name,
+          payload: {
+            setting: uafSetting,
+            preset: { name: uafSetting.preset_name, scenario_id: 7 },
+          },
+        }],
+      }) };
+    }
+    if (url.endsWith('/configuration/preset') || url.endsWith('/tasks/schedule')) {
+      return { ok: true, json: async () => ({ success: true, token: 'hosted-token' }) };
+    }
+    return baseFetch(input, init);
+  });
+  return { api, fetchMock, revoke: () => { enabled = false; } };
+}
+
+test('creates an online UAF setting with a scenario 7 preset only after viewer lookup', async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const { api, fetchMock } = setupUaf();
+  api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '987654' });
+  expect(await screen.findByDisplayValue(uafSetting.name)).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', { name: '新建育成设置' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'UAF 在线' }));
+  fireEvent.change(screen.getByLabelText('育成设置名称'), { target: { value: '新配置' } });
+  fireEvent.click(screen.getByRole('button', { name: '新建并进入' }));
+  expect(await screen.findByText('UAF 在线育成设置')).toBeVisible();
+  expect(screen.queryByText('离线育成设置')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /详细育成设置/ }));
+  expect(await screen.findByLabelText('育成剧本')).toHaveValue('7');
+  expect(screen.getByLabelText('育成剧本')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('跑法'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  await waitFor(() => {
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/configuration/preset'));
+    expect(JSON.parse(String(call?.[1]?.body || '{}'))).toMatchObject({
+      viewer_id: '987654', preset: { name: 'UAF · 新配置', scenario_id: 7, running_style: 2 },
+    });
+  });
+});
+
+test('a configuration refresh removes UAF creation and saved settings on revocation', async () => {
+  const { api, revoke } = setupUaf();
+  api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '987654' });
+  expect(await screen.findByDisplayValue(uafSetting.name)).toBeVisible();
+  revoke();
+  fireEvent.click(screen.getAllByRole('button', { name: '拉取云端' })[0]);
+  await waitFor(() => expect(screen.queryByDisplayValue(uafSetting.name)).toBeNull());
+  fireEvent.click(screen.getAllByRole('button', { name: '新建育成设置' })[0]);
+  expect(screen.queryByRole('button', { name: 'UAF 在线' })).toBeNull();
+});
+
+test('UAF displays the recommended lender’s actual level and allows a partially uncapped card', async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const { api } = setupUaf();
+  api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '987654' });
+  api.localOverview.mockResolvedValue({
+    success: true,
+    runtime: { logged_in: true, session_owner: 'local' },
+    dashboard: {
+      ...options,
+      account: { tp: { current: 40, max: 100 }, carrots: { total: 0 } },
+      supports: [{
+        id: 6, chara_id: 1002, name: '推荐支援', rarity: 'SSR', type: 'Speed',
+        owned: true, max_exp: 1000, max_level: 50, limit_break_count: 4, exp: 1000,
+      }],
+      friends: [
+        { viewer_id: 111, support_card_id: 6, friend_state: 1, limit_break_count: 1, exp: 160 },
+        { viewer_id: 222, support_card_id: 6, friend_state: 0, limit_break_count: 2, exp: 150 },
+      ],
+    },
+  });
+  expect(await screen.findByDisplayValue(uafSetting.name)).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', { name: '新建育成设置' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'UAF 在线' }));
+  fireEvent.change(screen.getByLabelText('育成设置名称'), { target: { value: '借卡' } });
+  fireEvent.click(screen.getByRole('button', { name: '新建并进入' }));
+  const card = await screen.findByRole('button', { name: /推荐支援 · Lv\.15 · 突破 2\/4 · 经验 150/ });
+  expect(card).toHaveTextContent('Lv.15');
+  expect(card).toHaveTextContent('2破');
+  fireEvent.click(card);
+  expect(card).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('fresh local login rechecks the viewer and resumes a matching online UAF career', async () => {
+  const { api, fetchMock } = setupUaf();
+  api.loginSession.mockImplementation(async () => {
+    api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '987654' });
+    return {
+      success: true,
+      runtime: { logged_in: true, session_owner: 'local' },
+      dashboard: {
+        ...options,
+        account: {
+          tp: { current: 40, max: 100 }, carrots: { total: 0 },
+          career: { active: true, scenario_id: 7, card_id: 100101, turn: 24, name: '测试' },
+        },
+      },
+    };
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '重新登录账号' }));
+  fireEvent.click(await screen.findByRole('button', { name: /确认登录|继续登录/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '继续 UAF · 中距离 AI' }));
+  fireEvent.click(await screen.findByRole('button', { name: '开始运行' }));
+  await waitFor(() => {
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/tasks/schedule'));
+    expect(JSON.parse(String(call?.[1]?.body || '{}'))).toMatchObject({
+      schedule: { items: [{
+        career_mode: 'online', career_setting_id: 'uaf-save',
+        request: { scenario_id: 7, card_id: 100101 },
+        preset: { scenario_id: 7 },
+      }] },
+    });
+  });
+  expect(api.clearLocalSession).toHaveBeenCalledWith(account.id);
 });
 
 test('refreshing the cloud configuration keeps unsaved daily edits on screen', async () => {

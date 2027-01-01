@@ -1,12 +1,30 @@
 import {
   cloudCareerSetting,
   describeLogAction,
+  describeLogDetail,
+  describeRunnerAction,
   formatAccountError,
+  isRedundantRacePlan,
   needsRelogin,
   normalizeBlueFactorMinimums,
   normalizeOnlineScenarioId,
   onlineScenarioLabel,
+  turnDateLabel,
 } from './shared';
+
+it('uses the debut calendar for the first twelve live turns', () => {
+  expect(turnDateLabel(1)).toBe('初级年 4月上半');
+  expect(turnDateLabel(2)).toBe('初级年 4月上半');
+  expect(turnDateLabel(11)).toBe('初级年 6月下半');
+  expect(turnDateLabel(12)).toBe('初级年 6月下半');
+  expect(turnDateLabel(13)).toBe('初级年 7月上半');
+});
+
+it('keeps only actionable race plans alongside the race entry', () => {
+  expect(isRedundantRacePlan('sport_plan', '当前无补赛缺口 · MCTS 自由选赛')).toBe(true);
+  expect(isRedundantRacePlan('sport_plan', '还差 500 粉丝 · 第 24 回合 希望锦标赛')).toBe(false);
+  expect(isRedundantRacePlan('race_entry', 'MCTS 选赛 · 波斯菊奖')).toBe(false);
+});
 
 describe('attribute factor minimums', () => {
   const ones = { speed: 1, stamina: 1, power: 1, guts: 1, wit: 1 };
@@ -79,6 +97,25 @@ describe('cloudCareerSetting', () => {
 });
 
 describe('describeLogAction', () => {
+  it('describes live UAF requests and the sports selected by the model', () => {
+    expect(describeRunnerAction('single_mode_sport/exec_command')).toBe('正在执行本回合行动');
+    expect(describeRunnerAction('single_mode_sport/check_event')).toBe('正在处理育成事件');
+    expect(describeLogDetail('UAF command 1:2301')).toBe('速度训练 · 黄色 · 究极跳远');
+    expect(describeLogDetail('UAF command 1:2205')).toBe('智力训练 · 红色 · 音速击剑');
+    expect(describeLogDetail('UAF command 1:2102')).toBe('耐力训练 · 蓝色 · 魔鬼水球');
+    expect(describeLogDetail('UAF command 1:9999')).toBe('UAF command 1:9999');
+    expect(describeLogDetail('UAF recreation 390')).toBe('与支援伙伴外出');
+    expect(describeLogDetail('UAF training Power 603')).toBe('力量训练');
+    expect(describeLogDetail('UAF rest 701')).toBe('休息恢复体力');
+  });
+
+  it('describes UAF decisions and competition stages', () => {
+    expect(describeLogAction('sport_use_item')).toBe('UAF 咨询');
+    expect(describeRunnerAction('sport_competition')).toBe('UAF 大会');
+    expect(describeRunnerAction('sport_competition_live')).toBe('UAF 决赛演出');
+    expect(describeRunnerAction('uaf-onnx')).toContain('UAF');
+  });
+
   it('describes Grand Masters actions in Chinese', () => {
     expect(describeLogAction('venus_spirit_use')).toBe('发动女神知识');
     expect(describeLogAction('venus_race_progress')).toBe('女神杯比赛');
@@ -94,6 +131,8 @@ describe('online scenario presets', () => {
     [1, 1, 'URA'],
     [5, 5, '荣耀女神杯'],
     ['5', 5, '荣耀女神杯'],
+    [7, 7, 'UAF'],
+    ['7', 7, 'UAF'],
     [undefined, 1, 'URA'],
     [99, 1, 'URA'],
   ])('normalizes %p to scenario %i', (value, scenarioId, label) => {

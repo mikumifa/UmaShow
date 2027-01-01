@@ -135,7 +135,7 @@ export async function initialize() {
       onNew: subscribe('leaderboard-ranking:new'),
     },
     monteCarlo: {
-      status: async () => ({ available: true, engines: { 6: true } }),
+      status: async () => ({ available: true, engines: { 6: true, 7: true } }),
       stop: () => monitor.cancel(),
       analyze: (state: Record<string, unknown>, options: MonteCarloOptions) =>
         monitor.analyze({

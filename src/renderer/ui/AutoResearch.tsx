@@ -48,6 +48,10 @@ import {
 import ProgressTab from 'renderer/components/autoResearch/ProgressTab';
 import PresetsTab from 'renderer/components/autoResearch/PresetsTab';
 import CareerTab from 'renderer/components/autoResearch/CareerTab';
+import {
+  friendSupportChoices,
+  uafSettingError,
+} from 'renderer/components/autoResearch/uafCareer';
 import ErrorToast from 'renderer/components/autoResearch/ErrorToast';
 import useFormDraft from 'renderer/components/autoResearch/useFormDraft';
 import useJewelDropQuota from 'renderer/components/autoResearch/useJewelDropQuota';
@@ -82,6 +86,7 @@ import {
 } from 'renderer/components/autoResearch/SelectionCards';
 import {
   AutoResearchRequestError,
+  canSelectCareerSetting,
   careerSettingUsesRental,
   cloudCareerSetting,
   careerSettingModeBadgeClass,
@@ -98,6 +103,8 @@ import {
   effectiveItemStartTime,
   fileToBase64,
   formatAccountError,
+  hasRestrictedCareer,
+  isOnlineUaf,
   LAST_ACCOUNT_KEY,
   MONTH_OPTIONS,
   needsRelogin,
@@ -117,6 +124,7 @@ import {
   skillPurchaseTurn,
   skillPurchaseTurnLabel,
   SKILL_PURCHASE_YEAR_OPTIONS,
+  UAF_SCENARIO_ID,
 } from 'renderer/components/autoResearch/shared';
 import {
   Account,
@@ -774,12 +782,24 @@ export default function AutoResearch() {
   const selectedAccount = accounts.find(
     (account) => account.id === selectedAccountId,
   );
+  const configurationServer =
+    server || localStorage.getItem('autoResearch.server') || '';
+  const [uafAccess, setUafAccess] = useState<{
+    accountId: string;
+    address: string;
+    viewerId?: string;
+  } | null>(null);
+  const uafEnabled =
+    uafAccess?.accountId === selectedAccountId &&
+    uafAccess.address === configurationServer &&
+    uafAccess.viewerId === selectedAccount?.viewerId;
   const selectedAccountName = selectedAccount
     ? selectedAccount.label.trim() || `UID ${selectedAccount.uid}`
     : '';
   const automation =
     session?.runtime?.automation || selectedAccount?.runtime.automation;
   const schedule = automation?.schedule;
+  const restrictedSchedule = hasRestrictedCareer(schedule, uafEnabled);
   const observation = automation?.observation;
   const runner =
     runtimeRunner(session?.runtime) || runtimeRunner(selectedAccount?.runtime);
@@ -882,14 +902,15 @@ export default function AutoResearch() {
   const accountCareerSettings = useMemo(
     () =>
       careerSettings.filter(
-        (setting) => setting.account_uid === selectedAccount?.uid,
+        (setting) =>
+          setting.account_uid === selectedAccount?.uid &&
+          canSelectCareerSetting(
+            setting,
+            presets.find((preset) => preset.name === setting.preset_name),
+            uafEnabled,
+          ),
       ),
-    [careerSettings, selectedAccount?.uid],
-  );
-  const offlineAccountCareerSettings = useMemo(
-    () =>
-      accountCareerSettings.filter((setting) => setting.mode === 'offline'),
-    [accountCareerSettings],
+    [careerSettings, presets, selectedAccount?.uid, uafEnabled],
   );
   const matchingCareerSettings = useMemo(() => {
     if (!activeCareer?.active) return [];
@@ -902,13 +923,13 @@ export default function AutoResearch() {
   }, [accountCareerSettings, activeCareer, presets]);
   const selectedCareerSetting = useMemo(
     () =>
-      careerSettings.find((setting) => setting.id === selectedCareerSettingId),
-    [careerSettings, selectedCareerSettingId],
+      accountCareerSettings.find((setting) => setting.id === selectedCareerSettingId),
+    [accountCareerSettings, selectedCareerSettingId],
   );
   const pendingRunSetting = useMemo(() => {
     if (!pendingRun) return undefined;
     if (pendingRun.type === 'saved' || pendingRun.type === 'append') {
-      return careerSettings.find(
+      return accountCareerSettings.find(
         (setting) => setting.id === pendingRun.settingId,
       );
     }
@@ -916,7 +937,7 @@ export default function AutoResearch() {
       return undefined;
     }
     return selectedCareerSetting;
-  }, [careerSettings, pendingRun, selectedCareerSetting]);
+  }, [accountCareerSettings, pendingRun, selectedCareerSetting]);
   const activeScheduleItems = schedule?.items || [];
   const hasBlockingOnceContinuous = activeScheduleItems.some(
     (item) =>
@@ -958,14 +979,14 @@ export default function AutoResearch() {
     deckId ||
     (continuingCurrentCareer ? Number(selectedCareerSetting?.deck_id || 0) : 0);
   const effectiveSupportCardIds = useMemo(() => {
+    if (selectedDeck?.support_card_ids?.length === 5) {
+      return selectedDeck.support_card_ids;
+    }
     if (
       continuingCurrentCareer &&
       activeCareer?.support_card_ids?.length === 5
     ) {
       return activeCareer.support_card_ids;
-    }
-    if (selectedDeck?.support_card_ids.length === 5) {
-      return selectedDeck.support_card_ids;
     }
     if (supportCardIds.length === 5) return supportCardIds;
     return continuingCurrentCareer
@@ -1001,7 +1022,9 @@ export default function AutoResearch() {
     (continuingCurrentCareer
       ? Number(selectedCareerSetting?.parent_id_2 || 0)
       : 0);
-  const skillScenarioId = offlineSetup?.scenario_id ?? offlineScenarioId;
+  const skillScenarioId = careerMode === 'online'
+    ? UAF_SCENARIO_ID
+    : offlineSetup?.scenario_id ?? offlineScenarioId;
   const careerSkillGroups = useMemo(() => {
     const parentFor = (key: string, id: number) =>
       dashboard?.parents.find((parent) =>
@@ -1036,49 +1059,47 @@ export default function AutoResearch() {
   ]);
   const careerConfigDifferences = useMemo(() => {
     if (!activeCareer?.active) return [];
-    if (!selectedCareerSetting) return ['尚未选择养马详设'];
     const differences: string[] = [];
+    if (careerMode !== 'online' || activeCareer.scenario_id !== UAF_SCENARIO_ID) {
+      differences.push('育成剧本');
+    }
     if (Number(activeCareer.card_id || 0) !== effectiveCardId) {
       differences.push('育成马娘');
     }
     return differences;
-  }, [activeCareer, effectiveCardId, selectedCareerSetting]);
+  }, [activeCareer, careerMode, effectiveCardId]);
   const canContinueCurrentCareer =
     continuingCurrentCareer && careerConfigDifferences.length === 0;
   const skillByName = useMemo(
     () => new Map(skills.map((skill) => [skill.name, skill])),
     [skills],
   );
-  const availableFriendSupportIds = useMemo(() => {
-    const supports = new Map(
-      (dashboard?.supports || []).map((support) => [support.id, support]),
-    );
-    return new Set(
-      (dashboard?.friends || [])
-        .filter((friend) => {
-          if (
-            friend.friend_state !== undefined &&
-            ![1, 3].includes(friend.friend_state)
-          ) {
-            return false;
-          }
-          const support = supports.get(friend.support_card_id);
-          return (
-            friend.limit_break_count >= 4 &&
-            (!support?.max_exp || friend.exp >= support.max_exp)
-          );
-        })
-        .map((friend) => friend.support_card_id),
-    );
-  }, [dashboard?.friends, dashboard?.supports]);
+  const onlineUaf =
+    careerMode === 'online' &&
+    uafEnabled &&
+    presets.some((item) => item.name === careerPresetName && item.scenario_id === UAF_SCENARIO_ID);
   const visibleFriendSupports = useMemo(
     () =>
-      (dashboard?.supports || [])
-        .filter((support) => availableFriendSupportIds.has(support.id))
-        .sort((left, right) => left.id - right.id),
-    [availableFriendSupportIds, dashboard?.supports],
+      friendSupportChoices(
+        dashboard?.supports || [],
+        dashboard?.friends || [],
+        onlineUaf,
+        umaDatabase?.supportCardLevels,
+      ),
+    [dashboard?.supports, dashboard?.friends, onlineUaf, umaDatabase?.supportCardLevels],
+  );
+  const availableFriendSupportIds = useMemo(
+    () => new Set(visibleFriendSupports.map((support) => support.id)),
+    [visibleFriendSupports],
   );
   const selectionConflict = useMemo(() => {
+    if (careerMode === 'online' && !continuingCurrentCareer) {
+      if (cardId && !selectedUma) return '育成马娘资料已变化，请重新选择';
+      if (deckId && !selectedDeck) return '卡组资料已变化，请重新选择';
+      if (friendCardId && (!selectedFriendSupport || !availableFriendSupportIds.has(friendCardId))) {
+        return '当前好友支援卡不可借用，请刷新后重新选择';
+      }
+    }
     if (!selectedUma || !selectedFriendSupport) return '';
     if (effectiveSupportCardIds.length !== 5) {
       return '支援卡组必须正好包含 5 张卡';
@@ -1089,6 +1110,9 @@ export default function AutoResearch() {
       )
       .filter((support): support is SupportInfo => Boolean(support));
     if (ownSupports.length !== 5) return '支援卡组资料不完整，请重新登录账号';
+    if (careerMode === 'online' && ownSupports.some((card) => !card.owned)) {
+      return '卡组包含未持有的支援卡，请更换卡组';
+    }
     const ownCharaIds = ownSupports.map((support) => support.chara_id);
     if (new Set(ownCharaIds).size !== ownCharaIds.length) {
       return '支援卡组中有相同马娘';
@@ -1123,8 +1147,15 @@ export default function AutoResearch() {
     }
     return '';
   }, [
+    availableFriendSupportIds,
+    cardId,
+    careerMode,
+    continuingCurrentCareer,
     dashboard?.supports,
+    deckId,
     effectiveSupportCardIds,
+    friendCardId,
+    selectedDeck,
     selectedFriendSupport,
     selectedParent1,
     selectedParent2,
@@ -1190,6 +1221,15 @@ export default function AutoResearch() {
           ? lastAccountId
           : '';
     setSelectedAccountId(nextAccountId);
+  }, []);
+
+  const rememberLocalViewer = useCallback((accountId: string, localSession: unknown) => {
+    const viewerId = String((localSession as { viewer_id?: unknown } | null)?.viewer_id || '');
+    if (!/^[1-9]\d*$/.test(viewerId)) return;
+    if (accountsRef.current.find((item) => item.id === accountId)?.viewerId === viewerId) return;
+    setAccounts((current) =>
+      current.map((item) => item.id === accountId ? { ...item, viewerId } : item),
+    );
   }, []);
 
   const updateRuntime = useCallback(
@@ -1851,7 +1891,6 @@ export default function AutoResearch() {
     setHistoryRefreshRevision((value) => value + 1);
   }, []);
 
-  const configurationServer = server || localStorage.getItem('autoResearch.server') || '';
   const configReadVersion = useRef(0);
   const configurationScope = useRef({ accountId: selectedAccountId, address: configurationServer });
   configurationScope.current = { accountId: selectedAccountId, address: configurationServer };
@@ -1860,9 +1899,15 @@ export default function AutoResearch() {
   ) => {
     if (!accountId || !configurationServer) throw new Error('请先选择账号并连接自动育成服务器');
     const credential = await window.electron.autoResearch.credential(accountId) as { uid: string; accessKey: string };
+    const viewerId = accountsRef.current.find((account) => account.id === accountId)?.viewerId;
+    const includeViewer = ['query', 'career/upsert', 'career/delete', 'preset'].includes(path) &&
+      /^[1-9]\d*$/.test(viewerId || '');
     const response = await request<T & { success: boolean }>('/api/account/configuration/' + path, {
       method: 'POST', signal,
-      body: JSON.stringify({ ...payload, uid: credential.uid, access_key: credential.accessKey }),
+      body: JSON.stringify({
+        ...payload, uid: credential.uid, access_key: credential.accessKey,
+        ...(includeViewer ? { viewer_id: viewerId } : {}),
+      }),
     }, configurationServer);
     if (!response.success) throw new Error('服务器未确认配置操作');
     if (configurationScope.current.address !== configurationServer || configurationScope.current.accountId !== accountId)
@@ -1872,15 +1917,26 @@ export default function AutoResearch() {
   }, [configurationServer, request]);
   const queryCloudConfiguration = useCallback(
     async (accountId: string) => {
+      const version = configReadVersion.current;
+      const viewerId = accountsRef.current.find((account) => account.id === accountId)?.viewerId;
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 8000);
+      const timeout = window.setTimeout(() => controller.abort(), viewerId ? 20000 : 8000);
       try {
-        return await configRequest<CloudConfigurationResponse>(accountId, 'query', {}, controller.signal);
+        const result = await configRequest<CloudConfigurationResponse>(accountId, 'query', {}, controller.signal);
+        if (version === configReadVersion.current) {
+          setUafAccess(result.uaf_enabled === true
+            ? { accountId, address: configurationServer, viewerId }
+            : null);
+        }
+        return result;
+      } catch (caught) {
+        if (version === configReadVersion.current) setUafAccess(null);
+        throw caught;
       } finally {
         window.clearTimeout(timeout);
       }
     },
-    [configRequest],
+    [configRequest, configurationServer],
   );
 
   const loadCloudConfiguration = useCallback(
@@ -1892,25 +1948,26 @@ export default function AutoResearch() {
       const result = await queryCloudConfiguration(accountId);
       if (version !== configReadVersion.current) return;
       if (selectedAccountIdRef.current !== accountId) return;
-      const cloudSettings = (result.career_configs || []).flatMap((config) => {
-        const setting = cloudCareerSetting(config, account.uid);
-        return setting ? [setting] : [];
-      });
-      setCloudCareerConfigIds(
-        new Set(
-          (result.career_configs || []).map((config) => config.config_id),
-        ),
-      );
-      setCareerSettings(cloudSettings);
+      const enabled = result.uaf_enabled === true;
       const library = new Map<string, Preset>([[DEFAULT_PRESET_NAME, createDefaultPreset()]]);
       const embedded = (result.career_configs ?? []).slice().reverse().flatMap((item) => item.payload?.preset ?? []);
       for (const preset of [...embedded, ...(result.presets ?? [])]) {
+        if (!enabled && Number(preset.scenario_id) === UAF_SCENARIO_ID) continue;
         if (preset.name) library.set(preset.name, migratePresetSkillIdentifiers({
           ...preset, scenario_id: normalizeOnlineScenarioId(preset.scenario_id),
           fixed_event_choices: normalizeFixedEventChoices(preset.fixed_event_choices),
         }));
       }
       setPresets([...library.values()]);
+      const cloudSettings = (result.career_configs || []).flatMap((config) => {
+        const setting = cloudCareerSetting(config, account.uid);
+        if (!setting) return [];
+        const preset = library.get(setting.preset_name);
+        if (setting.mode === 'offline') return [setting];
+        return [{ ...setting, scenario_id: setting.scenario_id ?? preset?.scenario_id }];
+      });
+      setCloudCareerConfigIds(new Set(cloudSettings.map((setting) => setting.id)));
+      setCareerSettings(cloudSettings);
 
       const dailyConfig = result.daily_config;
       const saved = editableDailyTasksConfig(dailyConfig?.payload.daily_tasks ?? defaultDailyTasksConfig());
@@ -1933,6 +1990,10 @@ export default function AutoResearch() {
   );
 
   useEffect(() => {
+    setUafAccess(null);
+    setRunDialogOpen(false);
+    setPendingRun(null);
+    setAppendPlanPickerOpen(false);
     setCareerSettings([]);
     setPresets([createDefaultPreset()]);
     setCloudDailyConfig(null);
@@ -1944,7 +2005,16 @@ export default function AutoResearch() {
       });
     }
     return () => { ++configReadVersion.current; };
-  }, [selectedAccountId, configurationServer, loadCloudConfiguration]);
+  }, [selectedAccountId, selectedAccount?.viewerId, configurationServer, loadCloudConfiguration]);
+
+  useEffect(() => {
+    if (uafEnabled || careerMode !== 'online') return;
+    setPresetEditorOpen(false);
+    setCareerSaveOpen(false);
+    setRunDialogOpen(false);
+    setPendingRun(null);
+    setCareerMode('offline');
+  }, [uafEnabled, careerMode]);
 
   const pullCloudConfiguration = useCallback(async () => {
     if (!selectedAccountId || !configurationServer) {
@@ -2314,6 +2384,11 @@ export default function AutoResearch() {
         }));
         localStorage.setItem(LAST_ACCOUNT_KEY, accountId);
         setHistoryRefreshRevision((current) => current + 1);
+        // Reading the existing local session does not send a game request.
+        // A newly known viewer triggers a fresh configuration query.
+        void window.electron.autoResearch.currentSession(accountId)
+          .then((value) => rememberLocalViewer(accountId, value))
+          .catch(() => undefined);
       } catch (caught) {
         setLocalAccountSessionStates((current) => ({
           ...current,
@@ -2333,6 +2408,7 @@ export default function AutoResearch() {
     [
       commitOverviewResponse,
       invalidateOverviewResponses,
+      rememberLocalViewer,
       requestLocalLoginConfirmation,
     ],
   );
@@ -2739,6 +2815,7 @@ export default function AutoResearch() {
           await window.electron.autoResearch.currentSession(accountId);
         if (isRestoreStale()) return;
         if (hasUsableLocalGameSession(localSession)) {
+          rememberLocalViewer(accountId, localSession);
           await loadOverview(accountId);
           return;
         }
@@ -2817,6 +2894,7 @@ export default function AutoResearch() {
     loadOverview,
     loginLocalAccount,
     pendingLocalLoginReady,
+    rememberLocalViewer,
     selectedAccountId,
     server,
     serverConnectionRevision,
@@ -3968,6 +4046,16 @@ export default function AutoResearch() {
     });
     if (scheduleError)
       careerValidationErrors['offline-career-setup'] = scheduleError;
+  } else if (effectiveDeckId && effectiveFriendCardId) {
+    const preset = presets.find((item) => item.name === careerPresetName);
+    if (preset) {
+      const problem = uafSettingError({
+        card_id: effectiveCardId,
+        support_card_ids: effectiveSupportCardIds,
+        friend_card_id: effectiveFriendCardId,
+      }, preset);
+      if (problem) careerValidationErrors['career-support'] = problem;
+    }
   }
 
   const requestEditorLeave = (
@@ -4008,7 +4096,7 @@ export default function AutoResearch() {
     const boundPreset = presets.find(
       (preset) => preset.name === careerPresetName,
     );
-    if (!boundPreset) {
+    if (!uafEnabled || boundPreset?.scenario_id !== UAF_SCENARIO_ID) {
       setError('这个养马详设绑定的预设不存在，请返回后重新创建详设');
       return false;
     }
@@ -4088,7 +4176,7 @@ export default function AutoResearch() {
   ) => {
     if (!selectedAccountId || !activeCareer?.active) return false;
     const preset = presets.find((item) => item.name === setting.preset_name);
-    if (!preset) {
+    if (!uafEnabled || preset?.scenario_id !== UAF_SCENARIO_ID) {
       setError(`养马详设使用的预设不存在：${setting.preset_name}`);
       return false;
     }
@@ -4100,12 +4188,16 @@ export default function AutoResearch() {
     const currentDeck = dashboard?.decks.find(
       (deck) => deck.id === setting.deck_id,
     );
-    const resumeSupportCardIds =
-      activeCareer.support_card_ids?.length === 5
-        ? activeCareer.support_card_ids
-        : currentDeck?.support_card_ids.length === 5
-          ? currentDeck.support_card_ids
-          : setting.support_card_ids || [];
+    const resumeSupportCardIds = currentDeck?.support_card_ids?.length === 5
+      ? currentDeck.support_card_ids
+      : setting.support_card_ids?.length === 5
+        ? setting.support_card_ids
+        : activeCareer.support_card_ids || [];
+    const problem = uafSettingError({ ...setting, support_card_ids: resumeSupportCardIds }, preset);
+    if (problem) {
+      setError(problem);
+      return false;
+    }
     if (!(await prepareServerTaskSubmission(selectedAccountId))) return false;
     setBusy(busyKey);
     setError('');
@@ -4514,11 +4606,18 @@ export default function AutoResearch() {
     setting: CareerSetting,
     availablePresets = presets,
   ) => {
+    const preset = setting.mode === 'offline'
+      ? undefined
+      : availablePresets.find((item) => item.name === setting.preset_name);
+    if (
+      isOnlineUaf(setting, preset) &&
+      !canSelectCareerSetting(setting, preset, uafEnabled)
+    ) {
+      throw new Error('当前账号不可使用此在线育成设置');
+    }
     const result = await configRequest<{config: CloudCareerConfig}>(
       selectedAccountId, 'career/upsert', {
-        config_id: setting.id, name: setting.name, payload: {
-          setting, preset: setting.mode === 'offline' ? undefined : availablePresets.find((item) => item.name === setting.preset_name),
-        },
+        config_id: setting.id, name: setting.name, payload: { setting, preset },
       },
     );
     if (result.config?.config_id !== setting.id) {
@@ -4532,6 +4631,10 @@ export default function AutoResearch() {
   };
 
   const editCloudPreset = async (name: string, preset: Preset | null) => {
+    if (!uafEnabled && Number(preset?.scenario_id) === UAF_SCENARIO_ID) {
+      setError('当前账号不可使用此育成预设');
+      return false;
+    }
     try {
       await configRequest(selectedAccountId, 'preset', { name, preset });
       return selectedAccountIdRef.current === selectedAccountId;
@@ -4788,6 +4891,10 @@ export default function AutoResearch() {
     const snapshot = record?.career_setting_snapshot;
     const storedSetting = snapshot?.setting as CareerSetting | undefined;
     if (!record || !storedSetting || !selectedAccount) return;
+    if (!uafEnabled && isOnlineUaf(storedSetting, snapshot?.preset)) {
+      setError('当前账号不可使用此在线育成设置');
+      return;
+    }
 
     const settingId =
       String(storedSetting.id || record.career_setting_id || '').trim() ||
@@ -5089,22 +5196,43 @@ export default function AutoResearch() {
     }
   };
 
-  const createCareerSave = (goal: OfflineDesign['goal'] = 'breeding') => {
-    const name = newCareerSaveName.trim();
+  const createCareerSave = (goal: OfflineDesign['goal'] | 'uaf' = 'breeding') => {
+    const online = goal === 'uaf';
+    if (online && !uafEnabled) return;
+    const active = online && activeCareer?.active ? activeCareer : undefined;
+    const name = active ? `UAF · ${active.name}` : newCareerSaveName.trim();
     if (!name) {
       setError('请先填写新详设名称');
       return;
     }
+    let boundName = '';
+    if (online) {
+      const base = active ? name : `UAF · ${name}`;
+      boundName = base;
+      for (let suffix = 2; presets.some((preset) => preset.name === boundName); suffix += 1) {
+        boundName = `${base} (${suffix})`;
+      }
+      setPresets([...presets, { ...createDefaultPreset(boundName), scenario_id: UAF_SCENARIO_ID }]);
+      setPresetName(boundName);
+    }
+    const currentDeck = active?.support_card_ids?.length === 5
+      ? dashboard?.decks.find((deck) =>
+          deck.support_card_ids?.length === 5 &&
+          deck.support_card_ids.every((id, index) => active.support_card_ids?.[index] === id),
+        )
+      : undefined;
+    const activeParent = (id?: number) =>
+      dashboard?.parents.find((parent) => parent.instance_id === id)?.selection_id || '';
     setSelectedCareerSettingId('');
-    setCareerMode('offline');
+    setCareerMode(online ? 'online' : 'offline');
     setCareerSettingName(name);
-    setCareerPresetName('');
-    setCardId(0);
-    setDeckId(0);
-    setSupportCardIds([]);
-    setFriendCardId(0);
-    setParent1('');
-    setParent2('');
+    setCareerPresetName(boundName);
+    setCardId(Number(active?.card_id || 0));
+    setDeckId(currentDeck?.id || 0);
+    setSupportCardIds(active?.support_card_ids || []);
+    setFriendCardId(active?.friend_card_id || 0);
+    setParent1(activeParent(active?.parent_id_1));
+    setParent2(activeParent(active?.parent_id_2));
     setMaxSteps(2500);
     setBurnClocks(false);
     setClockUseLimit(1);
@@ -5119,7 +5247,7 @@ export default function AutoResearch() {
     );
     setOfflineRunningStyle(0);
     setOfflineRaceDeckNum(0);
-    setOfflineDesign(createOfflineDesign(goal));
+    setOfflineDesign(createOfflineDesign(online ? 'breeding' : goal));
     setOfflineFactorSelection(createDefaultOfflineFactorSelection());
     setCareerSaveOpen(true);
     setNewCareerSaveName('');
@@ -5647,10 +5775,14 @@ export default function AutoResearch() {
     const preset = offline
       ? undefined
       : presets.find((item) => item.name === resolved.preset_name);
-    if (!offline && !preset) {
+    if (!canSelectCareerSetting(resolved, preset, uafEnabled)) {
       throw new Error(
         `详设“${resolved.name}”绑定的预设不存在：${resolved.preset_name}`,
       );
+    }
+    if (preset) {
+      const problem = uafSettingError(resolved, preset);
+      if (problem) throw new Error(problem);
     }
     if (offline && offlineScheduleError(resolved)) {
       throw new Error(
@@ -5717,7 +5849,7 @@ export default function AutoResearch() {
       setError('当前计划尚未同步完成，请稍后重试');
       return false;
     }
-    const setting = careerSettings.find((item) => item.id === settingId);
+    const setting = accountCareerSettings.find((item) => item.id === settingId);
     if (!setting) {
       setError('要追加的养马详设不存在');
       return false;
@@ -5790,7 +5922,7 @@ export default function AutoResearch() {
     if (pendingRun.type === 'append') {
       started = await appendRunningCareerPlan(pendingRun.settingId, draft);
     } else if (pendingRun.type === 'saved') {
-      const setting = careerSettings.find(
+      const setting = accountCareerSettings.find(
         (item) => item.id === pendingRun.settingId,
       );
       if (!setting) {
@@ -7075,7 +7207,7 @@ export default function AutoResearch() {
           </div>
         </div>
       ) : null}
-      {appendPlanPickerOpen ? (
+      {appendPlanPickerOpen && !restrictedSchedule ? (
         <div className="successionPickerTheme successionPickerOverlay z-[60]">
           <div
             role="dialog"
@@ -7098,7 +7230,7 @@ export default function AutoResearch() {
                 </p>
               ) : null}
               <div className="grid gap-3 sm:grid-cols-2">
-                {offlineAccountCareerSettings.map((setting) => {
+                {accountCareerSettings.map((setting) => {
                   const offline = setting.mode === 'offline';
                   const charaId = Number(String(setting.card_id).slice(0, 4));
                   const umaName =
@@ -7322,7 +7454,7 @@ export default function AutoResearch() {
         </div>
       ) : null}
       <SchedulePlanDialog
-        open={runDialogOpen}
+        open={runDialogOpen && !restrictedSchedule}
         mode={
           pendingRun?.type === 'edit'
             ? 'edit'
@@ -8184,6 +8316,7 @@ export default function AutoResearch() {
 
                 {activeTab === 'career' && presetEditorOpen ? (
                   <PresetsTab
+                    cardId={effectiveCardId}
                     presetEditorOpen={presetEditorOpen}
                     presets={presets}
                     newPresetName={newPresetName}
@@ -8258,7 +8391,8 @@ export default function AutoResearch() {
                   <CareerTab
                     dashboard={dashboard}
                     careerSaveOpen={careerSaveOpen}
-                    accountCareerSettings={offlineAccountCareerSettings}
+                    uafEnabled={uafEnabled}
+                    accountCareerSettings={accountCareerSettings}
                     applyCareerSetting={(id) =>
                       requestEditorLeave(() => applyCareerSetting(id))
                     }
@@ -8371,6 +8505,7 @@ export default function AutoResearch() {
                 !careerSaveOpen ? (
                   <div id="career-progress" className="scroll-mt-28 space-y-4">
                     <AutomationControlCard
+                      restricted={restrictedSchedule}
                       automation={automation}
                       runnerStopping={runnerStopping}
                       runnerPaused={runnerPaused}
@@ -8383,7 +8518,7 @@ export default function AutoResearch() {
                       activeSetting={activeAutomationSetting}
                       editPreset={editPresetForCareerSetting}
                       canAppendCareerPlan={Boolean(
-                        offlineAccountCareerSettings.length,
+                        accountCareerSettings.length,
                       )}
                       openAppendCareerPlan={() => {
                         setAppendPlanPickerOpen(true);
@@ -8407,7 +8542,7 @@ export default function AutoResearch() {
                       abandonCareer={stopCareer}
                     />
                     <ProgressTab
-                      currentCareerActive={currentCareerActive}
+                      currentCareerActive={currentCareerActive && !restrictedSchedule}
                       runner={runner}
                       runnerStopping={runnerStopping}
                       runnerPaused={runnerPaused}
@@ -8543,6 +8678,7 @@ export default function AutoResearch() {
                       }}
                       selectedAccountId={selectedAccountId}
                       accountCareerSettings={accountCareerSettings}
+                      uafEnabled={uafEnabled}
                       downloadCareerSetting={downloadCareerSetting}
                       downloadTrainingHistory={downloadTrainingHistory}
                       localTrainingHistoryIds={localTrainingHistoryIds}

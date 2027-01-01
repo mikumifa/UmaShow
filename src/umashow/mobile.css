@@ -334,6 +334,30 @@ body,
 .us-training .us-score {
   display: none;
 }
+.us-training[data-sport="1"] { --stat: #195999; }
+.us-training[data-sport="2"] { --stat: #a72c43; }
+.us-training[data-sport="3"] { --stat: #884906; }
+.us-training .us-stat-title .us-uaf-icon {
+  display: inline-block;
+  width: 25px;
+  height: 24px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+.us-training .uaf-change {
+  font-size: 11px;
+  gap: 1px 4px;
+  padding: 1px 3px;
+}
+.us-training .uaf-change img { width: 15px; height: 15px; }
+@media (max-width: 409px) {
+  .us-training[data-sport] :is(.us-training-top, .us-totals) {
+    column-gap: 4px;
+  }
+  .us-training[data-sport] .us-rank {
+    font-size: 14px;
+  }
+}
 .us-alternatives {
   font-size: 13px;
   overflow: hidden;

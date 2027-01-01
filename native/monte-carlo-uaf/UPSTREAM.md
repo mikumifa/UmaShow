@@ -3,8 +3,13 @@
 The simulator, support card effects, policy features, and search come from
 [hzyhhzy/UmaAi, branch UAF](https://github.com/hzyhhzy/UmaAi/tree/5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d/UmaSimulator)
 at commit `5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d`. Its MIT license is
-reproduced in [LICENSE.txt](LICENSE.txt). The desktop model
-`assets/native/UmaShowMonteCarloUAF.onnx` is the unmodified
+reproduced in [LICENSE.txt](LICENSE.txt). The Windows and Linux builds use
+`assets/native/UAF-V1-residual-frozen128.onnx` by default. Its SHA-256 is
+`1d6e3ace3b4e09620873faed60852002f51b507852a3e7eb8f26045ddf273fe4`.
+This residual model has 2,249 inputs and 56 outputs. Automatic mode
+selects tree search based on the input width, independent of the filename.
+
+The original 1,121-input model used as a training baseline is
 [db/model.onnx](https://github.com/hzyhhzy/UmaAi/blob/5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d/db/model.onnx)
 from that revision, with SHA-256
 `b26e41d6cae2a350ffd9be0d97f9c1a7617769f81b5b3abad1d9407bc780c7f3`.
@@ -24,19 +29,23 @@ The supported deck is ordinary training cards plus optional SSR or R Ryoka
 ## Building and checking
 
 For PPO training, build the shared library using the [training instructions](../../training/uaf/README.md).
-To build the standalone simulator test, run these commands from the UmaShow repository root with CMake 3.21 or later and a native ONNX Runtime distribution.
+
+Run these commands from the UmaShow repository root with CMake 3.21 or later.
 
 ```sh
-cmake -S native/monte-carlo-uaf -B tmp/native/monte-carlo-uaf-cmake \
-  -DUMASHOW_ONNXRUNTIME_ROOT=/path/to/onnxruntime
-cmake --build tmp/native/monte-carlo-uaf-cmake --config Release --target UAFGameTest
+python python/build_monte_carlo.py --target uaf
+cmake --build tmp/native/monte-carlo-uaf-cmake --config Release --target UAFGameTest UAFSupportTest
 ```
 
-Run the test executable from the repository root. Visual Studio puts it
+Run both test executables from the repository root. Visual Studio puts them
 in `tmp/native/monte-carlo-uaf-cmake/Release/`. Single-configuration Linux
-generators put it in `tmp/native/monte-carlo-uaf-cmake/`.
+generators put them in `tmp/native/monte-carlo-uaf-cmake/`. The packet-to-worker
+smoke tests live in `src/main/handle/MonteCarloState.test.ts`.
 
-The simulator uses the maximum level for each limit break. When
+`UAFSupportTest` uses `assets/data/monte_carlo.json` by default and accepts
+an alternate path as its first argument. It checks the six deck templates'
+44 distinct support cards and three extra regression cases at all five
+limit breaks. The simulator uses the maximum level for each break. When
 refreshing the shared database, run `python python/generate_uaf_card_unlocks.py`
 with the same `master.mdb` before rebuilding. Pass `--check` to check that
 `GameDatabase/CardUnlocks.h` is current. This table handles delayed unlocks
@@ -105,8 +114,7 @@ them. Stat headroom accounts for the deck, inheritance and fixed rewards.
 These estimates guide rollouts and adjust the exploration multiplier
 between 0.85 and 1.25 at the root. The first batch starts from the same
 random stream for every legal choice. Only simulated or model-predicted
-scores enter the final ranking. See the [training guide](../../training/uaf/README.md)
-for the optional board-aware network, evaluation and compatibility checks.
+scores enter the final ranking.
 
 ### Extended model inputs
 

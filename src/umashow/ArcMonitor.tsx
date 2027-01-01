@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { useMonteCarloRecommendation } from 'renderer/components/MonteCarloProvider';
 import {
   rankRecommendationActions,
@@ -15,7 +15,16 @@ import {
   Footprints,
   Flag,
   Star,
+  Trophy,
+  Hospital,
 } from 'lucide-react';
+import { uafColor } from 'constant/uaf';
+import { getUafSportIconPath } from 'constant/uafIcons';
+import UafStatus, {
+  matchesUafBoard,
+  UafAdvice,
+  uafTrainingPreview,
+} from 'renderer/components/scenarios/uaf/UafStatus';
 import {
   COMMAND_TARGET_TYPE_MAP,
   type ArcRivalInfo,
@@ -33,10 +42,11 @@ import {
 import PartnerBondCard from 'renderer/components/monitor/PartnerBondCard';
 import { VitalPanel } from 'renderer/components/monitor/SharedSections';
 import { buildEventDetailRows } from 'renderer/components/EventDetailRow';
-import TrainingEvent from './TrainingEvent';
 import { requiredArcPotentialPurchaseReminders } from 'renderer/utils/arcRecommendation';
 import { UMDB } from 'renderer/utils/umdb';
 import assetUrl from 'renderer/utils/assetUrl';
+import TrainingEvent from './TrainingEvent';
+import { useUafEventRecommendation } from './useUafEventRecommendation';
 
 const labels = ['速', '耐', '力', '毅', '智'];
 const colors = ['#1965ac', '#b12d54', '#9e5100', '#9d366e', '#14715a'];
@@ -135,7 +145,7 @@ function TeamCharge({
     <section
       className={expanded ? 'us-team us-members' : 'us-team'}
       aria-label="全员群星槽"
-      style={{ '--members': members.length } as React.CSSProperties}
+      style={{ '--members': members.length } as CSSProperties}
     >
       {members.map((rival) => {
         const location =
@@ -211,12 +221,17 @@ const activityIcons = [Coffee, Users, Footprints, Flag] as const;
 function OtherActions({
   items,
   searches,
+  uaf,
 }: {
   items: RankedRecommendation[];
   searches: string;
+  uaf: boolean;
 }) {
+  const first = uaf ? 5 : 6;
+  const icons = uaf ? [Coffee, Footprints, Flag, Hospital] : activityIcons;
   const activities = items.filter(
-    ({ action }) => action.train >= 6 && action.train <= 9,
+    ({ action }) =>
+      action.train >= first && action.train < first + icons.length,
   );
   if (!activities.length) return null;
   return (
@@ -229,7 +244,7 @@ function OtherActions({
         {searches && <small className="us-search-count">{searches}</small>}
       </h3>
       {activities.map((item) => {
-        const Icon = activityIcons[item.action.train - 6];
+        const Icon = icons[item.action.train - first];
         return (
           <div key={item.action.id} className={item.isBest ? 'is-best' : ''}>
             <b>
@@ -244,7 +259,7 @@ function OtherActions({
   );
 }
 
-function ArcTrainingCard({
+function TrainingCard({
   info,
   cmd,
   recommendation,
@@ -256,9 +271,12 @@ function ArcTrainingCard({
   const stat = getStatConfig(target(cmd));
   const { getArcCharaId, getArcGaugeState, isTagTrainingPartner } =
     arcTrainingPreview(cmd, info.partnerStats, info.arcData);
-  const extra = info.arcData?.commandInfo.find(
+  const extra = (info.uafData ?? info.arcData)?.commandInfo.find(
     (a) => a.commandId === cmd.commandId,
   );
+  const sport = uafColor(cmd.commandId);
+  const uaf =
+    info.uafData && uafTrainingPreview(info.uafData, cmd, info.commands);
   const gains = [1, 2, 3, 4, 5, 30, 10].map((id) => {
     const base = cmd.params
       .filter((p) => p.targetType === id)
@@ -283,20 +301,33 @@ function ArcTrainingCard({
   return (
     <section
       className={`us-card us-training${best ? ' is-best' : ''}`}
-      aria-label={stat.label + '训练' + (best ? ' · 推荐' : '')}
-      style={{ '--stat': colors[target(cmd) - 1] } as React.CSSProperties}
+      data-sport={sport || undefined}
+      aria-label={`${stat.label}训练${best ? ' · 推荐' : ''}`}
+      style={
+        sport
+          ? undefined
+          : ({ '--stat': colors[target(cmd) - 1] } as CSSProperties)
+      }
     >
       <div className="us-training-top">
         <div className="us-train-head">
           <b className="us-stat-title">
-            <stat.icon size={23} />
+            {sport ? (
+              <img
+                src={getUafSportIconPath(cmd.commandId)}
+                className="us-uaf-icon"
+                alt=""
+              />
+            ) : (
+              <stat.icon size={23} />
+            )}
             <span className="us-card-label">{stat.label}</span>
             <span className="us-row-label">{labels[target(cmd) - 1]}</span>
             <small>Lv{cmd.level}</small>
           </b>
           {recommendation && !disabled && (
             <b className="us-row-label us-rank">
-              {best ? '★ 推荐' : '#' + recommendation.rank}
+              {best ? '★ 推荐' : `#${recommendation.rank}`}
             </b>
           )}
           {disabled ? (
@@ -309,9 +340,22 @@ function ArcTrainingCard({
         </div>
         {!disabled && (
           <div className="us-totals">
-            <strong>总 {signed(total)}</strong>
-            <span>充电 +{charge}</span>
-            <span>充满 +{full}</span>
+            <strong>
+              {sport && recommendation?.action.xiangtanType ? '换前' : '总'}{' '}
+              {signed(total)}
+            </strong>
+            {uaf && (
+              <>
+                <span>{uaf.links} 连</span>
+                <span>竞技 +{uaf.gain}</span>
+              </>
+            )}
+            {!uaf && !sport && (
+              <>
+                <span>充电 +{charge}</span>
+                <span>充满 +{full}</span>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -384,12 +428,15 @@ function ArcTrainingCard({
           })}
         </div>
       </div>
+      {uaf && recommendation && !disabled && (
+        <UafAdvice action={recommendation.action} stats={info.stats} compact />
+      )}
       {recommendation && !disabled && <Score item={recommendation} />}
     </section>
   );
 }
 
-export default function ArcMonitor({
+export default function TrainingMonitor({
   info,
   fullscreen,
   toggle,
@@ -401,8 +448,15 @@ export default function ArcMonitor({
   connected: boolean;
 }) {
   const [tab, setTab] = useState(0);
-  const { settings, busy, refining, refinementStatus, result, error } =
-    useMonteCarloRecommendation();
+  const {
+    settings,
+    busy,
+    refining,
+    refinementStatus,
+    result,
+    error,
+    capturedState,
+  } = useMonteCarloRecommendation();
   const calculating = busy && !refining;
   const searches =
     refining && refinementStatus
@@ -412,10 +466,22 @@ export default function ArcMonitor({
     gameStats: { turn },
     arcData: arc,
   } = info;
+  const uaf = info.scenarioType === 'uaf';
+  const current = uaf
+    ? matchesUafBoard(info, capturedState)
+    : !capturedState || capturedState.scenarioId === 6;
+  const eventAdvice = useUafEventRecommendation(info);
   const events =
-    tab === 0 ? buildEventDetailRows(info.gameEvents, info.eventDetails) : [];
+    tab === 0
+      ? buildEventDetailRows(
+          info.gameEvents,
+          info.eventDetails,
+          eventAdvice,
+          settings.enabled,
+        )
+      : [];
   const ranked =
-    settings.enabled && !calculating && !error
+    settings.enabled && current && !calculating && !error
       ? rankRecommendationActions(result)
       : [];
   const best = ranked.find((r) => r.isBest);
@@ -435,8 +501,8 @@ export default function ArcMonitor({
             aria-pressed={tab === index}
             onClick={() => setTab(index)}
           >
-            <Icon size={16} />
-            {name}
+            {uaf && index === 1 ? <Trophy size={16} /> : <Icon size={16} />}
+            {uaf && index === 1 ? '竞技' : name}
           </button>
         ))}
         <button
@@ -456,15 +522,19 @@ export default function ArcMonitor({
           {events.length > 0 && (
             <div className="us-events">
               {events.map((row) => (
-                <TrainingEvent key={row.eventId} row={row} />
+                <TrainingEvent key={row.uafEventId || row.eventId} row={row} />
               ))}
             </div>
           )}
-          <TeamCharge info={info} rows={rows} />
-          {settings.enabled && (busy || error || result?.ok) && (
+          {uaf ? (
+            <UafStatus info={info} compact />
+          ) : (
+            <TeamCharge info={info} rows={rows} />
+          )}
+          {settings.enabled && current && (busy || error || result?.ok) && (
             <p
               className={
-                best && best.action.train !== 5
+                best && !uaf && best.action.train !== 5
                   ? 'us-advice us-row-label'
                   : 'us-advice'
               }
@@ -473,7 +543,7 @@ export default function ArcMonitor({
               {calculating
                 ? '正在计算推荐…'
                 : error ||
-                  `推荐 · ${result?.bestAction ?? best?.action.label}　预计评分 ${Math.round(result?.predictedScore ?? best?.action.scoreMean ?? 0)}`}
+                  `推荐 · ${result?.bestAction ?? best?.action.label}  预计评分 ${Math.round(result?.predictedScore ?? best?.action.scoreMean ?? 0)}`}
               {searches && (
                 <small className="us-search-count">{searches}</small>
               )}
@@ -486,7 +556,7 @@ export default function ArcMonitor({
           ))}
           <div className="us-choices">
             {rows.map((cmd) => (
-              <ArcTrainingCard
+              <TrainingCard
                 key={cmd.commandId}
                 info={info}
                 cmd={cmd}
@@ -496,11 +566,13 @@ export default function ArcMonitor({
               />
             ))}
             {!rows.length && <p className="us-hint">等待训练选项</p>}
-            <OtherActions items={ranked} searches={searches} />
+            <OtherActions items={ranked} searches={searches} uaf={uaf} />
           </div>
         </>
       )}
+      {tab === 1 && uaf && <UafStatus info={info} />}
       {tab === 1 &&
+        !uaf &&
         (arc?.rivals.some((rival) => rival.selectionEffects.length) ? (
           <TeamCharge info={info} rows={rows} expanded />
         ) : (

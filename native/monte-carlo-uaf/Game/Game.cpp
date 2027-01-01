@@ -1,6 +1,8 @@
 #include <iostream>
 #include <cassert>
 #include "Game.h"
+#include "EventChain.h"
+#include "RaceEvents.h"
 using namespace std;
 static bool randBool(mt19937_64& rand, double p)
 {
@@ -11,6 +13,7 @@ static bool randBool(mt19937_64& rand, double p)
 void Game::newGame(mt19937_64& rand, bool enablePlayerPrint, int newUmaId, int umaStars, int newCards[6], int newZhongMaBlueCount[5], int newZhongMaExtraBonus[6])
 {
   playerPrint = enablePlayerPrint;
+  frame = {};
 
   umaId = newUmaId;
   isLinkUma = GameConstants::isLinkChara(umaId);
@@ -35,6 +38,11 @@ void Game::newGame(mt19937_64& rand, bool enablePlayerPrint, int newUmaId, int u
     fiveStatusLimit[i] = GameConstants::BasicFiveStatusLimit[i]; //原始属性上限
 
   skillPt = 120;
+  hintPt = 0;
+  eventChain = nullptr;
+  deckEvents = nullptr;
+  chainStep = 0;
+  events = {};
   fill_n(learnedSkillCounts, 3, -1);
   skillScore = umaStars >= 3 ? 170 * (umaStars - 2) : 120 * (umaStars);//固有技能
   ptScoreRate = GameConstants::ScorePtRate;
@@ -54,6 +62,7 @@ void Game::newGame(mt19937_64& rand, bool enablePlayerPrint, int newUmaId, int u
     addStatus(i, zhongMaBlueCount[i] * 7); //种马
 
   isRacing = false;
+  lastRaceRank = raceLosses = raceEventFans = 0;
 
   for (int i = 0; i < MAX_HEAD_NUM; i++)
   {
@@ -71,9 +80,13 @@ void Game::newGame(mt19937_64& rand, bool enablePlayerPrint, int newUmaId, int u
   {
     int cardId = newCards[i];
     persons[i].setCard(cardId);
+    // Clients with story history supply the exact remaining counts in Protocol.
+    const bool ordinary = persons[i].personType == PersonType_card;
+    events.chainRemaining[i] = ordinary ? (cardId >= 300000 ? 3 : cardId >= 200000 ? 2 : 0) : 0;
+    events.singleRemaining[i] = ordinary ? 2 : 1;
     saihou += persons[i].cardParam.saiHou;
 
-    if (persons[i].personType == 1)
+    if (persons[i].personType == PersonType_lianghuaCard)
     {
       lianghua_personId = i;
       bool isSSR = cardId > 300000;
@@ -374,12 +387,12 @@ void Game::calculateTrainingValue()
     levelGain += linkNum;
     if (uaf_lastTurnNotTrain)
       levelGain += 3;
-    uaf_trainLevelGain[tra] = uaf_frameLevelGain[tra] > 0 ? uaf_frameLevelGain[tra] : levelGain;
+    uaf_trainLevelGain[tra] = frame.levelGains[tra] > 0 ? frame.levelGains[tra] : levelGain;
   }
 
   //link统计与加成
   int trainingColorNum[3];//三种颜色的训练个数
-  const bool locked = trainingLocked();
+  const bool locked = trainingLocked() && !frame.lockedLinks;
   int linkBasicValueBonus[3][6];//三种颜色的基础值增加量
 
   for (int color = 0; color < 3; color++)
@@ -394,10 +407,13 @@ void Game::calculateTrainingValue()
         continue;
       trainingColorNum[color] += 1;
       int splevel = uaf_trainingLevel[color][t];
-      int gain = isXiahesu() ? 3 : splevel < 30 ? 1 : splevel < 50 ? 2 : 3;
+      // Camp boosts the selected site's level, but each linked side stat
+      // still uses the rank of that sport in the new color.
+      int gain = splevel < 30 ? 1 : splevel < 50 ? 2 : 3;
       linkBasicValueBonus[color][t] += gain;
     }
-    linkBasicValueBonus[color][5] = trainingColorNum[color];
+    // Each additional site adds one base skill point before multipliers.
+    linkBasicValueBonus[color][5] = std::max(0, trainingColorNum[color] - 1);
     if (locked || trainingColorNum[color] <= 1)
     {
       for (int t = 0; t < 6; t++)
@@ -467,7 +483,8 @@ void Game::calculateTrainingValue()
     if (vitalChangeInt > maxVital - vital)vitalChangeInt = maxVital - vital;
     if (vitalChangeInt < -vital)vitalChangeInt = -vital;
     trainVitalChange[t] = vitalChangeInt;
-    failRate[t] = calculateFailureRate(t, failRateMultiplier);
+    failRate[t] = frame.failureRates[t] >= 0
+      ? frame.failureRates[t] : calculateFailureRate(t, failRateMultiplier);
 
     //人头 * 训练 * 干劲 * 友情    //支援卡倍率
     double cardMultiplier = (1 + 0.05 * cardNum) * (1 + 0.01 * totalXunlian) * (1 + 0.1 * (motivation - 3) * (1 + 0.01 * totalGanjing)) * totalYouqingMultiplier;
@@ -525,23 +542,25 @@ void Game::calculateTrainingValue()
 
     for (int i = 0; i < 6; i++)
     {
-      //upper是总数减去考虑100上限的下层
-      trainValueLower[t][i] = calculateRealStatusGain(i, trainValueLower[t][i]);
-      int upper = std::clamp(int(valueDouble[i]) - trainValueLower[t][i], 0, 100);
-      int tot = upper + trainValueLower[t][i];
-      trainValue[t][i] = calculateRealStatusGain(i, tot);
+      // Split the two packet layers before reducing gains beyond 1200.
+      // Each layer rounds independently, starting at the previous balance.
+      const int current = i < 5 ? fiveStatus[i] : 0;
+      const int room = i < 5 ? std::max(0, fiveStatusLimit[i] - current) : 200;
+      const int base = trainValueLower[t][i];
+      const int upper = std::clamp(int(valueDouble[i]) - base, 0, 100);
+      const int first = calculateRealStatusGain(current, base);
+      trainValueLower[t][i] = std::min(room, first);
+      trainValue[t][i] = std::min(room, first + calculateRealStatusGain(current + first, upper));
     }
 
   }
   cardEffectCalculated = true;
 }
-int Game::calculateRealStatusGain(int idx, int value) const//考虑1200以上为2的倍数的实际属性增加值
+int Game::calculateRealStatusGain(int current, int value)
 {
-  if (idx == 5)return value;
-  int newValue = fiveStatus[idx] + value;
-  if (newValue <= 1200)return value;
-  if (value == 1)return 2;
-  return (newValue / 2) * 2 - fiveStatus[idx];
+  if (value <= 0 || current + value <= 1200) return value;
+  const int before = std::max(0, 1200 - current);
+  return before + std::max(2, (value - before) / 2 * 2);
 }
 void Game::addStatus(int idx, int value)
 {
@@ -586,18 +605,16 @@ void Game::addMotivation(int value)
 void Game::addJiBan(int idx, int value)
 {
   auto& p = persons[idx];
-  if (p.personType == 1 || p.personType == 2)
+  if (p.personType == PersonType_card || p.personType == PersonType_lianghuaCard ||
+      p.personType == PersonType_otherFriend || p.personType == PersonType_groupCard)
   {
     if (isAiJiao)value += 2;
   }
-  else if (p.personType == 4 || p.personType == 5 || p.personType == 6)
-  {
-    //不变
-  }
-  else //npc
-    value = 0;
-  p.friendship += value;
-  if (p.friendship > 100)p.friendship = 100;
+  else if (p.personType != PersonType_lishizhang && p.personType != PersonType_jizhe &&
+           p.personType != PersonType_lianghuaNonCard)
+    return;
+  // Clamp before narrowing to int8_t. A single event can give up to 100.
+  p.friendship = clamp(p.friendship + value, 0, 100);
 }
 void Game::addAllStatus(int value)
 {
@@ -732,12 +749,14 @@ void Game::handleFriendOutgoing(std::mt19937_64& rand)
   {
     // The third outing offers either recovery or speed. Compare the
     // usable gains, discounting recovery near the last race.
-    if (preferSpeedOnThirdOuting())
+    const bool speed = preferSpeedOnThirdOuting();
+    if (speed)
       addStatusFriend(0, 45);
     else
       addVitalFriend(50);
     addMotivation(1);
-    addJiBan(pid, 7);
+    // 809044007 choice 1 gives five before the charm bonus.
+    addJiBan(pid, lianghua_type == 1 && !speed ? 5 : 7);
   }
   else if (lianghua_outgoingUsed == 3)
   {
@@ -755,7 +774,7 @@ void Game::handleFriendOutgoing(std::mt19937_64& rand)
       addMotivation(1);
       addStatusFriend(0, 30);
       addJiBan(pid, 5);
-      skillPt += 72;//金技能等价
+      hintPt += 72;//金技能等价
     }
     else
     {
@@ -763,7 +782,7 @@ void Game::handleFriendOutgoing(std::mt19937_64& rand)
       addMotivation(1);
       addStatusFriend(0, 15);
       addJiBan(pid, 5);
-      skillPt += 40;//金技能等价
+      hintPt += 40;//金技能等价
     }
   }
   else assert(false && "未知的出行");
@@ -795,7 +814,11 @@ void Game::handleFriendClickEvent(std::mt19937_64& rand, int atTrain)
   if (persons[lianghua_personId].friendOrGroupCardStage == 0)
   {
     printEvents("第一次点友人");
+    events.friendFirstTurn = turn;
     persons[lianghua_personId].friendOrGroupCardStage = 1;
+    // SSR Ryoka story 809044002 raises the cap without restoring energy.
+    if (lianghua_type == 1)
+      maxVital = min(120, maxVital + 4);
     addStatusFriend(0, 5);
     addStatusFriend(4, 5);
     addJiBan(lianghua_personId, 10);
@@ -803,16 +826,14 @@ void Game::handleFriendClickEvent(std::mt19937_64& rand, int atTrain)
   }
   else
   {
-    if (rand() % 5 < 3)return;//40%概率出事件，60%概率不出
+    // 809044003: 40% after a successful repeat training. The reported
+    // 609 / 6516 is conditional on this event, approximated as 10%.
+    // Keep a separate roll even at max mood, where the +1 is invisible.
+    if (rand() % 5 < 3) return;
+    const bool greatSuccess = rand() % 10 == 0;
     addJiBan(lianghua_personId, 5);
     addVitalFriend(7);
-    if (rand() % 10 == 0)
-    {
-      if (motivation != 5)
-        printEvents("友人事件心情+1");
-      addMotivation(1);//10%概率加心情
-    }
-
+    if (greatSuccess) addMotivation(1);
   }
 
 }
@@ -828,7 +849,7 @@ void Game::handleFriendFixedEvent()
     addMotivation(1);
     addStatusFriend(0, 10);
     addJiBan(lianghua_personId, 5);
-    skillPt += 40;//三级末脚，考虑到最后会给全身全灵，而且有进化，因此这个hint是有效的
+    hintPt += 40;//三级末脚，考虑到最后会给全身全灵，而且有进化，因此这个hint是有效的
   }
   else if (turn == 77)
   {
@@ -885,13 +906,10 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
     }
     else
     {
-      int r = rand() % 100;
-      if (r < 25)
-        addVital(70);
-      else if (r < 82)
-        addVital(50);
-      else
-        addVital(30);
+      // Reported ordinary rest counts: 1949/4778/1223 for 70/50/30.
+      // Use the requested rounded rates of 25% / 60% / 15%.
+      const int roll = rand() % 100;
+      addVital(roll < 25 ? 70 : roll < 85 ? 50 : 30);
     }
     uaf_lastTurnNotTrain = true;
   }
@@ -907,11 +925,12 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
   }
   else if (action.train == TRA_race)//比赛
   {
-    if (!canRace || turn <= 12 || turn >= 72)
+    if (!canRace || turn < 12 || turn >= 72)
     {
       printEvents("Cannot race now.");
       return false;
     }
+    uaf_race_events::prepare(*this, rand);
     const int grade = raceGrades[turn];
     if (grade > 0)
     {
@@ -923,10 +942,7 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
     else
       runRace(2, 35);
 
-    //扣体固定15
-    addVital(-15);
-    if (rand() % 10 == 0)
-      addMotivation(1);
+    uaf_race_events::settle(*this, rand, uaf_race_events::projectedRank);
     uaf_lastTurnNotTrain = true;
   }
   else if (action.train == TRA_outgoing)//外出
@@ -999,17 +1015,23 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
       addVital(trainVitalChange[action.train]);
 
       vector<int> hintCards;//有哪几个卡出红感叹号了
-      bool clickFriend = false;//这个训练有没有友人
+      bool clickRyoka = false;
       for (int i = 0; i < 5; i++)
       {
         int p = personDistribution[action.train][i];
         if (p < 0)break;//没人
         int personType = persons[p].personType;
 
-        if (personType == PersonType_lianghuaCard)//友人卡
+        if (personType == PersonType_lianghuaCard || personType == PersonType_otherFriend)
         {
           addJiBan(p, 4);
-          clickFriend = true;
+          if (personType == PersonType_lianghuaCard) clickRyoka = true;
+        }
+        else if (personType == PersonType_groupCard)
+        {
+          // Match the model's group-card bond feature. Group cards have no
+          // ordinary specialty hint and cannot unlock Ryoka's outings.
+          addJiBan(p, 7);
         }
         else if (personType== PersonType_card)//普通卡
         {
@@ -1044,7 +1066,6 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
         }
         else
         {
-          //其他友人/团卡暂不支持
           assert(false);
         }
       }
@@ -1071,20 +1092,14 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
         }
       }
 
-      if (clickFriend)
+      if (clickRyoka)
         handleFriendClickEvent(rand, action.train);
 
       //训练等级提升
       int thisColor = uaf_trainingColor[action.train];
-      const bool locked = trainingLocked();
+      const auto gains = linkedRankGains(action.train);
       for (int i = 0; i < 5; i++)
-      {
-        if (uaf_trainingColor[i] == thisColor && (!locked || i == action.train))
-        {
-          uaf_trainingLevel[thisColor][i] += uaf_trainLevelGain[i];
-          if (uaf_trainingLevel[thisColor][i] > 100)uaf_trainingLevel[thisColor][i] = 100;
-        }
-      }
+        uaf_trainingLevel[thisColor][i] += gains[i];
 
     }
 
@@ -1106,6 +1121,8 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
 
 bool Game::isLegal(Action action) const
 {
+  const int id = action.toInt();
+  if (id >= 0 && id < int(blockedActions.size()) && blockedActions[id]) return false;
   if (isRacing)
   {
     assert(false && "所有剧本比赛都在checkEventAfterTrain()里处理，不能applyTraining");
@@ -1131,7 +1148,7 @@ bool Game::isLegal(Action action) const
   }
   else if (action.train == TRA_race)
   {
-    if (!canRace || turn <= 12 || turn >= 72)
+    if (!canRace || turn < 12 || turn >= 72)
     {
       return false;
     }
@@ -1162,18 +1179,21 @@ bool Game::isLegal(Action action) const
 
 float Game::getSkillScore() const
 {
-  return ptScoreRate * skillPt + skillScore;
+  return ptScoreRate * (skillPt + hintPt) + skillScore;
+}
+
+int Game::statusScore(int index) const
+{
+  const int target = fiveStatusTarget[index] > 0 ? fiveStatusTarget[index] : fiveStatusLimit[index];
+  const int capped = min<int>(fiveStatus[index], target);
+  return GameConstants::FiveStatusFinalScore[clamp(capped, 0, int(size(GameConstants::FiveStatusFinalScore)) - 1)];
 }
 
 int Game::finalScore() const
 {
   int total = 0;
   for (int i = 0; i < 5; i++)
-  {
-    const int target = fiveStatusTarget[i] > 0 ? fiveStatusTarget[i] : fiveStatusLimit[i];
-    const int capped = min<int>(fiveStatus[i], target);
-    total += GameConstants::FiveStatusFinalScore[clamp(capped, 0, int(size(GameConstants::FiveStatusFinalScore)) - 1)];
-  }
+    total += statusScore(i);
 
   total += getSkillScore();
   // Meet rewards are already in the five stats and skill score.
@@ -1279,9 +1299,17 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
   uaf_checkNewBuffAfterLevelGain();
   if (isRacing)//生涯比赛
   {
+    // Goal and URA stories pay their own rewards, without a free-race draw.
+    uaf_race_events::record(*this, uaf_race_events::projectedRank);
     if (turn < 72)
     {
-      runRace(3, 45);
+      // A goal race grants stats to all five attributes, without a free
+      // race's energy cost. Grade 0 keeps the legacy G1 estimate.
+      const int grade = raceGrades[turn];
+      int pt = 45;
+      if (turn == 11 || grade == 4) pt = 30;
+      else if (grade == 2 || grade == 3) pt = 35;
+      runRace(3, pt);
       addJiBan(6, 4);
     }
     //否则是ura比赛，在后面有单独的处理
@@ -1316,7 +1344,7 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
     double factor = double(rand() % 65536) / 65536 * 2;//剧本因子随机0~2倍
     for (int i = 0; i < 5; i++)
       addStatus(i, int(factor*zhongMaExtraBonus[i])); //剧本因子
-    skillPt += int((0.5 + 0.5 * factor) * zhongMaExtraBonus[5]);//乱七八糟技能的等效pt
+    hintPt += int((0.5 + 0.5 * factor) * zhongMaExtraBonus[5]);//乱七八糟技能的等效pt
 
     for (int i = 0; i < 5; i++)
       fiveStatusLimit[i] += zhongMaBlueCount[i] * 2; //属性上限--种马基础值。18蓝两次继承共加大约36上限，每次每个蓝因子+1上限，1200折半再乘2
@@ -1387,7 +1415,7 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
     double factor = double(rand() % 65536) / 65536 * 2;//剧本因子随机0~2倍
     for (int i = 0; i < 5; i++)
       addStatus(i, int(factor * zhongMaExtraBonus[i])); //剧本因子
-    skillPt += int((0.5 + 0.5 * factor) * zhongMaExtraBonus[5]);//乱七八糟技能的等效pt
+    hintPt += int((0.5 + 0.5 * factor) * zhongMaExtraBonus[5]);//乱七八糟技能的等效pt
 
     for (int i = 0; i < 5; i++)
       fiveStatusLimit[i] += zhongMaBlueCount[i] * 2; //属性上限--种马基础值。18蓝两次继承共加大约36上限，每次每个蓝因子+1上限，1200折半再乘2
@@ -1416,7 +1444,7 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
   else if (turn == 65)//心情+1，决死的觉悟hint+1
   {
     addMotivation(1);
-    skillPt += 5;//这个hint一般不点
+    hintPt += 5;//这个hint一般不点
   }
   else if (turn == 70)
   {
@@ -1509,98 +1537,173 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
   }
 }
 
-void Game::checkRandomEvents(std::mt19937_64& rand)
+namespace {
+// Internal stats use two units per displayed point above 1200. A penalty can
+// cross that boundary too, e.g. displayed 1202 - 5 becomes 1197.
+void eventStat(Game& game, int stat, int value)
 {
-  if (turn>=72)
-    return;//ura期间不会发生各种随机事件
+  int current = game.fiveStatus[stat];
+  int delta = Game::calculateRealStatusGain(current, value);
+  if (value < 0 && current > 1200)
+    delta -= min(-value, (current - 1200) / 2);
+  game.addStatus(stat, delta);
+}
 
-  //友人会不会解锁出行
-  if (lianghua_type != 0)
-  {
-    Person& p = persons[lianghua_personId];
-    assert(p.personType == PersonType_lianghuaCard);
-    if (p.friendOrGroupCardStage==1)
-    {
-      double unlockOutgoingProb = p.friendship >= 60 ?
-        GameConstants::FriendUnlockOutgoingProbEveryTurnHighFriendship :
-        GameConstants::FriendUnlockOutgoingProbEveryTurnLowFriendship;
-      if (randBool(rand, unlockOutgoingProb))//启动
-      {
-        handleFriendUnlock(rand);
-      }
+bool fixedStoryDay(int day)
+{
+  // Packet coordinates. Mandatory and optional races are not fixed stories.
+  return day == 25 || day == 31 || day == 35 || day == 49 ||
+         day == 51 || day == 55 || day == 59 || day == 72;
+}
+
+void scenarioReward(Game& game, uint64_t roll)
+{
+  // 207200. Three five-point gains, 0..4 = stats, 5 = PT, 6 = energy.
+  // Uniform proxy for the observed outcomes, not a server story weight table.
+  static constexpr int gains[][3] = {
+    {6,6,6}, {0,0,0}, {0,0,6}, {1,1,3}, {1,1,4}, {2,2,4}, {2,3,4},
+    {0,3,3}, {3,3,3}, {0,4,4}, {1,4,4}, {3,3,3}, {0,0,3}, {0,0,0},
+    {0,1,1}, {2,2,4}, {2,5,6}, {3,3,3}, {3,3,4}, {6,6,6}, {0,0,1},
+    {1,1,1}, {0,1,4}, {2,3,6}, {2,2,4}, {3,3,3}, {1,3,3}, {3,4,4}, {0,4,4}
+  };
+  int totals[7] = {};
+  for (int stat : gains[roll % size(gains)]) totals[stat] += 5;
+  for (int stat = 0; stat < 5; ++stat)
+    if (totals[stat]) eventStat(game, stat, totals[stat]);
+  game.skillPt += totals[5];
+  game.addVital(totals[6]);
+}
+
+void characterReward(Game& game, int day, uint64_t roll)
+{
+  // Conditional model from 45 complete careers (scripts/uaf_event_frequency.py).
+  // These are empirical subtype weights, not client-defined odds. Once-only
+  // effects leave the pool when observed. 7019 can recur. Unknown exact story
+  // effects use a representative gain until a real choice packet is available.
+  auto& mask = game.events.otherMask;
+  const int fan = day >= 13 && !(mask & 1) ? 22 : 0;
+  const int setback = day >= 13 && (mask & 14) != 14 ? 53 : 0;
+  const int needle = day >= 13 && !(mask & 16) ? 5 : 0;
+  const int guts = day >= 25 && !(mask & 32) ? 19 : 0;
+  const int head = day >= 25 && !(mask & 64) ? 15 : 0;
+  int draw = int(roll % (fan + setback + needle + guts + head + 41 + 88 + 228 + 16));
+  const int stat = (roll >> 32) % 5;
+  if ((draw -= fan) < 0) { // 10001
+    mask |= 1;
+    game.skillPt += 30;
+    game.addMotivation(1);
+  } else if ((draw -= setback) < 0) { // 10012, stories ending 517/518/519
+    int remaining[3], n = 0;
+    for (int bit : {2, 4, 8})
+      if (!(mask & bit)) remaining[n++] = bit;
+    const int bit = remaining[(roll >> 16) % n];
+    mask |= bit;
+    game.addMotivation(-1);
+    if (bit == 4) game.addVital(-10);
+    if (bit == 8) eventStat(game, stat, -5);
+  } else if ((draw -= needle) < 0) { // 7020, decline treatment (choice 5)
+    mask |= 16;
+    game.addVital(10);
+  } else if ((draw -= guts) < 0) { // 7022
+    mask |= 32;
+    game.addVital(15);
+    eventStat(game, 3, -5);
+    game.addMotivation(-1);
+  } else if ((draw -= head) < 0) { // 7023
+    mask |= 64;
+    eventStat(game, 4, -5);
+    game.addMotivation(-1);
+  } else if ((draw -= 41) < 0) { // 7019, small meal
+    game.addVital(10);
+    game.skillPt += 5;
+  } else {
+    eventStat(game, stat, draw < 88 ? 20 : 10);
+  }
+}
+} // namespace
+
+Game::Draw Game::checkRandomEvents(std::mt19937_64& rand)
+{
+  // Called before turn++: current zero-based turn 0 leads to packet day 2.
+  const int day = turn + 2;
+  if (day < 2 || day > 72 || (day >= 37 && day <= 40) || (day >= 61 && day <= 64))
+    return Draw::None;
+
+  // Event 7000 occurred alone, with a fixed story and alongside a normal draw.
+  // 10 / 2067 estimated exposed days in 45 finished runs, from debut onward.
+  const uint64_t extra = rand();
+  if (day >= 13 && !events.extraSeen && extra % 2067 < 10) {
+    events.extraSeen = true;
+    for (int stat = 0; stat < 5; ++stat) eventStat(*this, stat, 5);
+    skillPt += 30;
+  }
+  if (fixedStoryDay(day) || events.fixedTurns[day - 1]) return Draw::None;
+
+  // Consume the same random stream for paired event rollouts, even when one
+  // choice has exhausted a chain or declined the invitation.
+  const uint64_t invite = rand(), category = rand() % 100, target = rand(), reward = rand();
+  if (lianghua_type && !events.friendDeclined &&
+      (events.friendFirstTurn < 0 || day - 1 >= events.friendFirstTurn + 2)) {
+    const auto& p = persons[lianghua_personId];
+    // Empirical 1..24 invitation observations. The later dates use the same
+    // estimate. An invitation replaces the regular draw (including id 10002).
+    if (p.friendOrGroupCardStage == 1 &&
+        (p.friendship >= 60 ? invite % 471 < 108 : invite % 756 < 40)) {
+      handleFriendUnlock(rand);
+      return Draw::Invitation;
     }
   }
 
-  //模拟各种随机事件
-
-  //支援卡连续事件，随机给一个卡加5羁绊
-  if (randBool(rand, GameConstants::EventProb))
-  {
-    int card = rand() % 6;
-    addJiBan(card, 5);
-    //addAllStatus(4);
-    addStatus(rand() % 5, eventStrength);
-    skillPt += eventStrength;
-    printEvents("模拟支援卡随机事件：" + persons[card].cardParam.cardName + " 的羁绊+5，pt和随机属性+" + to_string(eventStrength));
-
-    //支援卡一般是前几个事件加心情
-    if (randBool(rand, 0.4 * (1.0 - turn * 1.0 / TOTAL_TURN)))
-    {
-      addMotivation(1);
-      printEvents("模拟支援卡随机事件：心情+1");
+  // Mutually exclusive probabilities, not independent Bernoulli checks.
+  // Model assumptions: 30/3/6/1/4/20 percent, remainder no event. An exhausted
+  // pool loses its mass to "none", with no synthetic replacement or reroll.
+  if (category < 40) {
+    const bool chain = category < 33;
+    const bool outside = (category >= 30 && category < 33) || category == 39;
+    if (outside) {
+      eventStat(*this, target % 5, 10); // Never grant deck bond for an off-deck story.
+      return chain ? Draw::OutsideChain : Draw::OutsideSingle;
     }
-    if (randBool(rand, 0.5))
-    {
-      addVital(10);
-      printEvents("模拟支援卡随机事件：体力+10");
+    auto& remaining = chain ? events.chainRemaining : events.singleRemaining;
+    int candidates[6], count = 0;
+    for (int i = 0; i < 6; ++i)
+      // Other friends and groups start with no random chain. Only a supplied
+      // remaining count or an explicit continuation can put one in the pool.
+      if (remaining[i] > 0 && (!chain || persons[i].personType != PersonType_lianghuaCard))
+        candidates[count++] = i;
+    if (!count) return Draw::None;
+    const int card = candidates[target % count];
+    --remaining[card];
+    if (chain && eventChain && eventChain->slot == card) {
+      eventChain->advance(*this, rand);
+    } else if (chain && deckEvents && deckEvents->apply(*this, card, remaining[card], rand)) {
+      // Already awarded this stage. Never add a generic event on top.
+    } else if (card == lianghua_personId) {
+      // 809044001 is Ryoka's one-off event, not an outing or chain stage.
+      addJiBan(card, 5);
+      eventStat(*this, 0, int(15 * lianghua_statusBonus));
+    } else {
+      // Generic future rewards only. Known continuations above use their exact
+      // branch effects and cannot receive this fallback in addition.
+      addJiBan(card, 5);
+      const int base = chain ? eventStrength : 10;
+      const int gain = base > 0 ? base * (100 + eventStatusBonus[card]) / 100 : base;
+      eventStat(*this, reward % 5, gain);
+      // eventStrength is a network feature, not spendable skill points.
     }
-    else if (randBool(rand, 0.03))
-    {
-      addVital(-10);
-      printEvents("模拟支援卡随机事件：体力-10");
-    }
-    if (randBool(rand, 0.03))
-    {
-      isPositiveThinking = true;
-      printEvents("模拟支援卡随机事件：获得“正向思考”");
-    }
+    return chain ? Draw::DeckChain : Draw::DeckSingle;
   }
-
-  //模拟马娘随机事件
-  if (randBool(rand, 0.1))
-  {
-    addAllStatus(3);
-    printEvents("模拟马娘随机事件：全属性+3");
+  if (category < 44) {
+    if (events.scenarioEvents >= 2) return Draw::None;
+    ++events.scenarioEvents;
+    scenarioReward(*this, reward);
+    return Draw::Scenario;
   }
-
-  //加体力
-  if (randBool(rand, 0.10))
-  {
-    addVital(5);
-    printEvents("模拟随机事件：体力+5");
+  if (category < 64) {
+    characterReward(*this, day, reward);
+    return Draw::Other;
   }
-
-  //加30体力（吃饭事件）,不敢吃饭了所以改成10体力
-  if (randBool(rand, 0.02))
-  {
-    addVital(10);
-    printEvents("模拟随机事件：体力+10");
-  }
-
-  //加心情
-  if (randBool(rand, 0.02))
-  {
-    addMotivation(1);
-    printEvents("模拟随机事件：心情+1");
-  }
-
-  //掉心情
-  if (randBool(rand, 0.04))
-  {
-    addMotivation(-1);
-    printEvents("模拟随机事件：\033[0m\033[33m心情-1\033[0m\033[32m");
-  }
-
+  return Draw::None;
 }
 
 void Game::applyTrainingAndNextTurn(std::mt19937_64& rand, Action action)
@@ -1611,7 +1714,7 @@ void Game::applyTrainingAndNextTurn(std::mt19937_64& rand, Action action)
   bool suc = applyTraining(rand, action);
   assert(suc && "Game::applyTrainingAndNextTurn选择了不合法的训练");
   std::fill_n(enabledTrainings, 5, true);
-  std::fill_n(uaf_frameLevelGain, 5, 0);
+  frame = {};
   canRace = true;
 
   checkEventAfterTrain(rand);

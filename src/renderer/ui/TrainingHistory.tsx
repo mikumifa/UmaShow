@@ -42,6 +42,9 @@ import RacePageLayout, {
 import AssetIcon from 'renderer/components/trainingHistory/AssetIcon';
 import SupportCardDetail from 'renderer/components/trainingHistory/SupportCardDetail';
 import TrainingEstimateCard from 'renderer/components/trainingHistory/TrainingEstimateCard';
+import UafEventDecisionCard, {
+  decisionSummary,
+} from 'renderer/components/trainingHistory/UafEventDecisionCard';
 import { loadUMDB, UMDB } from 'renderer/utils/umdb';
 import { motivationLabels } from 'umdb/UMDatabaseUtils';
 import { supportCardName } from 'renderer/utils/trainingHistorySupportCard';
@@ -827,7 +830,9 @@ function TrainingEntryCard({ entry }: { entry: TrainingHistoryTurnEntry }) {
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
         <div className="min-w-0 truncate whitespace-nowrap text-sm font-semibold text-amber-900">
           <span>
-            {storyName(entry.storyId)} / <DeltaText delta={entry.delta} />
+            {storyName(entry.storyId)}
+            {entry.uafEvent && ` / ${decisionSummary(entry)}`} /{' '}
+            <DeltaText delta={entry.delta} />
           </span>
         </div>
         <div className="shrink-0 text-xs text-amber-600">
@@ -836,6 +841,7 @@ function TrainingEntryCard({ entry }: { entry: TrainingHistoryTurnEntry }) {
       </summary>
       {open ? (
         <div className="mt-3 space-y-2 text-xs text-amber-900">
+          <UafEventDecisionCard entry={entry} storyName={storyName} />
           <DeltaSummary delta={entry.delta} />
           <div className="text-amber-700/80">
             {formatDate(entry.receivedAt)}

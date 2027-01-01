@@ -42,6 +42,10 @@ add_executable(UmaShowMonteCarloUAF ${UAF_SOURCES} NeuralNet/Model_onnx.cpp Sear
 add_executable(UAFGameTest EXCLUDE_FROM_ALL
   tests/GameTest.cpp NeuralNet/HandwrittenLogic.cpp NeuralNet/NNInput.cpp
   Search/SearchParam.cpp ${UAF_GAME_SOURCES})
+add_executable(UAFSupportTest EXCLUDE_FROM_ALL
+  tests/SupportTest.cpp Game/Protocol.cpp SupportCard/SupportCard.cpp ${UAF_GAME_SOURCES})
+target_compile_features(UAFSupportTest PRIVATE cxx_std_17)
+target_include_directories(UAFSupportTest PRIVATE "${UMAAI_EXTERNAL}")
 target_compile_features(UAFGameTest PRIVATE cxx_std_17)
 target_include_directories(UAFGameTest PRIVATE "${UMAAI_EXTERNAL}")
 target_compile_features(UmaShowMonteCarloUAF PRIVATE cxx_std_17)
@@ -53,13 +57,14 @@ target_link_libraries(UmaShowMonteCarloUAF PRIVATE
 
 if(MSVC)
   target_compile_options(UAFGameTest PRIVATE /utf-8 /Zc:__cplusplus)
+  target_compile_options(UAFSupportTest PRIVATE /utf-8 /Zc:__cplusplus)
   target_compile_options(UmaShowMonteCarloUAF PRIVATE /utf-8 /Zc:__cplusplus)
   set_target_properties(UmaShowMonteCarloUAF PROPERTIES
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
     INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 endif()
 
-set(UMASHOW_NATIVE_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/../../assets/native")
+set(UMASHOW_NATIVE_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/../../assets/native" CACHE PATH "UAF worker output")
 set_target_properties(UmaShowMonteCarloUAF PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${UMASHOW_NATIVE_OUTPUT}/$<0:>"
   BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")

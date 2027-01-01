@@ -15,6 +15,28 @@ ROOT = Path(__file__).resolve().parent.parent
 YEAR_OFFSETS = {1: (0,), 2: (24,), 3: (24, 48), 4: (48,)}
 
 
+def race_grade_calendar(programs: dict) -> dict:
+    """Compact domestic race options for the simulator, in zero-based turns."""
+    grades = {100: 1, 200: 2, 300: 3, 400: 4, 700: 4}
+    calendar = {}
+    for program in programs.values():
+        # Same freely selectable programs as buildPlanningCalendar. Replacement
+        # races, scenario events and career goals are handled separately.
+        if (program['baseId'] or program['programId'] >= 2000
+                or program['grade'] not in grades):
+            continue
+        for offset in YEAR_OFFSETS.get(program['permission'], ()):
+            turn = offset + (program['month'] - 1) * 2 + program['half'] - 1
+            if 12 <= turn < 72:
+                distances = calendar.setdefault(program['ground'], {})
+                races = distances.setdefault(program['distanceType'], set())
+                races.add((turn, grades[program['grade']], program['requiredFans']))
+    return {
+        ground: {distance: sorted(races) for distance, races in distances.items()}
+        for ground, distances in calendar.items()
+    }
+
+
 def generate(master: Path) -> dict:
     with sqlite3.connect(f"file:{master}?mode=ro", uri=True) as db:
         db.row_factory = sqlite3.Row
@@ -106,9 +128,18 @@ def generate(master: Path) -> dict:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--master', type=Path, default=ROOT / 'master.mdb')
-    parser.add_argument('--output', type=Path, default=ROOT / 'src/renderer/data/race_planner_data.json')
+    default_output = ROOT / 'src/renderer/data/race_planner_data.json'
+    parser.add_argument('--output', type=Path, default=default_output)
+    parser.add_argument('--grade-output', type=Path)
     args = parser.parse_args()
     data = generate(args.master.resolve())
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     print(f"Wrote {len(data['programs'])} programs and {len(data['routes'])} goal routes to {args.output}")
+    if args.grade_output or args.output.resolve() == default_output:
+        grade_output = args.grade_output or ROOT / 'src/constant/raceGradeCalendar.json'
+        grades = race_grade_calendar(data['programs'])
+        grade_output.parent.mkdir(parents=True, exist_ok=True)
+        grade_output.write_text(json.dumps(grades, separators=(',', ':')) + '\n',
+                                encoding='utf-8', newline='\n')
+        print(f"Wrote grade calendar to {grade_output}")

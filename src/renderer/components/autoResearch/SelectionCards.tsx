@@ -15,7 +15,8 @@ import {
   parentCompatibilityTitle,
   type ParentCompatibilityPreview,
 } from './successionCompatibility';
-import { Dashboard, FactorInfo, FactorSummary, SupportInfo } from './types';
+import { Dashboard, FactorInfo, FactorSummary } from './types';
+import type { BorrowableSupport } from './uafCareer';
 
 type RentalParentLike = Pick<
   Dashboard['parents'][number],
@@ -502,18 +503,22 @@ export const SupportChoiceCard = memo(function SupportChoiceCard({
   disabled,
   onSelect,
 }: {
-  support: SupportInfo;
+  support: BorrowableSupport;
   selected: boolean;
   disabled: boolean;
   onSelect: () => void;
 }) {
+  const level = support.borrowedLevel;
+  const title = level === undefined
+    ? support.name
+    : `${support.name} · Lv.${level || '?'} · 突破 ${support.limit_break_count}/4 · 经验 ${support.exp}`;
   return (
     <button
       type="button"
       onClick={onSelect}
       disabled={disabled}
-      title={support.name}
-      aria-label={`选择好友支援卡${support.name}`}
+      title={title}
+      aria-label={`选择好友支援卡${title}`}
       aria-pressed={selected}
       className={`relative aspect-square w-full min-w-0 overflow-hidden rounded-md border bg-gray-100 transition-ui disabled:cursor-not-allowed disabled:opacity-25 ${
         selected
@@ -526,6 +531,12 @@ export const SupportChoiceCard = memo(function SupportChoiceCard({
         alt={support.name}
         className="h-full w-full object-cover"
       />
+      {level !== undefined ? (
+        <span className="absolute inset-x-0 bottom-0 flex justify-evenly bg-black/75 text-[11px] font-semibold leading-4 tabular-nums text-white">
+          <span>Lv.{level || '?'}</span>
+          <span>{support.limit_break_count}破</span>
+        </span>
+      ) : null}
       {selected ? (
         <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm">
           <Check size={13} strokeWidth={3} />

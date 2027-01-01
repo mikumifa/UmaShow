@@ -8,6 +8,54 @@ import {
 } from './EventDetailRow';
 
 describe('event detail gain formatting', () => {
+  it('keeps UAF branch outcomes separate and recommends only the exact runtime event', () => {
+    const event = {
+      eventId: 830161001,
+      uafEventId: 5,
+      eventName: '测试',
+      options: [1, 2].map((choiceNumber) => ({
+        choiceNumber,
+        desp: '',
+        detail: '',
+        type: 'unknown' as const,
+      })),
+    };
+    const [first, second] = buildEventDetailRows(
+      [event, { ...event, uafEventId: 6 }],
+      {},
+      { storyId: event.eventId, eventId: 6, choice: 1 },
+    );
+    expect(first.options[0].gainList).toHaveLength(2);
+    expect(first.options[0].gainList[0]).toContain(
+      '实测 20.6%（34 次中 7 次）',
+    );
+    expect(first.options[0].gainList[0]).toContain('速度提升[5]');
+    expect(first.options[0].gainList[1]).toContain('速度提升[15]');
+    expect(first.panelNotice).toContain('游戏内点「i」');
+    expect(first.options[0].recommended).toBe(false);
+    expect(second.panelNotice).toContain('推荐第 1 项');
+    expect(second.options[0].recommended).toBe(true);
+    const [missing] = buildEventDetailRows(
+      [{ ...event, eventId: 999161001 }],
+      {},
+    );
+    expect(missing.options[0].gainList).toEqual(['本地暂无收益资料']);
+    const [updated] = buildEventDetailRows(
+      [
+        {
+          ...event,
+          uafRewards: {
+            1: [{ vital: 31, probability: 1 }],
+            2: [{ bond: 5, bond_chara_id: 1064 }],
+          },
+        },
+      ],
+      {},
+    );
+    expect(updated.options[0].gainList).toEqual(['体力提升[31]']);
+    expect(updated.panelNotice).toContain('已识别');
+  });
+
   it('aggregates numeric variants with the same result structure', () => {
     expect(
       aggregateEventGains([

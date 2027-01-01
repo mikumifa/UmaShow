@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('crypto');
 
 function findResourceTargets(directory) {
   if (!fs.existsSync(directory)) return [];
@@ -54,6 +55,18 @@ const requiredFiles = [
 ];
 
 resourceTargets.forEach(({ label, resourcesDir }) => {
+  if (/^(win|linux)(?:-[\w]+)?-unpacked$/.test(path.basename(label))) {
+    const native = path.join(resourcesDir, 'assets', 'native');
+    const model = path.join(native, 'UAF-V1-residual-frozen128.onnx');
+    const digest = createHash('sha256').update(fs.readFileSync(model)).digest('hex');
+    if (digest !== '1d6e3ace3b4e09620873faed60852002f51b507852a3e7eb8f26045ddf273fe4') {
+      throw new Error(`UAF 内置模型校验失败：${model}`);
+    }
+    const worker = path.basename(label).startsWith('win')
+      ? 'UmaShowMonteCarloUAF.exe'
+      : 'UmaShowMonteCarloUAF';
+    fs.accessSync(path.join(native, worker), fs.constants.R_OK);
+  }
   const asarUnpackedDir = path.join(resourcesDir, 'app.asar.unpacked');
   const missingFiles = requiredFiles.filter(
     (relativePath) => !fs.existsSync(path.join(asarUnpackedDir, relativePath)),

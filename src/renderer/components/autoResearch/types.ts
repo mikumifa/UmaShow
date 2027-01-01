@@ -221,6 +221,7 @@ export type SessionAccount = {
 export type Account = {
   id: string;
   uid: string;
+  viewerId?: string;
   label: string;
   source: string;
   accessKeyPreview: string;
@@ -884,6 +885,7 @@ export type CloudDailyConfig = {
 
 export type CloudConfigurationResponse = {
   success: boolean;
+  uaf_enabled?: boolean;
   career_configs: CloudCareerConfig[];
   presets?: Preset[];
   daily_config?: CloudDailyConfig | null;

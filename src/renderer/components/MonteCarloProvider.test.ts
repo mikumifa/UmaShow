@@ -156,6 +156,92 @@ describe('recommendation settings', () => {
     expect(settings.options.graphRootSelection).toBe('puct');
   });
 
+  it('keeps UAF tree settings independent of other scenarios', () => {
+    expect(normalizeUmaAiSettings(null).options).toMatchObject({
+      uafSearchMode: 'auto',
+      uafTreeBudget: 192,
+      uafTreeCandidates: 8,
+      uafTreeDepth: 8,
+    });
+    const settings = normalizeUmaAiSettings({
+      options: {
+        uafSearchMode: 'tree',
+        uafTreeBudget: 20,
+        uafTreeCandidates: 33,
+        uafTreeDepth: 3.6,
+        uafModelPath: '  test.onnx ',
+      },
+    });
+    expect(settings.options).toMatchObject({
+      uafSearchMode: 'tree',
+      uafTreeBudget: 64,
+      uafTreeCandidates: 16,
+      uafTreeDepth: 4,
+      uafModelPath: 'test.onnx',
+      modelPath: '',
+      graphSearchDepth: 5,
+    });
+  });
+
+  it('keeps eliminated actions out of the lead and separates tree and classic samples', () => {
+    const action = (id: number, value: number, treeFinalist: boolean) => ({
+      id,
+      label: String(id),
+      train: id,
+      type: 0,
+      overdrive: false,
+      searches: treeFinalist ? 20 : 1,
+      scoreMean: value,
+      scoreStdev: 20,
+      value,
+      deltaFromBest: 0,
+      treeFinalist,
+    });
+    const first = {
+      ok: true,
+      backend: 'onnx' as const,
+      scenarioId: 7,
+      options: { uafSearchMode: 'tree' as const },
+      searchStats: {
+        simulations: 42,
+        nodes: 28,
+        elapsedMs: 5,
+        maxDepth: 4,
+        terminal: 8,
+      },
+      actions: [
+        action(1, 36000, true),
+        action(2, 35000, true),
+        action(3, 38000, false),
+        action(4, 30000, false),
+      ],
+    };
+    const next = {
+      ...first,
+      searchStats: { ...first.searchStats, maxDepth: 3 },
+      actions: [
+        action(2, 35000, true),
+        action(4, 34000, true),
+        action(1, 32000, false),
+        action(3, 39000, false),
+      ],
+    };
+    const merged = mergeRecommendationResults(first, next);
+    expect(merged.bestActionId).toBe(1);
+    expect(merged.actions?.map((a) => a.id)).toEqual([1, 2, 4, 3]);
+    expect(merged.searchStats).toMatchObject({
+      simulations: 84,
+      nodes: 56,
+      terminal: 16,
+      maxDepth: 4,
+    });
+    const classic = {
+      ...first,
+      options: { uafSearchMode: 'classic' as const },
+    };
+    expect(mergeRecommendationResults(first, classic)).toBe(classic);
+  });
+
   it('merges additional samples into the current recommendation', () => {
     const merged = mergeRecommendationResults(
       {

@@ -32,7 +32,7 @@ import {
 import { dispatchAndroidBack } from 'renderer/utils/androidBack';
 import { type CharInfo, mergeCharInfo } from 'types/gameTypes';
 import { initialize, receive, monitor, type Status } from './bridge';
-import ArcMonitor from './ArcMonitor';
+import TrainingMonitor from './ArcMonitor';
 import 'tailwindcss/tailwind.css';
 import 'renderer/styles/typography.css';
 import 'renderer/styles/motion.css';
@@ -138,7 +138,7 @@ function Connection({ state }: { state: Status }) {
         </section>
       )}
       <section className="us-card us-settings">
-        <h2>凯旋门助手</h2>
+        <h2>凯旋门与 UAF 助手</h2>
         <button
           type="button"
           aria-pressed={settings.enabled}
@@ -214,7 +214,7 @@ function Connection({ state }: { state: Status }) {
         <ol>
           <li>在 LSPosed 中启用 UmaShow，勾选「闪耀！优俊少女」。</li>
           <li>关闭其他模块的数据转发，完全退出并重新启动游戏。</li>
-          <li>分屏打开 UmaShow，进入凯旋门育成或比赛结果页。</li>
+          <li>分屏打开 UmaShow，进入凯旋门、UAF 育成或比赛结果页。</li>
         </ol>
       </section>
     </div>
@@ -231,20 +231,18 @@ function Shell({ onMonitoring }: { onMonitoring: (active: boolean) => void }) {
   const [immersive, setImmersive] = useState(
     () => localStorage.getItem('umashow.fullscreen') !== 'off',
   );
-  const fullscreen =
-    immersive && pathname === '/' && info?.scenarioType === 'arc';
+  const supported =
+    info?.scenarioType === 'arc' || info?.scenarioType === 'uaf';
+  const fullscreen = immersive && pathname === '/' && supported;
   useEffect(() => {
     const update = () =>
       onMonitoring(
-        pathname === '/' &&
-          info?.scenarioType === 'arc' &&
-          !!state.game &&
-          !document.hidden,
+        pathname === '/' && supported && !!state.game && !document.hidden,
       );
     update();
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
-  }, [pathname, info?.scenarioType, state.game, onMonitoring]);
+  }, [pathname, supported, state.game, onMonitoring]);
   const toggleFullscreen = () => {
     localStorage.setItem('umashow.fullscreen', fullscreen ? 'off' : 'on');
     setImmersive(!fullscreen);
@@ -363,8 +361,9 @@ function Shell({ onMonitoring }: { onMonitoring: (active: boolean) => void }) {
             <Route
               path="/"
               element={
-                info?.scenarioType === 'arc' ? (
-                  <ArcMonitor
+                info && supported ? (
+                  <TrainingMonitor
+                    key={info.scenarioType}
                     info={info}
                     fullscreen={fullscreen}
                     connected={!!state.game}
@@ -375,9 +374,9 @@ function Shell({ onMonitoring }: { onMonitoring: (active: boolean) => void }) {
                     <Activity size={42} />
                     <h2>
                       {info
-                        ? '当前仅支持凯旋门'
+                        ? '支持凯旋门与 UAF'
                         : state.game
-                          ? '等待凯旋门育成'
+                          ? '等待凯旋门或 UAF 育成'
                           : '等待游戏连接'}
                     </h2>
                     <p>

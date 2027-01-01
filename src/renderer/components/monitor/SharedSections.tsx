@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Battery,
@@ -28,6 +28,7 @@ import {
 } from 'types/gameTypes';
 import type { NoteType } from 'renderer/components/scenarios/idolCup/NoteStyles';
 import { useMonteCarloRecommendation } from 'renderer/components/MonteCarloProvider';
+import { useUafEventRecommendation } from 'umashow/useUafEventRecommendation';
 import {
   type RankedRecommendation,
   rankRecommendationActions,
@@ -43,6 +44,11 @@ import {
 } from 'renderer/utils/arcRecommendation';
 import { getArcPotentialIconPath } from 'constant/arc';
 import autoResearchCatalog from '../../../../assets/data/auto_research_catalog.json';
+import {
+  matchesUafBoard,
+  uafTrainingPreview,
+} from '../scenarios/uaf/UafStatus';
+import PartnerBondCard from './PartnerBondCard';
 
 const MOTIVATION_BADGES: Record<number, { label: string; iconPath: string }> = {
   1: { label: '极差', iconPath: './icons/motivation/motivation_1.png' },
@@ -116,7 +122,8 @@ function RecommendationActivitiesCard({
     error,
   } = useMonteCarloRecommendation();
   const canAutoRefine = Boolean(
-    settings.enabled && capturedState?.scenarioId === 6,
+    settings.enabled &&
+      (capturedState?.scenarioId === 6 || capturedState?.scenarioId === 7),
   );
   const showRecommendationHeader = canAutoRefine;
   const alternatives = rankRecommendationActions(result)
@@ -128,7 +135,7 @@ function RecommendationActivitiesCard({
   let recommendationTitle = '等待计算当前行动选择。';
   let recommendationTone = 'border-indigo-200 bg-indigo-50 text-indigo-700';
   let RecommendationIcon = Bot;
-  if (busy) {
+  if (busy && !refining) {
     recommendationLabel = '正在计算';
     recommendationTitle = '正在更新当前回合推荐。';
     RecommendationIcon = Loader2;
@@ -143,9 +150,7 @@ function RecommendationActivitiesCard({
       result.predictedScore ?? 0,
     )}${alternatives ? `。备选：${alternatives}` : ''}`;
   }
-  let refinementLabel = canAutoRefine
-    ? '开启后会持续计算'
-    : '请先开启凯旋门推荐';
+  let refinementLabel = canAutoRefine ? '开启后会持续计算' : '请先开启育成推荐';
   if (suspended) {
     refinementLabel = '当前不需要计算，等待下一回合';
   } else if (autoRefine && !capturedState) {
@@ -554,39 +559,43 @@ export function VitalPanel({
   return (
     <div className="flex items-center gap-3 w-full">
       <section className="flex-1 bg-white p-3 rounded-xl shadow-sm border border-gray-200 flex flex-col gap-2">
-        {showVital && <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-green-600 font-bold shrink-0">
-            <Battery size={22} />
-            <span>体力</span>
+        {showVital && (
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-green-600 font-bold shrink-0">
+              <Battery size={22} />
+              <span>体力</span>
+            </div>
+
+            <div className="flex-1 relative h-5 bg-gray-200 rounded-full overflow-hidden border border-gray-300">
+              <div
+                className={`uma-progress-fill absolute top-0 left-0 h-full ${vitalBarClass}`}
+                style={{
+                  transform: `scaleX(${Math.max(0, Math.min(1, vitalPercent / 100))})`,
+                }}
+              />
+            </div>
+
+            <div className="text-base font-bold tabular-nums text-gray-700 shrink-0 min-w-[70px] text-right">
+              {charInfo.stats.vital.value}
+              <span className="text-caption text-gray-400 font-normal">
+                /{charInfo.stats.vital.max}
+              </span>
+            </div>
+
+            {motivationBadge ? (
+              <img
+                src={motivationBadge.iconPath}
+                alt={`干劲：${motivationBadge.label}`}
+                title={`干劲：${motivationBadge.label}`}
+                className="h-8 w-auto shrink-0 object-contain"
+              />
+            ) : null}
           </div>
+        )}
 
-          <div className="flex-1 relative h-5 bg-gray-200 rounded-full overflow-hidden border border-gray-300">
-            <div
-              className={`uma-progress-fill absolute top-0 left-0 h-full ${vitalBarClass}`}
-              style={{
-                transform: `scaleX(${Math.max(0, Math.min(1, vitalPercent / 100))})`,
-              }}
-            />
-          </div>
-
-          <div className="text-base font-bold tabular-nums text-gray-700 shrink-0 min-w-[70px] text-right">
-            {charInfo.stats.vital.value}
-            <span className="text-caption text-gray-400 font-normal">
-              /{charInfo.stats.vital.max}
-            </span>
-          </div>
-
-          {motivationBadge ? (
-            <img
-              src={motivationBadge.iconPath}
-              alt={`干劲：${motivationBadge.label}`}
-              title={`干劲：${motivationBadge.label}`}
-              className="h-8 w-auto shrink-0 object-contain"
-            />
-          ) : null}
-        </div>}
-
-        <div className={`flex min-h-5 items-center gap-2 ${showVital ? 'pl-8' : 'flex-wrap'}`}>
+        <div
+          className={`flex min-h-5 items-center gap-2 ${showVital ? 'pl-8' : 'flex-wrap'}`}
+        >
           <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
             {showEffects
               ? (charInfo.charaEffects ?? []).map((effect) => (
@@ -718,7 +727,9 @@ export function VitalPanel({
                       ) : null}
                       <span className="block whitespace-nowrap text-label font-semibold text-indigo-600">
                         {skill.discountedPoint}
-                        <span className="ml-0.5 text-caption font-medium">PT</span>
+                        <span className="ml-0.5 text-caption font-medium">
+                          PT
+                        </span>
                       </span>
                     </span>
                   </div>
@@ -752,12 +763,16 @@ export function TrainingEventsSection({
   compact?: boolean;
 }) {
   const { settings, capturedState, result } = useMonteCarloRecommendation();
+  const currentBoard =
+    charInfo.scenarioType === 'uaf'
+      ? matchesUafBoard(charInfo, capturedState)
+      : capturedState?.scenarioId !== 7;
   const activityRecommendations = useMemo(() => {
-    if (!settings.enabled || !capturedState) return [];
+    if (!settings.enabled || !capturedState || !currentBoard) return [];
     return rankRecommendationActions(result).filter(
       ({ action }) => action.train >= 5,
     );
-  }, [capturedState, result, settings.enabled]);
+  }, [capturedState, currentBoard, result, settings.enabled]);
   const requiredArcPurchaseReminders = useMemo(() => {
     if (!charInfo.arcData) return [];
     return requiredArcPotentialPurchaseReminders(
@@ -783,16 +798,19 @@ export function TrainingEventsSection({
       3,
     );
   }, [capturedState?.scenarioId, charInfo.arcData, result, settings.enabled]);
+  const eventAdvice = useUafEventRecommendation(charInfo);
   const eventDetailRows = buildEventDetailRows(
     charInfo.gameEvents,
     charInfo.eventDetails,
+    eventAdvice,
+    settings.enabled,
   );
 
   return (
     <>
       <section className={compact ? 'mt-0' : 'mt-4'}>
         <div
-          className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 ${
+          className={`grid grid-cols-2 sm:grid-cols-3 ${charInfo.scenarioType === 'uaf' ? 'xl:grid-cols-6' : 'md:grid-cols-6'} ${
             compact ? 'gap-2' : 'gap-4'
           }`}
         >
@@ -809,6 +827,17 @@ export function TrainingEventsSection({
                 command={cmd}
                 partnerStats={charInfo.partnerStats}
                 arcData={charInfo.arcData}
+                uafData={charInfo.uafData}
+                currentBoard={currentBoard}
+                uafPreview={
+                  charInfo.uafData
+                    ? uafTrainingPreview(
+                        charInfo.uafData,
+                        cmd,
+                        charInfo.commands,
+                      )
+                    : undefined
+                }
                 liveCommands={charInfo.liveCommands}
                 currentStats={charInfo.stats}
                 currentNoteStat={currentNoteStat}
@@ -819,11 +848,13 @@ export function TrainingEventsSection({
                 }
               />
             ))}
-          <RecommendationActivitiesCard
-            recommendations={activityRecommendations}
-            requiredPurchaseReminders={requiredArcPurchaseReminders}
-            recommendedPurchases={recommendedArcPurchases}
-          />
+          {currentBoard && (
+            <RecommendationActivitiesCard
+              recommendations={activityRecommendations}
+              requiredPurchaseReminders={requiredArcPurchaseReminders}
+              recommendedPurchases={recommendedArcPurchases}
+            />
+          )}
         </div>
       </section>
 
@@ -831,13 +862,63 @@ export function TrainingEventsSection({
         <section className="mt-2 space-y-3">
           {eventDetailRows.map((row) => (
             <EventDetailRow
-              key={row.eventId}
+              key={row.uafEventId || row.eventId}
               eventName={row.eventName}
+              panelNotice={row.panelNotice}
               options={row.options}
             />
           ))}
         </section>
       )}
     </>
+  );
+}
+
+export function TrainingMonitor({
+  charInfo,
+  children,
+  onTrainingHoverChange,
+}: {
+  charInfo: CharInfo;
+  children: ReactNode;
+  onTrainingHoverChange?: (commandId: number | null) => void;
+}) {
+  const [showPartnerBonds, setShowPartnerBonds] = useState(() => {
+    try {
+      return (
+        localStorage.getItem('monitorDashboard.showPartnerBonds') !== 'false'
+      );
+    } catch {
+      return true;
+    }
+  });
+  const changePartnerBonds = (visible: boolean) => {
+    setShowPartnerBonds(visible);
+    try {
+      localStorage.setItem(
+        'monitorDashboard.showPartnerBonds',
+        String(visible),
+      );
+    } catch {
+      // Keep the switch usable when storage is unavailable.
+    }
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <VitalPanel
+        charInfo={charInfo}
+        showPartnerBonds={showPartnerBonds}
+        onPartnerBondsChange={changePartnerBonds}
+      />
+      {showPartnerBonds && (
+        <PartnerBondCard partnerStats={charInfo.partnerStats} />
+      )}
+      {children}
+      <TrainingEventsSection
+        charInfo={charInfo}
+        compact
+        onTrainingHoverChange={onTrainingHoverChange}
+      />
+    </div>
   );
 }

@@ -18,6 +18,8 @@ export interface Data {
   live_data_set?: LiveDataSet | null;
   venus_data_set?: Record<string, unknown> | null;
   arc_data_set?: Record<string, unknown> | null;
+  sport_data_set?: Record<string, unknown> | null;
+  sport_data_set_load?: Record<string, unknown> | null;
   single_mode_load_common?: Partial<Data> | null;
 }
 export interface CommandResult {
@@ -136,6 +138,7 @@ export interface SupportCardArray {
   support_card_id: number;
   limit_break_count: number;
   exp: number;
+  level?: number;
   owner_viewer_id: number;
 }
 

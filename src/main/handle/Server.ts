@@ -71,17 +71,21 @@ export async function startExpressServer(
           // Start monitor/event extraction before optional consumers. A
           // failure in recommendation-state capture must never prevent the
           // same packet's event state from reaching the renderer.
-          const coreInfoTask = extractCoreInfo(decoded, _mainWindow).catch(
-            (error: unknown) => {
-              const message =
-                error instanceof Error ? error.message : String(error);
-              console.error(error);
-              _mainWindow.webContents.send('server-log', {
-                type: 'Error',
-                message: `核心信息处理失败: ${message}`,
-              });
-            },
-          );
+          const coreInfoTask = extractCoreInfo(
+            decoded,
+            _mainWindow,
+            packetType,
+            req.get('X-Umamusume-Base-Url'),
+            req.get('X-Umamusume-Viewer-Id') || req.get('ViewerID'),
+          ).catch((error: unknown) => {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            console.error(error);
+            _mainWindow.webContents.send('server-log', {
+              type: 'Error',
+              message: `核心信息处理失败: ${message}`,
+            });
+          });
           if (packetType === 'request') {
             captureAutoResearchCredentials(decoded, _mainWindow, {
               sid: req.get('X-Umamusume-Sid') || req.get('SID'),

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { CharInfo } from 'types/gameTypes';
+import { TrainingEventsSection } from 'renderer/components/monitor/SharedSections';
 import ArcMonitor from './ArcMonitor';
 
 const mockRecommendation = jest.fn();
@@ -13,6 +14,94 @@ jest.mock('renderer/utils/umdb', () => ({
     charaName: () => '伙伴甲',
   },
 }));
+
+test.each(['compact', 'desktop'])(
+  'UAF %s offers local advice on the active event only',
+  async (mode) => {
+    const previous = window.electron;
+    const analyze = jest
+      .fn()
+      .mockResolvedValue({ ok: true, eventScores: [15, 25] });
+    Object.defineProperty(window, 'electron', {
+      value: { monteCarlo: { analyze } },
+      configurable: true,
+    });
+    const cardId = [301544, 301614, 301884, 301724, 301474, 301604];
+    const event = {
+      eventId: 999154002,
+      uafEventId: 72,
+      eventName: '本地推演测试',
+      options: [1, 2].map((choiceNumber) => ({
+        choiceNumber,
+        desp: '',
+        detail: '',
+        type: 'unknown',
+      })),
+      uafRewards: {
+        1: [{ vital: 5, probability: 1 }],
+        2: [{ vital: 10, probability: 1 }],
+      },
+      uafBoard: {
+        turn: 9,
+        cardId,
+        persons: cardId.map(() => ({ friendship: 60 })),
+      },
+    };
+    const info = {
+      scenarioType: 'uaf',
+      gameStats: { turn: 10 },
+      gameEvents: [event],
+      partnerStats: [],
+      commands: [],
+      stats: { vital: { value: 50, max: 100 } },
+    } as unknown as CharInfo;
+    const makeView = (data: CharInfo) =>
+      mode === 'compact' ? (
+        <ArcMonitor info={data} connected fullscreen toggle={jest.fn()} />
+      ) : (
+        <TrainingEventsSection charInfo={data} />
+      );
+    try {
+      mockRecommendation.mockReturnValue({ settings: { enabled: false } });
+      const { rerender } = render(makeView(info));
+      expect(screen.getByText(/启用育成推荐后/)).toBeTruthy();
+      expect(analyze).not.toHaveBeenCalled();
+      let release!: () => void;
+      const stopped = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      mockRecommendation.mockReturnValue({
+        settings: { enabled: true },
+        waitForWorkerStops: () => stopped,
+      });
+      rerender(makeView(info));
+      expect(analyze).not.toHaveBeenCalled();
+      release();
+      expect(await screen.findByText(/本地推演推荐第 2 项/)).toBeTruthy();
+      expect(analyze).toHaveBeenCalledTimes(1);
+      rerender(
+        makeView({
+          ...info,
+          gameEvents: [
+            {
+              ...info.gameEvents[0],
+              uafEventId: 73,
+              uafRewards: undefined,
+              uafBoard: undefined,
+            },
+          ],
+        }),
+      );
+      expect(screen.queryByText(/本地推演推荐第/)).toBeNull();
+      expect(screen.getByText(/在游戏内点「i」/)).toBeTruthy();
+    } finally {
+      Object.defineProperty(window, 'electron', {
+        value: previous,
+        configurable: true,
+      });
+    }
+  },
+);
 
 test('training shows partners and scenario bonuses without expanding a row', () => {
   mockRecommendation.mockReturnValue({ settings: { enabled: false } });
@@ -94,10 +183,10 @@ test('only the training tab shows compact event outcomes and shared gains appear
   expect(screen.getByText('或')).toBeTruthy();
   expect(screen.getByText('-5')).toBeTruthy();
   expect(screen.queryByText('等待可计算的训练回合')).toBeNull();
-  for (const name of ['成员', '羁绊与技能']) {
+  ['成员', '羁绊与技能'].forEach((name) => {
     fireEvent.click(screen.getByRole('button', { name }));
     expect(screen.queryByText('小栗帽惹人喜爱事件')).toBeNull();
-  }
+  });
   fireEvent.click(screen.getByRole('button', { name: '训练' }));
   expect(screen.getByText('小栗帽惹人喜爱事件')).toBeTruthy();
 });

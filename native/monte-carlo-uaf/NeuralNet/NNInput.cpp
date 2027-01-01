@@ -220,7 +220,6 @@ void SupportCard::getCardParamNNInputV1(float* buf, const Game& game) const
   else if (uniqueEffectType == 18)//佐岳
   {
     bufUniqueType[18] = 1.0;
-    assert(false && "本ai不支持非剧本友人卡");
   }
   else if (uniqueEffectType == 19)//凉花
   {
@@ -265,7 +264,7 @@ void SupportCard::getCardParamNNInputV1(float* buf, const Game& game) const
       writeUniqueEffect(uniqueEffectParam[2], uniqueEffectParam[3]);
     }
   }
-  else
+  else if (uniqueEffectType != 22) // No V1 feature for 30207, matching uaf_cards.py.
   {
     assert(false && "NNInput:未知固有");
   }
@@ -275,7 +274,8 @@ void SupportCard::getCardParamNNInputV1(float* buf, const Game& game) const
 void Person::getCardNNInputV1(float* buf, const Game& game, int index) const
 {
 
-  assert(personType >= 1 && personType <= 6 && "只有支援卡调用此函数，理事长记者等在全局参数里");
+  assert(personType == PersonType_card || personType == PersonType_lianghuaCard ||
+         personType == PersonType_otherFriend || personType == PersonType_groupCard);
 
   for (int ch = 0; ch < NNINPUT_CHANNELS_PERSON_V1 + NNINPUT_CHANNELS_CARD_V1; ch++)
     buf[ch] = 0;
@@ -346,7 +346,7 @@ void Game::getNNInputV1(float* buf, const SearchParam& param) const
 
   //赛程
   for (int i = 0; i < TOTAL_TURN; i++)
-    buf[c + i] = isRacingTurn[i] ? 1.0 : 0.0;
+    buf[c + i] = isRacingTurn[i] || reservedRaces[i] ? 1.0 : 0.0;
   c += TOTAL_TURN;
 
   for (int i = 0; i < 5; i++)
@@ -551,7 +551,7 @@ void Game::getNNInputV1(float* buf, const SearchParam& param) const
   }
   for (int i = 0; i < 5; i++)
   {
-    buf[c] = uaf_trainLevelGain[i] * 0.2;
+    buf[c] = rankGain(i) * 0.2;
     c++;
   }
   for (int i = 0; i < 5; i++)
@@ -676,7 +676,7 @@ void Game::getNNInputV2(float* buf, const SearchParam& param) const
   const int reset = turn < 12 ? 11 : meet;
   for (int t = turn + 1; t < TOTAL_TURN; ++t)
   {
-    if (isRacingTurn[t]) career[13] += 0.1f;
+    if (isRacingTurn[t] || reservedRaces[t]) career[13] += 0.1f;
     else {
       career[10] += 1.f / TOTAL_TURN;
       if (required && t <= meet) career[11] += 1.f / 24;

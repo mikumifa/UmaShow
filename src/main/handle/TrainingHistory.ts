@@ -11,6 +11,7 @@ import {
   TrainingHistoryRecord,
   TrainingHistorySummary,
   TrainingHistoryTurnDelta,
+  TrainingHistoryTurnEntry,
   TrainingHistoryTurnSnapshot,
   TrainingHistoryTurn,
 } from 'types/gameTypes';
@@ -28,6 +29,25 @@ const RECORD_META_FILE_SUFFIX = '.meta.json';
 const RECORD_PACKET_LOG_SUFFIX = '.jsonl';
 
 const liveRecordCache = new Map<string, TrainingHistoryRecord>();
+
+type ServerHistorySummary = TrainingHistorySummary & {
+  presetSnapshot?: { scenario_id?: number | string };
+};
+
+function isImportedUaf(summary?: ServerHistorySummary) {
+  return Number(summary?.presetSnapshot?.scenario_id) === 7;
+}
+
+function refreshAnalysis(record: TrainingHistoryRecord) {
+  const analysis = buildTrainingHistoryAnalysis(record);
+  // Server metadata, including the AI preset, cannot be rebuilt from packets.
+  record.summary = { ...record.summary, ...analysis.summary };
+  record.analysis = {
+    ...record.analysis,
+    ...analysis,
+    summary: record.summary,
+  };
+}
 
 function ensureTrainingHistoryDir() {
   if (!fs.existsSync(TRAINING_HISTORY_DIR)) {
@@ -175,11 +195,7 @@ function readRecord(file: string): TrainingHistoryRecord | null {
       record.analysis?.version !== ANALYSIS_VERSION
       && Array.isArray(record.packets)
     ) {
-      record.analysis = buildTrainingHistoryAnalysis(record);
-      record.summary = {
-        ...record.analysis.summary,
-        updatedAt: record.updatedAt,
-      };
+      refreshAnalysis(record);
       fs.writeFileSync(file, JSON.stringify(record, jsonReplacer, 2), 'utf-8');
     }
     return applyFavorite(record);
@@ -330,11 +346,7 @@ function materializeRecord(id: string): TrainingHistoryRecord | null {
     fullPath: recordPath(id),
     packets,
   };
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt: record.updatedAt,
-  };
+  refreshAnalysis(record);
   writeRecord(record);
   writeRecordSummary(record);
   liveRecordCache.set(id, record);
@@ -361,7 +373,7 @@ function migrateAllLegacyRecords() {
 }
 
 function normalizeSingleModeData(data: Record<string, any>) {
-  const common = data.single_mode_load_common;
+  const common = data.single_mode_load_common ?? data.single_mode_start_common;
   if (!common || typeof common !== 'object') {
     return data;
   }
@@ -382,7 +394,14 @@ function normalizeSingleModeData(data: Record<string, any>) {
 
 function getPacketData(packet: TrainingHistoryPacket) {
   const payload = packet.payload as any;
-  if (!isUMASingleModelResponse(payload)) return null;
+  if (
+    !isUMASingleModelResponse(payload) &&
+    !(
+      typeof payload?.response_code === 'number' &&
+      payload.data?.single_mode_start_common?.chara_info
+    )
+  )
+    return null;
   return normalizeSingleModeData(payload.data as Record<string, any>);
 }
 
@@ -527,6 +546,45 @@ function hasMeaningfulDelta(delta: TrainingHistoryTurnDelta | null) {
   );
 }
 
+type PendingEvent = {
+  id: string;
+  entry: Extract<TrainingHistoryTurnEntry, { type: 'event' }>;
+};
+
+function isEventCheck(packet: TrainingHistoryPacket) {
+  return (
+    !!packet.uafEvent || /(?:^|\/)check_event\/?$/.test(packet.endpoint ?? '')
+  );
+}
+
+function resolveUafEvent(
+  pending: PendingEvent[],
+  packet: TrainingHistoryPacket,
+  before: TrainingHistoryTurnSnapshot | null,
+  after: TrainingHistoryTurnSnapshot,
+) {
+  const request = packet.request ?? {};
+  const storyId = packet.uafEvent?.story_id ?? request.story_id;
+  const eventId = request.event_id ?? packet.uafEvent?.event_id;
+  const matches = pending.filter(
+    ({ id, entry }) =>
+      (eventId == null || id === String(eventId)) &&
+      (storyId == null || entry.storyId === Number(storyId)),
+  );
+  // Old recordings omitted event_id. Never guess the order of multiple choices.
+  if (matches.length !== 1) return;
+  const { entry } = matches[0];
+  pending.splice(pending.indexOf(matches[0]), 1);
+  entry.delta = buildDelta(before, after);
+  const number = Number(request.choice_number ?? packet.uafEvent?.number);
+  if (!Number.isInteger(number) || number < 0) return;
+  if (packet.uafEvent?.number === number) {
+    entry.uafEvent = packet.uafEvent;
+  } else if (number > 0) {
+    entry.uafEvent = { number, reason: 'event_recorded' };
+  }
+}
+
 export function buildTrainingHistoryAnalysis(
   record: Pick<TrainingHistoryRecord, 'packets' | 'updatedAt'>,
 ): TrainingHistoryAnalysis {
@@ -540,17 +598,16 @@ export function buildTrainingHistoryAnalysis(
   const packetTurns = new Map<number, number>();
   const packetPayloads = new Map<number, any>();
   const turnsByNumber = new Map<number, TrainingHistoryTurn>();
+  let uaf = false;
 
   record.packets.forEach((packet, packetIndex) => {
     const payload = packet.payload as any;
-    if (isUMASingleModelResponse(payload)) {
-      viewerId = payload.data_headers.viewer_id ?? viewerId;
-    }
-
     const data = getPacketData(packet);
     const chara = data?.chara_info;
     if (!chara) return;
 
+    if (Number(chara.scenario_id) === 7 || packet.uafEvent) uaf = true;
+    viewerId = payload.data_headers?.viewer_id ?? viewerId;
     singleModeCharaId = chara.single_mode_chara_id ?? singleModeCharaId;
     cardId = chara.card_id ?? cardId;
     rarity = chara.rarity ?? rarity;
@@ -567,6 +624,9 @@ export function buildTrainingHistoryAnalysis(
     }));
   });
 
+  const trackEvents = uaf && record.packets.some(isEventCheck);
+  let pending: PendingEvent[] = [];
+  let lastSnapshot: TrainingHistoryTurnSnapshot | null = null;
   record.packets.forEach((packet, packetIndex) => {
     const data = packetPayloads.get(packetIndex);
     const snapshot = packetSnapshots.get(packetIndex);
@@ -578,6 +638,10 @@ export function buildTrainingHistoryAnalysis(
       snapshot,
       entries: [],
     };
+
+    const checked = trackEvents && isEventCheck(packet);
+    if (checked) resolveUafEvent(pending, packet, lastSnapshot, snapshot);
+    lastSnapshot = snapshot;
 
     if (hasCommandResult(data.command_result)) {
       const previousData = packetPayloads.get(packetIndex - 1);
@@ -597,24 +661,44 @@ export function buildTrainingHistoryAnalysis(
       });
     }
 
-    const rawEvents = data.unchecked_event_array ?? [];
-
-    rawEvents.forEach((event: any) => {
-      turn.entries.push({
+    // check_event may return the remaining queue or omit it entirely. Keep
+    // the original event row and attach each result to that row only once.
+    const nextPending: PendingEvent[] = [];
+    const rawEvents = Array.isArray(data.unchecked_event_array)
+      ? data.unchecked_event_array
+      : null;
+    rawEvents?.forEach((event: any) => {
+      const id = String(event?.event_id ?? '');
+      const existing =
+        id &&
+        pending.find(
+          (row) => row.id === id && row.entry.storyId === event?.story_id,
+        );
+      if (existing) {
+        nextPending.push(existing);
+        return;
+      }
+      const entry: PendingEvent['entry'] = {
         type: 'event',
         packetIndex,
         receivedAt: packet.receivedAt,
         event,
         storyId: event?.story_id,
-        delta: buildDelta(
-          snapshot,
-          packetSnapshots.get(packetIndex + 1) ?? null,
-        ),
-      });
+        delta: trackEvents
+          ? null
+          : buildDelta(snapshot, packetSnapshots.get(packetIndex + 1) ?? null),
+      };
+      turn.entries.push(entry);
+      if (trackEvents) nextPending.push({ id, entry });
     });
+    if (trackEvents && rawEvents) pending = nextPending;
     const previousData = packetPayloads.get(packetIndex - 1);
 
-    if (!hasExplicitTurnEntry(data) && !hasExplicitTurnEntry(previousData)) {
+    if (
+      !checked &&
+      !hasExplicitTurnEntry(data) &&
+      !hasExplicitTurnEntry(previousData)
+    ) {
       const delta = buildDelta(
         packetSnapshots.get(packetIndex - 1) ?? null,
         snapshot,
@@ -658,11 +742,7 @@ export function buildTrainingHistoryAnalysis(
 }
 
 function recomputeRecord(record: TrainingHistoryRecord) {
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt: record.updatedAt,
-  };
+  refreshAnalysis(record);
   writeRecord(record);
   writeRecordSummary(record);
   liveRecordCache.set(record.id, record);
@@ -677,7 +757,7 @@ function trimRecords() {
     .filter((record): record is TrainingHistoryRecord => !!record)
     .map((record) => applyFavorite(record, favoriteIds))
     .filter((record): record is TrainingHistoryRecord => !!record)
-    .filter((record) => !record.favorite)
+    .filter((record) => !record.favorite && !isImportedUaf(record.summary))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
   records.slice(config.maxCachedRuns).forEach((record) => {
@@ -716,6 +796,35 @@ function packetFingerprint(packet: TrainingHistoryPacket) {
   );
 }
 
+export function mergeTrainingHistoryPackets(
+  existing: TrainingHistoryPacket[],
+  incoming: TrainingHistoryPacket[],
+) {
+  const seen = new Map<string, TrainingHistoryPacket>();
+  [...existing, ...incoming]
+    .sort(
+      (left, right) =>
+        Number(left.receivedAt || 0) - Number(right.receivedAt || 0) ||
+        Number(left.sequence || 0) - Number(right.sequence || 0),
+    )
+    .forEach((packet) => {
+      const fingerprint = packetFingerprint(packet);
+      const duplicate = seen.get(fingerprint);
+      if (duplicate) {
+        if (!duplicate.uafEvent && packet.uafEvent) {
+          duplicate.uafEvent = packet.uafEvent;
+        }
+        return;
+      }
+      seen.set(fingerprint, {
+        ...packet,
+        sequence: seen.size,
+        receivedAt: Number(packet.receivedAt || Date.now()),
+      });
+    });
+  return Array.from(seen.values());
+}
+
 export function importRemoteTrainingHistory(
   incoming: RemoteTrainingHistory,
 ): TrainingHistoryRecord {
@@ -735,24 +844,18 @@ export function importRemoteTrainingHistory(
   }
 
   const existing = materializeRecord(id);
-  const mergedPackets: TrainingHistoryPacket[] = [];
-  const seen = new Set<string>();
-  [...(existing?.packets || []), ...incomingPackets]
-    .sort(
-      (left, right) =>
-        Number(left.receivedAt || 0) - Number(right.receivedAt || 0) ||
-        Number(left.sequence || 0) - Number(right.sequence || 0),
+  if (
+    !existing &&
+    [recordPath(id), recordMetaPath(id), recordPacketLogPath(id)].some((file) =>
+      fs.existsSync(file),
     )
-    .forEach((packet) => {
-      const fingerprint = packetFingerprint(packet);
-      if (seen.has(fingerprint)) return;
-      seen.add(fingerprint);
-      mergedPackets.push({
-        ...packet,
-        sequence: mergedPackets.length,
-        receivedAt: Number(packet.receivedAt || Date.now()),
-      });
-    });
+  ) {
+    throw new Error('本地育成历史无法完整读取，已保留原文件并停止导入');
+  }
+  const mergedPackets = mergeTrainingHistoryPackets(
+    existing?.packets || [],
+    incomingPackets,
+  );
 
   const incomingMeta = incoming.meta || {};
   const [viewerId, singleModeCharaId] = id.split('_').map(Number);
@@ -783,9 +886,11 @@ export function importRemoteTrainingHistory(
     favorite: getFavoriteIdSet().has(id),
     status: String(incomingMeta.status || existing?.status || ''),
     summary:
-      existing?.summary ||
-      (incomingMeta.summary as TrainingHistorySummary | undefined) ||
-      fallbackSummary,
+      existing &&
+      isImportedUaf(existing.summary) &&
+      !isImportedUaf(incomingMeta.summary)
+        ? existing.summary
+        : { ...fallbackSummary, ...existing?.summary, ...incomingMeta.summary },
     analysis:
       existing?.analysis ||
       (incomingMeta.analysis as TrainingHistoryAnalysis | undefined) || {
@@ -795,16 +900,12 @@ export function importRemoteTrainingHistory(
       },
     packets: mergedPackets,
   };
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt,
-  };
+  refreshAnalysis(record);
   writePacketsToJsonl(recordPacketLogPath(id), mergedPackets);
   writeRecordSummary(record);
   deleteMaterializedRecord(id);
   liveRecordCache.set(id, record);
-  trimRecords();
+  if (!isImportedUaf(record.summary)) trimRecords();
   return toClientRecord(record);
 }
 
@@ -873,11 +974,7 @@ export function handleTrainingHistoryInfo(
   packet.sequence = record.packets.length;
   record.updatedAt = now;
   record.packets.push(packet);
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt: now,
-  };
+  refreshAnalysis(record);
 
   try {
     appendPacketToJsonl(recordPacketLogPath(id), packet);
@@ -953,7 +1050,9 @@ export function handleTrainingHistoryList(ipcMain: IpcMain) {
       const record = readSummaryRecordById(id) ?? materializeRecord(id);
       if (!record) return null;
       record.favorite = favoriteIds.has(id);
-      liveRecordCache.set(id, record);
+      // A summary has no packets. Keep any complete in-memory record intact.
+      const cached = liveRecordCache.get(id);
+      if (cached) cached.favorite = record.favorite;
       trimRecords();
       return toClientRecord(record);
     },

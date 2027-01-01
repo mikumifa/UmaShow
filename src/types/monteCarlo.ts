@@ -1,5 +1,10 @@
 export type MonteCarloOptions = {
   modelPath?: string;
+  uafModelPath?: string;
+  uafSearchMode?: 'auto' | 'tree' | 'classic';
+  uafTreeBudget?: number;
+  uafTreeCandidates?: number;
+  uafTreeDepth?: number;
   seed?: number;
   searchSingleMax?: number;
   searchTotalMax?: number;
@@ -46,10 +51,18 @@ export type MonteCarloActionResult = {
   buyPt10?: boolean;
   buyFriend20?: boolean;
   buyVital20?: boolean;
+  xiangtanType?: number;
+  trainValue?: number[];
+  trainVitalChange?: number;
+  failRate?: number;
+  uafTrainLevelGain?: number[];
+  prior?: number;
+  treeFinalist?: boolean;
 };
 
 export type MonteCarloResult = {
   ok: boolean;
+  eventScores?: number[];
   id?: string;
   error?: string;
   turn?: number;
@@ -59,7 +72,7 @@ export type MonteCarloResult = {
   bestAction?: string;
   bestValue?: number;
   predictedScore?: number;
-  backend?: 'builtin' | 'graph';
+  backend?: 'builtin' | 'graph' | 'onnx';
   modelLoaded?: boolean;
   modelPath?: string;
   resolvedModelPath?: string;
@@ -69,6 +82,8 @@ export type MonteCarloResult = {
     simulations: number;
     nodes: number;
     elapsedMs: number;
+    maxDepth?: number;
+    terminal?: number;
   };
   actions?: MonteCarloActionResult[];
   options?: MonteCarloOptions;

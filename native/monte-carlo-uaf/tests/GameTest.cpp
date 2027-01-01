@@ -41,16 +41,19 @@ void linksAndCamp()
   CHECK(game.trainValue[TRA_speed][TRA_stamina] == 1);
 
   game.uaf_xiangtanRemain = 1;
-  game.uaf_frameLevelGain[TRA_wiz] = 7;
+  game.frame.levelGains[TRA_wiz] = 7;
   game.xiangtanAndRecalculate(XT_rb, false);
   CHECK(game.uaf_xiangtanRemain == 0);
   CHECK(game.uaf_trainLevelGain[TRA_wiz] == 7);
   CHECK(game.trainVitalChange[TRA_speed] == -18);
   CHECK(game.trainValue[TRA_speed][TRA_speed] == 15); // floor(12 * 1.30)
 
-  game.turn = 36; // First camp, regardless of the five sports' actual ranks.
+  game.turn = 36; // Camp sets the main base to level 5, not the linked sport.
   game.calculateTrainingValue();
   CHECK(game.trainValue[TRA_speed][TRA_speed] == 22); // floor(16 * 1.40)
+  CHECK(game.trainValue[TRA_speed][TRA_stamina] == 1);
+  game.uaf_trainingLevel[0][TRA_stamina] = 50;
+  game.calculateTrainingValue();
   CHECK(game.trainValue[TRA_speed][TRA_stamina] == 3);
   CHECK(game.trainVitalChange[TRA_speed] == -18);
 }
@@ -185,7 +188,7 @@ void previewFeatures()
   // blue gains 15 ranks, qualifies 3 sports and crosses the 50-rank heat.
   const int blue[] = {9, 8, 9, 10, 10};
   std::copy_n(blue, 5, game.uaf_trainingLevel[0]);
-  for (int i = 0; i < 5; ++i) game.uaf_frameLevelGain[i] = i + 1;
+  for (int i = 0; i < 5; ++i) game.frame.levelGains[i] = i + 1;
   game.uaf_xiangtanRemain = 2;
   game.calculateTrainingValue();
   std::array<float, NNINPUT_CHANNELS_V1> v1;
@@ -228,7 +231,7 @@ void previewFeatures()
 
   game.turn = 76;
   game.uaf_trainingLevel[0][0] = 99;
-  game.uaf_frameLevelGain[0] = 7;
+  game.frame.levelGains[0] = 7;
   game.calculateTrainingValue();
   encode();
   CHECK(allBlue[11] == 0.1f && allBlue[16] == 0 && allBlue[17] == 1);

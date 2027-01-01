@@ -1,14 +1,19 @@
 import type { GameEvent, StoryDetail } from 'types/gameTypes';
+import { uafStoryDetail } from 'constant/uafEventData';
+import { uafMenuOutcomes } from 'constant/uafRaceEvents';
 
 export type EventDetailOption = {
   option: string;
   gainList: string[];
   resultIndex?: number;
+  recommended?: boolean;
 };
 
 export type EventDetailData = {
   eventId: number;
   eventName: string;
+  uafEventId?: number;
+  panelNotice?: string;
   options: EventDetailOption[];
 };
 
@@ -332,10 +337,52 @@ const hasEventOptionEffects = (options: EventOptionEffectGroup['options']) =>
 export function buildEventDetailRows(
   gameEvents: GameEvent[] | undefined,
   eventDetails: Record<number, StoryDetail> | undefined,
+  recommendation?: { storyId: number; eventId: number; choice: number } | null,
+  recommendationEnabled = true,
 ): EventDetailData[] {
-  return (gameEvents ?? []).flatMap((event) => {
+  return (gameEvents ?? []).flatMap<EventDetailData>((event) => {
     const localOptions = event.options ?? [];
     if (localOptions.length === 0) return [];
+
+    if (event.uafEventId != null) {
+      const outcomes = uafMenuOutcomes(event);
+      const details = uafStoryDetail(event.eventId, outcomes);
+      const selected =
+        recommendationEnabled &&
+        recommendation &&
+        recommendation.storyId === event.eventId &&
+        recommendation.eventId === event.uafEventId &&
+        gameEvents?.filter((other) => other.uafEventId === event.uafEventId)
+          .length === 1
+          ? recommendation.choice
+          : undefined;
+      const options = localOptions.map((option, i) => ({
+        option: `选项${i + 1}`,
+        resultIndex: option.selectIndex,
+        // Do not combine values across mutually exclusive outcomes.
+        gainList: details?.optionList[i]?.gainList ?? ['本地暂无收益资料'],
+        recommended: selected === i + 1,
+      }));
+      let panelNotice: string | undefined;
+      if (localOptions.length > 1) {
+        const source = event.uafRewards
+          ? '已识别游戏内收益'
+          : '在游戏内点「i」查看收益';
+        panelNotice = source;
+        if (selected) panelNotice = `本地推演推荐第 ${selected} 项 · ${source}`;
+        else if (!recommendationEnabled)
+          panelNotice = `${source} · 启用育成推荐后可推演选项`;
+      }
+      return [
+        {
+          eventId: event.eventId,
+          uafEventId: event.uafEventId,
+          eventName: event.eventName,
+          panelNotice,
+          options,
+        },
+      ];
+    }
 
     const networkOptions = eventDetails?.[event.eventId]?.optionList ?? [];
     const optionCount = Math.max(localOptions.length, networkOptions.length);
@@ -379,6 +426,7 @@ export function buildEventDetailRows(
 
 type EventDetailRowProps = {
   eventName: string;
+  panelNotice?: string;
   options: EventDetailOption[];
 };
 
@@ -410,6 +458,7 @@ function EventGainEffectChip({ effect }: { effect: EventGainEffect }) {
 
 export default function EventDetailRow({
   eventName,
+  panelNotice,
   options,
 }: EventDetailRowProps) {
   if (!options.some((option) => shouldShowEventOptionLabel(option.option))) {
@@ -423,17 +472,27 @@ export default function EventDetailRow({
     <div className="w-full overflow-hidden rounded-xl border border-[#7DCB0C] bg-white shadow-sm">
       <div className="border-b border-[#7DCB0C]/30 bg-[#7DCB0C]/10 px-4 py-2.5 text-data font-bold text-[#794016]">
         {eventName}
+        {panelNotice && (
+          <span className="ml-3 inline-block text-caption font-medium text-slate-700">
+            {panelNotice}
+          </span>
+        )}
       </div>
       {effectGroup.options.length > 0 ? (
         <div className="divide-y divide-slate-100">
           {effectGroup.options.map((option, optionIndex) => (
             <div
               key={optionIndex}
-              className="flex min-w-0 flex-wrap items-center gap-1.5 bg-white px-4 py-3"
+              className={`flex min-w-0 flex-wrap items-center gap-1.5 px-4 py-3 ${option.recommended ? 'bg-lime-50' : 'bg-white'}`}
             >
               {shouldShowEventOptionLabel(option.option) ? (
                 <span className="mr-1 shrink-0 text-data font-bold text-[#794016]">
                   {option.option}
+                  {option.recommended && (
+                    <span className="ml-1.5 text-caption text-green-800">
+                      推荐
+                    </span>
+                  )}
                 </span>
               ) : null}
               <div className="min-w-0 flex-1 space-y-1.5">

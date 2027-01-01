@@ -1,3 +1,11 @@
+import {
+  UAF_COMMAND_IDS,
+  UAF_SPORT_NAMES,
+  uafTarget,
+  type UafData,
+} from '../constant/uaf';
+import type { UafEventBranch } from '../constant/uafEventData';
+
 export interface CharStat {
   value: number; // 当前值
   max: number; // 最大值
@@ -42,7 +50,7 @@ export interface CharaEffect {
   text: string;
 }
 
-export type ScenarioType = 'idolCup' | 'venusCup' | 'arc' | 'unknown';
+export type ScenarioType = 'idolCup' | 'venusCup' | 'arc' | 'uaf' | 'unknown';
 
 // =============================
 // Training Command Types
@@ -253,12 +261,22 @@ export interface EventOption {
   detail: string;
   type: 'correct' | 'wrong' | 'neutral' | 'unknown';
   selectIndex?: number;
+  choiceNumber?: number;
 }
 
 export interface GameEvent {
+  /** Historical field name. This is story_id, not the runtime event_id. */
   eventId: number;
   eventName: string;
   options: EventOption[];
+  uafEventId?: number;
+  uafPlayTiming?: number;
+  uafSupportCardId?: number;
+  /** Active status and recovery bonuses, also available outside search boards. */
+  uafSupportBonus?: [number, number];
+  uafBoard?: Record<string, unknown>;
+  /** Matched game-panel outcomes keyed by one-based menu position. */
+  uafRewards?: Record<number, UafEventBranch[]>;
 }
 
 export interface StoryDetailOption {
@@ -310,6 +328,8 @@ export interface TrainingHistorySkill {
 // =============================
 export interface CharInfo {
   scenarioType: ScenarioType;
+  /** Support slots and levels for invalidating partial updates in the same turn. */
+  uafDeckKey?: string;
   partnerStats: PartnerStats;
   gameEvents: GameEvents;
   eventStateIncluded?: boolean;
@@ -329,6 +349,7 @@ export interface CharInfo {
   disabledSkillIds?: number[];
   venusData?: VenusData;
   arcData?: ArcData;
+  uafData?: UafData;
 }
 
 export interface RaceHorseInfo {
@@ -477,6 +498,29 @@ export interface TrainingHistoryTrainingEstimate {
   notes: string[];
 }
 
+export interface UafEventEstimate {
+  choice: number;
+  score: number;
+  branches: number[];
+  probabilities: number[] | null;
+  samples: number;
+}
+
+export interface UafEventDecision {
+  number: number;
+  story_id?: number;
+  event_id?: number;
+  reason: string;
+  source?: string;
+  blocked?: number[];
+  blocked_skills?: Record<string, number[]>;
+  estimates?: UafEventEstimate[];
+  future?: number[];
+  stops?: boolean;
+  simulations?: number;
+  depth?: number;
+}
+
 export type TrainingHistoryTurnEntry =
   | {
       type: 'command';
@@ -492,6 +536,7 @@ export type TrainingHistoryTurnEntry =
       receivedAt: number;
       event: unknown;
       storyId?: number;
+      uafEvent?: UafEventDecision;
       delta?: TrainingHistoryTurnDelta | null;
     }
   | {
@@ -514,6 +559,7 @@ export interface TrainingHistoryPacket {
   payload: unknown;
   endpoint?: string;
   request?: Record<string, unknown>;
+  uafEvent?: UafEventDecision;
 }
 
 export interface TrainingHistoryAnalysis {
@@ -547,11 +593,27 @@ export function isEmptyField(field: any): boolean {
 }
 
 export function mergeCharInfo(prev: CharInfo, incoming: CharInfo): CharInfo {
+  if (
+    (incoming.scenarioType === 'uaf' || prev.scenarioType === 'uaf') &&
+    prev.gameStats.startTime != null &&
+    incoming.gameStats.startTime != null &&
+    prev.gameStats.startTime !== incoming.gameStats.startTime
+  ) {
+    return incoming;
+  }
   const incomingScenarioKnown =
     incoming.scenarioType != null && incoming.scenarioType !== 'unknown';
   const scenarioChanged =
-    incomingScenarioKnown &&
-    incoming.scenarioType !== prev.scenarioType;
+    incomingScenarioKnown && incoming.scenarioType !== prev.scenarioType;
+  const newUafBoard =
+    (prev.scenarioType === 'uaf' || incoming.scenarioType === 'uaf') &&
+    (scenarioChanged ||
+      incoming.gameStats.turn !== prev.gameStats.turn ||
+      Boolean(
+        incoming.uafDeckKey &&
+          prev.uafDeckKey &&
+          incoming.uafDeckKey !== prev.uafDeckKey,
+      ));
   const pickScenarioScopedValue = <T>(
     incomingValue: T | undefined,
     prevValue: T | undefined,
@@ -573,22 +635,27 @@ export function mergeCharInfo(prev: CharInfo, incoming: CharInfo): CharInfo {
 
   return {
     ...incoming,
+    uafDeckKey: newUafBoard
+      ? incoming.uafDeckKey
+      : (incoming.uafDeckKey ?? prev.uafDeckKey),
     scenarioType: incomingScenarioKnown
       ? incoming.scenarioType
       : prev.scenarioType,
     stats: isEmptyField(incoming.stats) ? prev.stats : incoming.stats,
-    partnerStats: isEmptyField(incoming.partnerStats)
-      ? prev.partnerStats
-      : incoming.partnerStats,
-    commands: isEmptyField(incoming.commands)
-      ? prev.commands
-      : incoming.commands,
+    partnerStats:
+      !newUafBoard && isEmptyField(incoming.partnerStats)
+        ? prev.partnerStats
+        : incoming.partnerStats,
+    commands:
+      !newUafBoard && isEmptyField(incoming.commands)
+        ? prev.commands
+        : incoming.commands,
     gameEvents:
-      incoming.eventStateIncluded || scenarioChanged
+      incoming.eventStateIncluded || scenarioChanged || newUafBoard
         ? incoming.gameEvents
         : prev.gameEvents,
     eventDetails:
-      incoming.eventStateIncluded || scenarioChanged
+      incoming.eventStateIncluded || scenarioChanged || newUafBoard
         ? incoming.eventDetails
         : prev.eventDetails,
     liveCommands: pickScenarioScopedValue(
@@ -597,6 +664,9 @@ export function mergeCharInfo(prev: CharInfo, incoming: CharInfo): CharInfo {
     ),
     venusData: pickScenarioScopedValue(incoming.venusData, prev.venusData),
     arcData: pickScenarioScopedValue(incoming.arcData, prev.arcData),
+    uafData: newUafBoard
+      ? incoming.uafData
+      : pickScenarioScopedValue(incoming.uafData, prev.uafData),
     songStats: pickScenarioScopedValue(incoming.songStats, prev.songStats),
     noteStat: pickScenarioScopedValue(incoming.noteStat, prev.noteStat),
     livePurchasedIds,
@@ -621,6 +691,7 @@ export enum TARGET_TYPE {
 }
 
 export const COMMAND_NAME_MAP: Record<number, string> = {
+  ...UAF_SPORT_NAMES,
   101: '速度训练',
   105: '耐力训练',
   102: '力量训练',
@@ -641,6 +712,7 @@ export const COMMAND_NAME_MAP: Record<number, string> = {
   390: '友人卡外出',
 };
 export const COMMAND_TARGET_TYPE_MAP: Record<number, TARGET_TYPE> = {
+  ...Object.fromEntries(UAF_COMMAND_IDS.map((id) => [id, uafTarget(id)])),
   101: TARGET_TYPE.SPEED,
   105: TARGET_TYPE.STAMINA,
   102: TARGET_TYPE.POWER,
