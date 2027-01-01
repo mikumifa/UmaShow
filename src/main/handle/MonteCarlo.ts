@@ -37,6 +37,21 @@ const executablePath = (scenarioId: number) =>
 
 const dataPath = () => path.join(assetsRoot(), 'data', 'monte_carlo.json');
 
+export function desktopEngineOptions(
+  scenarioId: number,
+  options: MonteCarloOptions,
+): MonteCarloOptions {
+  const { uafModelPath, uafTargets, uafSearchMode, ...other } = options;
+  if (scenarioId !== 7) return other;
+  // Older callers sent shared targets. The UAF tab sends its own five slots
+  // and leaves computation settings to the worker. Events request a tree.
+  return {
+    ...(uafTargets ? { uafTargets } : other),
+    modelPath: uafModelPath || '',
+    uafSearchMode: uafSearchMode ?? 'auto',
+  };
+}
+
 type PendingRequest = {
   resolve: (value: MonteCarloResult) => void;
   reject: (error: Error) => void;
@@ -158,12 +173,10 @@ class MonteCarloWorker {
       }, REQUEST_TIMEOUT_MS);
       this.pending.set(id, { resolve, reject, timer });
     });
-    const { uafModelPath, ...engineOptions } = options;
-    if (this.scenarioId === 7) engineOptions.modelPath = uafModelPath || '';
     const request: Record<string, unknown> = {
       id,
       state,
-      options: engineOptions,
+      options: desktopEngineOptions(this.scenarioId, options),
     };
     if (options.seed != null && options.seed !== 0) request.seed = options.seed;
     this.process.stdin.write(`${JSON.stringify(request)}\n`);

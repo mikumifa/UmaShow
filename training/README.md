@@ -4,7 +4,7 @@
 
 ## UAF V3 D256 模型接入
 
-[UAF-V3-D256-ppo.onnx](../assets/native/UAF-V3-D256-ppo.onnx) 是六层独立 Transformer 的推理模型，ONNX opset 17，无需加载教师。现有桌面默认模型仍为 V1。请使用支持 2289 维输入的[原生组件源码](../native/monte-carlo-uaf/UPSTREAM.md)重新构建，旧二进制可能回退到手写策略。
+[UAF-V3-D256-ppo.onnx](../assets/native/UAF-V3-D256-ppo.onnx) 是桌面 UAF 推荐的默认模型，使用六层独立 Transformer 和 ONNX opset 17，无需加载教师。自行构建时请使用支持 2289 维输入的[原生组件源码](../native/monte-carlo-uaf/UPSTREAM.md)，旧二进制可能回退到手写策略。
 
 - 从 `d256-scratch-umaai-ppo-pt22` 的固定集最高分断点导出，训练步数 2242。固定集均分 32678.28，新种子均分 32577.47，比原版 UmaAi 高 355.42 分。每组 2048 局，双方直接贪心决策，混合目标与种子见下方八卡命令。
 - SHA-256 为 `f638344ef863cfe8baea16596439a441d153e6c536734ff3f3233c7174a57666`。

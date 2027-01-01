@@ -57,9 +57,9 @@ const requiredFiles = [
 resourceTargets.forEach(({ label, resourcesDir }) => {
   if (/^(win|linux)(?:-[\w]+)?-unpacked$/.test(path.basename(label))) {
     const native = path.join(resourcesDir, 'assets', 'native');
-    const model = path.join(native, 'UAF-V1-residual-frozen128.onnx');
+    const model = path.join(native, 'UAF-V3-D256-ppo.onnx');
     const digest = createHash('sha256').update(fs.readFileSync(model)).digest('hex');
-    if (digest !== '1d6e3ace3b4e09620873faed60852002f51b507852a3e7eb8f26045ddf273fe4') {
+    if (digest !== 'f638344ef863cfe8baea16596439a441d153e6c536734ff3f3233c7174a57666') {
       throw new Error(`UAF 内置模型校验失败：${model}`);
     }
     const worker = path.basename(label).startsWith('win')

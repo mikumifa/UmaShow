@@ -14,6 +14,10 @@ import type {
   MonteCarloOptions,
   MonteCarloResult,
 } from 'types/monteCarlo';
+import {
+  defaultUafTargets,
+  normalizeUafTargets,
+} from '../../constant/uafTargets';
 
 export type MonteCarloBridgeStatus = {
   available: boolean;
@@ -29,10 +33,7 @@ export type UmaAiOptions = Required<
     MonteCarloOptions,
     | 'modelPath'
     | 'uafModelPath'
-    | 'uafSearchMode'
-    | 'uafTreeBudget'
-    | 'uafTreeCandidates'
-    | 'uafTreeDepth'
+    | 'uafTargets'
     | 'searchSingleMax'
     | 'threadNum'
     | 'radicalFactor'
@@ -105,10 +106,7 @@ export const DEFAULT_UMA_AI_SETTINGS: UmaAiSettings = {
   options: {
     modelPath: '',
     uafModelPath: '',
-    uafSearchMode: 'auto',
-    uafTreeBudget: 192,
-    uafTreeCandidates: 8,
-    uafTreeDepth: 8,
+    uafTargets: defaultUafTargets(),
     searchSingleMax: 4096,
     threadNum: 8,
     radicalFactor: 3,
@@ -226,6 +224,9 @@ export const mergeRecommendationResults = (
     current.scenarioId !== next.scenarioId ||
     current.resolvedModelPath !== next.resolvedModelPath ||
     current.options?.uafSearchMode !== next.options?.uafSearchMode ||
+    (next.scenarioId === 7 &&
+      current.options?.uafTargets?.join() !==
+        next.options?.uafTargets?.join()) ||
     !current.actions?.length ||
     !next.actions?.length
   ) {
@@ -327,6 +328,13 @@ export const normalizeUmaAiSettings = (
 ): UmaAiSettings => {
   const raw = value?.options ?? {};
   const defaults = DEFAULT_UMA_AI_SETTINGS.options;
+  // Legacy defaults used zero for both stats. Keep custom models uncapped
+  // unless the user already supplied a target, since old critics cannot use it.
+  const legacyTargets =
+    raw.targetStamina || raw.targetGuts || raw.uafModelPath
+      ? [0, raw.targetStamina, 0, raw.targetGuts, 0]
+      : undefined;
+  const uafTargets = normalizeUafTargets(raw.uafTargets ?? legacyTargets);
   const threadNum = Math.round(
     boundedNumber(raw.threadNum, defaults.threadNum, 1, 32),
   );
@@ -349,22 +357,10 @@ export const normalizeUmaAiSettings = (
       ),
     ),
     options: {
+      uafTargets,
       modelPath: typeof raw.modelPath === 'string' ? raw.modelPath.trim() : '',
       uafModelPath:
         typeof raw.uafModelPath === 'string' ? raw.uafModelPath.trim() : '',
-      uafSearchMode:
-        raw.uafSearchMode === 'tree' || raw.uafSearchMode === 'classic'
-          ? raw.uafSearchMode
-          : defaults.uafSearchMode,
-      uafTreeBudget: Math.round(
-        boundedNumber(raw.uafTreeBudget, defaults.uafTreeBudget, 64, 4096),
-      ),
-      uafTreeCandidates: Math.round(
-        boundedNumber(raw.uafTreeCandidates, defaults.uafTreeCandidates, 2, 16),
-      ),
-      uafTreeDepth: Math.round(
-        boundedNumber(raw.uafTreeDepth, defaults.uafTreeDepth, 1, 16),
-      ),
       searchSingleMax: Math.round(
         boundedNumber(raw.searchSingleMax, defaults.searchSingleMax, 16, 65536),
       ),
@@ -561,10 +557,12 @@ export function MonteCarloProvider({
         if (!current) return;
         if (mountedRef.current) setError('');
         try {
+          const requestedOptions = settingsRef.current.options;
           const isRelevantTurn = () => {
             const latest = capturedStateRef.current;
             return (
               mountedRef.current &&
+              requestedOptions === settingsRef.current.options &&
               settingsRef.current.enabled &&
               !suspendedRef.current &&
               latest?.scenarioId === current.scenarioId &&
@@ -577,7 +575,7 @@ export function MonteCarloProvider({
             analyze: async () =>
               (await window.electron.monteCarlo.analyze(
                 current.state,
-                settingsRef.current.options,
+                requestedOptions,
               )) as MonteCarloResult,
             isCurrent: isRelevantTurn,
             waitForStops: waitForWorkerStops,
@@ -589,6 +587,7 @@ export function MonteCarloProvider({
           const latest = capturedStateRef.current;
           const isLatestState =
             mountedRef.current &&
+            requestedOptions === settingsRef.current.options &&
             settingsRef.current.enabled &&
             !suspendedRef.current &&
             latest?.scenarioId === current.scenarioId &&
@@ -796,6 +795,7 @@ export function MonteCarloProvider({
       !settingsRef.current.enabled ||
       (state?.scenarioId !== 6 && state?.scenarioId !== 7) ||
       !initialResult?.ok ||
+      initialResult.options?.uafSearchMode === 'policy' ||
       !initialResult.actions?.length
     ) {
       return;
@@ -822,7 +822,11 @@ export function MonteCarloProvider({
 
     try {
       while (refiningRef.current) {
-        const intervalMs = settingsRef.current.refinementIntervalMs;
+        const refinement =
+          state.scenarioId === 7
+            ? DEFAULT_UMA_AI_SETTINGS
+            : settingsRef.current;
+        const intervalMs = refinement.refinementIntervalMs;
         if (intervalMs > 0) {
           // Keep the first recommendation immediate; only automatic
           // refinement passes are paced by the configured interval.
@@ -838,7 +842,7 @@ export function MonteCarloProvider({
         ) {
           break;
         }
-        const parallelism = settingsRef.current.refinementParallelism;
+        const parallelism = refinement.refinementParallelism;
         const { options } = settingsRef.current;
         // Each request is routed to a separate native worker. Results are
         // merged only after the whole wave completes so stability remains

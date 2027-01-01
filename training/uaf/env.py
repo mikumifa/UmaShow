@@ -212,3 +212,12 @@ class Careers:
         metrics = np.empty((self.count, 3), np.int32)
         self.check(self.native.uaf_step(self.count, actions, metrics))
         return metrics
+
+    def final_stats(self):
+        """Displayed five stats and score before target discounts, once all careers end."""
+        result = np.empty((self.count, 6), np.int32)
+        snapshot = self.native.uaf_final_stats
+        snapshot.argtypes = [ct.c_int, ndpointer(np.int32, flags="C_CONTIGUOUS")]
+        snapshot.restype = ct.c_char_p
+        self.check(snapshot(self.count, result))
+        return result

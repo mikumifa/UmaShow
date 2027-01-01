@@ -253,6 +253,20 @@ test('restores an existing local session without reconnecting the hosted server'
   expect(api.loginSession).not.toHaveBeenCalled();
 });
 
+test('a stale local SID attaches to the hosted queue without logging in to the game again', async () => {
+  const { api, fetchMock } = setup(true);
+  api.currentSession.mockResolvedValueOnce({ sid: 'old-session', viewer_id: account.uid });
+  api.localOverview.mockRejectedValueOnce(new Error(
+    "Error invoking remote method 'autoresearch:account-local-overview': Error: load/index 请求失败：错误码 218",
+  ));
+  await waitFor(() => expect(screen.queryAllByText('服务器托管').length).toBeGreaterThan(0));
+  expect(api.clearLocalSession).toHaveBeenCalledWith(account.id);
+  expect(api.localOverview).toHaveBeenCalledTimes(1);
+  expect(api.loginSession).not.toHaveBeenCalled();
+  expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/auth/attach'))).toHaveLength(1);
+  expect(screen.queryByText(/错误码 218/)).toBeNull();
+});
+
 test('shows the active offline career on the overview and hides it while editing a setting', async () => {
   const { api } = setup(false, true, true, true);
   api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '123' });
@@ -492,7 +506,11 @@ test('creates an online UAF setting with a scenario 7 preset only after viewer l
   expect(await screen.findByText('UAF 在线育成设置')).toBeVisible();
   expect(screen.queryByText('离线育成设置')).toBeNull();
   expect(screen.getByRole('heading', { name: '赛程设置' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '一键设置种马' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '一键设置种马' })).toBeNull();
+  expect(screen.getByRole('button', { name: '一键设置种马赛程' })).toBeDisabled();
+  expect(screen.getByLabelText('耐力软上限')).toHaveValue('0');
+  expect(screen.getByLabelText('毅力软上限')).toHaveValue('1300');
+  fireEvent.change(screen.getByLabelText('耐力软上限'), { target: { value: '800' } });
   expect(screen.getByLabelText('跑法')).toHaveValue('0');
   fireEvent.change(screen.getByLabelText('跑法'), { target: { value: '2' } });
   fireEvent.click(screen.getByRole('switch', { name: '免费因子重抽与筛选' }));
@@ -533,6 +551,7 @@ test('creates an online UAF setting with a scenario 7 preset only after viewer l
         name: 'UAF · 新配置',
         scenario_id: 7,
         running_style: 2,
+        uaf_targets: [0, 800, 0, 1300, 0],
         learn_skill_list: [['200012']],
         extra_race_list: [],
         learn_skill_settings: { '200012': { learn_when_affordable: true } },

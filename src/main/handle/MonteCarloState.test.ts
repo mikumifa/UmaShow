@@ -991,23 +991,28 @@ describe('MonteCarloState', () => {
     expect(buildMonteCarloState(packet)?.lianghua_outgoingStage).toBe(1);
   });
 
+  const healthyUafPacket = () => {
+    const packet = makeUafSkillPacket(93006);
+    packet.data.home_info.disable_command_id_array = [801];
+    packet.data.chara_info.chara_effect_id_array = [];
+    return packet;
+  };
   it.each([
     ['UmaShowMonteCarlo.exe', 'Mecha', () => makePacket({ runId: 91004 })],
     ['UmaShowMonteCarloUAF.exe', 'builtin', () => makeUafPacket(93005)],
-    [
-      'UmaShowMonteCarloUAF.exe',
-      'onnx',
-      () => {
-        const packet = makeUafSkillPacket(93006);
-        packet.data.home_info.disable_command_id_array = [801];
-        packet.data.chara_info.chara_effect_id_array = [];
-        return packet;
-      },
-    ],
+    ['UmaShowMonteCarloUAF.exe', 'policy', healthyUafPacket],
+    ['UmaShowMonteCarloUAF.exe', 'tree', healthyUafPacket],
+    ['UmaShowMonteCarloUAF.exe', 'legacy', healthyUafPacket],
   ] as const)(
     'produces state accepted by %s (%s)',
-    async (exe, backend, makeStatePacket) => {
+    async (exe, mode, makeStatePacket) => {
       if (process.platform !== 'win32') return;
+      const backend = mode === 'Mecha' || mode === 'builtin' ? mode : 'onnx';
+      const targets = mode === 'legacy' ? [0, 0, 0, 0, 0] : [0, 800, 0, 1300, 0];
+      const model = path.join(
+        process.cwd(), 'assets', 'native',
+        mode === 'legacy' ? 'UAF-V1-residual-frozen128.onnx' : 'UAF-V3-D256-ppo.onnx',
+      );
       const state = buildMonteCarloState(makeStatePacket());
       expect(state).not.toBeNull();
 
@@ -1043,6 +1048,9 @@ describe('MonteCarloState', () => {
                     id: 'state-smoke',
                     state,
                     options: {
+                      ...(backend === 'onnx' && { uafTargets: targets }),
+                      ...(mode === 'tree' && { uafSearchMode: 'tree' }),
+                      ...(mode === 'legacy' && { modelPath: model }),
                       searchSingleMax: 16,
                       searchGroupSize: 16,
                       threadNum: 2,
@@ -1070,19 +1078,24 @@ describe('MonteCarloState', () => {
         },
       );
 
-      expect(response).toMatchObject({ ok: true, id: 'state-smoke' });
-      if (backend === 'Mecha') return;
-      if (backend === 'onnx') {
-        expect(response).toMatchObject({
-          resolvedModelPath: path.join(
-            process.cwd(),
-            'assets',
-            'native',
-            'UAF-V1-residual-frozen128.onnx',
-          ),
-          options: { uafSearchMode: 'tree' },
-        });
-      }
+      expect(response).toMatchObject({
+        ok: true,
+        id: 'state-smoke',
+        ...(backend === 'onnx' && {
+          resolvedModelPath: model,
+          fallbackReason: '',
+          options: {
+            uafSearchMode: mode === 'policy' ? 'policy' : 'tree',
+            uafTargets: targets,
+          },
+        }),
+        ...(mode === 'policy' && {
+          backend: 'onnx',
+          searchStats: { simulations: 0 },
+          actions: [{ id: response.bestActionId, searches: 0 }],
+        }),
+      });
+      if (backend === 'Mecha' || mode === 'policy') return;
       expect(response).toMatchObject({
         scenarioId: 7,
         backend,

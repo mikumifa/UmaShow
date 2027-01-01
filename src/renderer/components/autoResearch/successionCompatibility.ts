@@ -17,7 +17,7 @@ export type ParentCompatibilityPreview = {
 };
 
 // Older app versions only supply the bundled planner snapshot. Prefer the
-// current master for both the picker preview and automatic selection.
+// current master for both the picker preview and selected pair total.
 const fallback: NonNullable<typeof UMDB.successionRelations> = {
   relationPoints: successionData.relationPoints,
   typesByChara: Object.fromEntries(

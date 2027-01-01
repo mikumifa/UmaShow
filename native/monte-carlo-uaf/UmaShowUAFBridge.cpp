@@ -168,6 +168,36 @@ json analyze(const json& request)
         return json{{"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
           {"turn", game.turn}, {"backend", "onnx"}, {"eventScores", std::move(scores)}};
       }
+      if (mode == "auto" && tree.width == NNINPUT_CHANNELS_V3) {
+        const int left = int(std::count(game.isRacingTurn + game.turn, game.isRacingTurn + TOTAL_TURN, false));
+        if (left > 4) {
+          SearchParam param;
+          param.maxRadicalFactor = 3.;
+          Evaluator evaluator(model, 1);
+          evaluator.gameInput[0] = game;
+          evaluator.evaluateSelf(1, param);
+          const Action action = evaluator.actionResults[0];
+          if (!game.isLegal(action)) throw std::runtime_error("模型未返回合法动作");
+          const int id = action.toInt();
+          // The critic estimates the current board, not each alternative.
+          const auto value = Evaluator::extractValueFromNNOutputBuf(evaluator.outputBuf.data());
+          const auto mean = value.scoreMean;
+          const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+          options["uafSearchMode"] = "policy";
+          return json{
+            {"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
+            {"turn", game.turn}, {"gameStage", 1}, {"bestActionId", id},
+            {"bestAction", actionLabel(action, game)}, {"bestValue", mean}, {"predictedScore", mean},
+            {"actions", json::array({actionJson(game, id, 0, mean, std::abs(value.scoreStdev), mean, mean)})},
+            {"backend", "onnx"}, {"modelLoaded", true}, {"modelPath", modelPath},
+            {"resolvedModelPath", resolved}, {"inferenceProvider", "cpu"}, {"fallbackReason", fallback},
+            {"searchStats", {{"simulations", 0}, {"nodes", 0}, {"elapsedMs", elapsed.count()}}},
+            {"options", options},
+          };
+        }
+        tree.budget = 64;
+        tree.finish = 5;
+      }
       const auto result = uaf_tree::run({root}, tree, infer).front();
       const double best = result.actions.at(result.best).mean;
       json actions = json::array();
@@ -345,7 +375,7 @@ int main(int argc, char** argv)
   {
     if (argc < 2) throw std::runtime_error("缺少 UmaShow 数据文件路径");
     loadDatabase(argv[1]);
-    bundledModel = std::filesystem::absolute(argv[0]).parent_path() / "UAF-V1-residual-frozen128.onnx";
+    bundledModel = std::filesystem::absolute(argv[0]).parent_path() / "UAF-V3-D256-ppo.onnx";
     writeResponse({{"ok", true}, {"type", "ready"}, {"scenarioId", 7}});
   }
   catch (const std::exception& error)

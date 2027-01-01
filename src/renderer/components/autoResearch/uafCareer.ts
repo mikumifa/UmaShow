@@ -86,8 +86,8 @@ export function uafRaceCalendar(cardId: number) {
   );
   return {
     allowed,
+    ...calendar,
     lockedRaces: calendar.fixedRaces,
-    races: calendar.races,
     error: calendar.errors[0],
   };
 }

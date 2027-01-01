@@ -285,6 +285,7 @@ export default function UafStatus({
               : action && (
                   <>
                     <b>推荐 · {action.label}</b>
+                    {result?.options?.uafSearchMode === 'policy' && <span>模型直推</span>}
                     <span>预计 {Math.round(action.scoreMean)} 分</span>
                     <UafAdvice action={action} stats={info.stats} />
                     {result?.searchStats?.maxDepth != null && (

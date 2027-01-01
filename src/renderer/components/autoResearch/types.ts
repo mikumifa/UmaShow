@@ -749,6 +749,7 @@ export type CareerSetting = {
   running_style?: number;
   /** Missing on legacy UAF saves whose schedule and skills live in the preset. */
   uaf_race_ids?: number[];
+  uaf_targets?: number[];
   max_steps: number;
   burn_clocks: boolean;
   clock_use_limit?: number;
@@ -847,6 +848,7 @@ export type TargetAttributeStage = {
 export type Preset = {
   name: string;
   scenario_id?: number;
+  uaf_targets?: number[];
   running_style?: number;
   recover_tp_with_item?: boolean;
   recover_tp_with_jewels?: boolean;

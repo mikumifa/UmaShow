@@ -180,6 +180,10 @@ import {
 } from 'renderer/components/autoResearch/offlineCareerSkills';
 import SmsLoginPanel from 'autouma/SmsLoginPanel';
 import { copyText } from 'autouma/clipboard';
+import {
+  defaultUafTargets,
+  normalizeUafTargets,
+} from '../../constant/uafTargets';
 
 const autoResearchTabs = [
   { id: 'daily' as const, label: '工具', icon: LayoutGrid },
@@ -754,6 +758,7 @@ export default function AutoResearch() {
   const [offlineScenarioId, setOfflineScenarioId] = useState(0);
   const [careerRunningStyle, setCareerRunningStyle] = useState(0);
   const [uafRaceIds, setUafRaceIds] = useState<number[]>([]);
+  const [uafTargets, setUafTargets] = useState(defaultUafTargets);
   const [offlineRaceDeckNum, setOfflineRaceDeckNum] = useState(0);
   const [offlineDesign, setOfflineDesign] = useState(() =>
     createOfflineDesign(),
@@ -1602,6 +1607,32 @@ export default function AutoResearch() {
     [],
   );
 
+  // An online runner can replace the game's local SID while this page is
+  // closed. Drop only the stale local session and try attaching to the task.
+  const recoverLocalOverview = useCallback(
+    async (accountId: string, version: number, caught: unknown) => {
+      if (!isMissingLocalGameSession(caught)) throw caught;
+      if (
+        selectedAccountIdRef.current !== accountId ||
+        sessionTokens.current.has(accountId) ||
+        activeConnectionAccountIdRef.current === accountId ||
+        disconnectingAccountIdRef.current === accountId ||
+        (overviewRequestVersions.current.get(accountId) || 0) !== version
+      ) return;
+      clearAccountOverviewSnapshot(accountId);
+      setLocalAccountSessionStates((current) => ({
+        ...current,
+        [accountId]: 'missing',
+      }));
+      await window.electron.autoResearch.clearLocalSession(accountId);
+      if (selectedAccountIdRef.current !== accountId || sessionTokens.current.has(accountId)) return;
+      existingRuntimeAttachAttempts.current.delete(`${server}|${accountId}`);
+      setError('本地游戏会话已失效。如有托管任务，请连接运行任务的服务器。');
+      setServerConnectionRevision((current) => current + 1);
+    },
+    [clearAccountOverviewSnapshot, server],
+  );
+
   const loadAccountOptions = useCallback(
     (
       accountId: string,
@@ -1620,10 +1651,9 @@ export default function AutoResearch() {
       if (existing) return existing;
       const requestVersion =
         overviewRequestVersions.current.get(accountId) || 0;
+      const hosted = !preferLocal && serverHostedMode && sessionTokens.current.has(accountId);
       const promise = (
-        !preferLocal &&
-        serverHostedMode &&
-        sessionTokens.current.has(accountId)
+        hosted
           ? accountRequest<AccountOptionsResponse>(
               accountId,
               refresh ? '/api/account/options/refresh' : '/api/account/options',
@@ -1675,13 +1705,17 @@ export default function AutoResearch() {
           }
           applyAccountOptions(accountId, result.options);
         })
+        .catch((caught) => {
+          if (hosted) throw caught;
+          return recoverLocalOverview(accountId, requestVersion, caught);
+        })
         .finally(() => {
           accountOptionsRequests.current.delete(requestKey);
         });
       accountOptionsRequests.current.set(requestKey, promise);
       return promise;
     },
-    [accountRequest, applyAccountOptions, serverHostedMode],
+    [accountRequest, applyAccountOptions, recoverLocalOverview, serverHostedMode],
   );
 
   const loadOverview = useCallback(
@@ -1696,9 +1730,10 @@ export default function AutoResearch() {
         overviewRequestVersions.current.get(accountId) || 0;
       const requestOrder = invalidateOverviewResponses(accountId);
       let result: SessionResponse;
+      const hosted = serverHostedMode && sessionTokens.current.has(accountId);
       try {
         result =
-          serverHostedMode && sessionTokens.current.has(accountId)
+          hosted
             ? await accountRequest<SessionResponse>(
                 accountId,
                 '/api/account/overview',
@@ -1707,18 +1742,6 @@ export default function AutoResearch() {
                 accountId,
               )) as SessionResponse);
       } catch (caught) {
-        if (!serverHostedMode && isMissingLocalGameSession(caught)) {
-          setLocalAccountSessionStates((current) => ({
-            ...current,
-            [accountId]: 'missing',
-          }));
-          if (selectedAccountIdRef.current === accountId) {
-            setSession(null);
-            updateRuntime(accountId, null);
-            setError(String((caught as Error)?.message || caught || ''));
-          }
-          return;
-        }
         if (
           disconnectingAccountIdRef.current === accountId ||
           activeConnectionAccountIdRef.current === accountId ||
@@ -1727,7 +1750,9 @@ export default function AutoResearch() {
             requestVersion
         )
           return;
-        throw caught;
+        if (hosted) throw caught;
+        await recoverLocalOverview(accountId, requestVersion, caught);
+        return;
       }
       if (
         disconnectingAccountIdRef.current === accountId ||
@@ -1756,9 +1781,9 @@ export default function AutoResearch() {
       accountRequest,
       commitOverviewResponse,
       invalidateOverviewResponses,
+      recoverLocalOverview,
       releaseIdleHostedContext,
       serverHostedMode,
-      updateRuntime,
     ],
   );
 
@@ -1876,6 +1901,7 @@ export default function AutoResearch() {
         sessionTokens.current.set(accountId, attached.token);
         accountOptionsCache.current.delete(accountId);
         commitOverviewResponse(accountId, attached);
+        setError('');
         setMissingExistingRuntimeAccountId('');
         localStorage.setItem(LAST_ACCOUNT_KEY, accountId);
         setHistoryRefreshRevision((current) => current + 1);
@@ -3022,6 +3048,7 @@ export default function AutoResearch() {
     setOfflineScenarioId(0);
     setCareerRunningStyle(0);
     setUafRaceIds([]);
+    setUafTargets(defaultUafTargets());
     setOfflineRaceDeckNum(0);
     setOfflineDesign(createOfflineDesign());
   }, [selectedAccountId]);
@@ -3983,6 +4010,7 @@ export default function AutoResearch() {
   const uafOptions = {
     running_style: careerRunningStyle,
     uaf_race_ids: uafRaceIds,
+    uaf_targets: uafTargets,
     factor_selection: offlineFactorSelection,
   };
   const draftPreset = () => {
@@ -3991,6 +4019,7 @@ export default function AutoResearch() {
       name: presetName.trim(),
       scenario_id: scenarioId,
       running_style: isUaf ? careerRunningStyle : runningStyle,
+      ...(isUaf && { uaf_targets: uafTargets }),
       learn_skill_list: editorSkills.map((entry) =>
         entry.skill_names.map(skillPresetTokenFromName),
       ),
@@ -4064,6 +4093,7 @@ export default function AutoResearch() {
           offlineScenarioId,
           careerRunningStyle,
           uafRaceIds,
+          uafTargets,
           offlineRaceDeckNum,
           offlineDesign,
           offlineFactorSelection,
@@ -5223,6 +5253,10 @@ export default function AutoResearch() {
     setOfflineScenarioId(Number(setting.offline_scenario_id || 0));
     setCareerRunningStyle(Number(setting.running_style || 0));
     setUafRaceIds(setting.uaf_race_ids ?? []);
+    setUafTargets(normalizeUafTargets(
+      setting.uaf_targets ??
+      availablePresets.find((item) => item.name === setting.preset_name)?.uaf_targets,
+    ));
     setOfflineRaceDeckNum(Number(setting.offline_race_deck_num || 0));
     setOfflineDesign(normalizeOfflineDesign(setting.offline_design));
     setOfflineFactorSelection(
@@ -5352,6 +5386,7 @@ export default function AutoResearch() {
     );
     setCareerRunningStyle(0);
     setUafRaceIds([]);
+    setUafTargets(defaultUafTargets());
     setOfflineRaceDeckNum(0);
     setOfflineDesign(createOfflineDesign(online ? 'breeding' : goal));
     setOfflineFactorSelection(createDefaultOfflineFactorSelection());
@@ -5462,6 +5497,7 @@ export default function AutoResearch() {
         careerMode === 'offline' ? offlineScenarioId : undefined,
       running_style: careerRunningStyle,
       uaf_race_ids: onlineUaf ? uafRaceIds : undefined,
+      uaf_targets: onlineUaf ? uafTargets : undefined,
       max_steps: maxSteps,
       burn_clocks: burnClocks,
       clock_use_limit: clockUseLimit,
@@ -8596,6 +8632,8 @@ export default function AutoResearch() {
                     races={races}
                     uafRaceCardId={effectiveCardId}
                     uafRaceIds={uafRaceIds}
+                    uafTargets={uafTargets}
+                    setUafTargets={setUafTargets}
                     setUafRaceIds={setUafRaceIds}
                     skills={skills}
                     offlineFactorSelection={offlineFactorSelection}

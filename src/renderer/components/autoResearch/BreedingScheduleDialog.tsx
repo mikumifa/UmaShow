@@ -77,6 +77,7 @@ type Props = {
   parents: Parent[];
   selectedParents: Array<Parent | undefined>;
   onSelectParents: (parents: Parent[]) => void;
+  onSelectAncestors?: (horses: Pick<Parent, 'win_saddle_ids'>[]) => void;
   onSelectReferenceHorse: (horse: Parent) => void;
 };
 
@@ -86,6 +87,7 @@ export default function BreedingScheduleDialog({
   parents,
   selectedParents,
   onSelectParents,
+  onSelectAncestors,
   onSelectReferenceHorse,
 }: Props) {
   const [step, setStep] = useState<'choose' | 'pick-horse'>('choose');
@@ -152,6 +154,14 @@ export default function BreedingScheduleDialog({
         (parent) => (g1CountBySelectionId.get(parent.selection_id) || 0) > 0,
       ),
     [activeParents, g1CountBySelectionId],
+  );
+
+  const ancestors = activeParents.flatMap((parent) =>
+    parent.ancestors.filter(
+      (horse) =>
+        (horse.position_id === 10 || horse.position_id === 20) &&
+        countReferenceG1Saddles(horse.win_saddle_ids) > 0,
+    ),
   );
 
   const availableHorses = useMemo(
@@ -405,6 +415,11 @@ export default function BreedingScheduleDialog({
       }
     >
       <div className="space-y-3 p-4 sm:p-5">
+        {onSelectAncestors && (
+          <p className="text-label text-slate-600">
+            选择参考后将替换额外比赛，保留当前双亲和生涯目标。
+          </p>
+        )}
         <button
           type="button"
           disabled={activeParents.length === 0 || !activeParentsHaveG1}
@@ -463,6 +478,30 @@ export default function BreedingScheduleDialog({
             </p>
           )}
         </button>
+
+        {onSelectAncestors && (
+          <div className="grid grid-cols-2 gap-3">
+            <PlannerButton
+              variant="secondary"
+              disabled={!ancestors.length}
+              onClick={() => onSelectAncestors(ancestors)}
+            >
+              依据祖辈
+            </PlannerButton>
+            <PlannerButton
+              variant="secondary"
+              disabled={!ancestors.length || !activeParentsHaveG1}
+              onClick={() => onSelectAncestors([...activeParents, ...ancestors])}
+            >
+              父辈＋祖辈
+            </PlannerButton>
+            <p className="col-span-2 text-caption text-slate-500">
+              {ancestors.length
+                ? `有 ${ancestors.length} 位祖辈可供参考。优先安排多位马娘共有的 G1 胜鞍。`
+                : '已选继承马娘的祖辈暂无可匹配的 G1 胜鞍记录。'}
+            </p>
+          </div>
+        )}
 
         <button
           type="button"

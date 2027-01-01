@@ -74,7 +74,8 @@ import {
   UAF_SCENARIO_ID,
 } from './shared';
 import { parentCompatibilityPreview } from './successionCompatibility';
-import UafParentButton from './UafParentButton';
+import uafParentTotal from './uafParents';
+import UafTargetFields from '../UafTargetFields';
 import { type BorrowableSupport, uafDeckError } from './uafCareer';
 import UafRaceSchedule from './UafRaceSchedule';
 import { AutoResearchSkill } from './SkillSelector';
@@ -187,6 +188,8 @@ type CareerTabProps = {
   races: RaceOption[];
   uafRaceCardId: number;
   uafRaceIds: number[];
+  uafTargets: number[];
+  setUafTargets: Dispatch<SetStateAction<number[]>>;
   setUafRaceIds: Dispatch<SetStateAction<number[]>>;
   skills: AutoResearchSkill[];
   offlineFactorSelection: OfflineFactorSelection;
@@ -321,6 +324,8 @@ function CareerTab(props: CareerTabProps) {
     races,
     uafRaceCardId,
     uafRaceIds,
+    uafTargets,
+    setUafTargets,
     setUafRaceIds,
     skills,
     offlineFactorSelection,
@@ -1272,6 +1277,18 @@ function CareerTab(props: CareerTabProps) {
                       <option value={4}>追</option>
                     </select>
                   </label>
+                  {careerMode === 'online' && uafEnabled && (
+                    <div>
+                      <UafTargetFields
+                        value={uafTargets}
+                        onChange={setUafTargets}
+                        disabled={readOnly || Boolean(busy)}
+                      />
+                      <p className="mt-1.5 text-caption text-slate-500">
+                        V3 按面板值计算，超过软上限后新增属性的评分逐步降低。
+                      </p>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -1372,21 +1389,22 @@ function CareerTab(props: CareerTabProps) {
                   <h3 className="text-section font-semibold text-gray-800">
                     选择继承马娘
                   </h3>
-                  {careerMode === 'online' && uafEnabled && !readOnly && (
-                    <UafParentButton
-                      key={`${selectedAccountId}:${cardId}:${parent1}:${parent2}`}
-                      target={selectedUma?.chara_id ?? 0}
-                      parents={dashboard.parents}
-                      first={selectedParent1}
-                      second={selectedParent2}
-                      g1Ids={successionG1SaddleIds}
-                      busy={Boolean(busy)}
-                      onSelect={(first, second) => {
-                        setParent1(first);
-                        setParent2(second);
-                      }}
-                    />
-                  )}
+                  {careerMode === 'online' &&
+                    uafEnabled &&
+                    selectedUma &&
+                    selectedParent1 &&
+                    selectedParent2 &&
+                    successionG1SaddleIds.length > 0 && (
+                      <span role="status" className="text-label font-medium tabular-nums text-indigo-700">
+                        总相性{' '}
+                        {uafParentTotal(
+                          selectedUma.chara_id,
+                          selectedParent1,
+                          selectedParent2,
+                          successionG1SaddleIds,
+                        )}
+                      </span>
+                    )}
                 </div>
 
                 {validationErrors['career-parents'] ? (
@@ -1727,8 +1745,13 @@ function CareerTab(props: CareerTabProps) {
 
             {careerMode === 'online' && uafEnabled && (
               <UafRaceSchedule
+                key={`${selectedAccountId}:${uafRaceCardId}:${parent1}:${parent2}`}
                 cardId={uafRaceCardId}
                 races={races}
+                parents={dashboard.parents}
+                selectedParents={[selectedParent1, selectedParent2]}
+                aptitudes={selectedUmaAptitudes}
+                disabled={readOnly || Boolean(busy)}
                 selectedRaceIds={uafRaceIds}
                 setSelectedRaceIds={setUafRaceIds}
                 error={validationErrors['career-uaf-races']}

@@ -11,6 +11,9 @@
 #include "GameDatabase/Load.h"
 #include "NeuralNet/NNInput.h"
 #include "Search/SearchParam.h"
+#ifdef UAF_BENCHMARK_TREE
+#include "Search/UafTree.h"
+#endif
 
 
 namespace {
@@ -233,6 +236,65 @@ extern "C" const char* uaf_step(int count, const int32_t* actions, int32_t* metr
         metrics[2] = game.skillPt;
       }
       metrics += 3;
+    }
+  });
+}
+
+#ifdef UAF_BENCHMARK_TREE
+// Use a separate RNG stream for search. Never advance or copy the hidden career RNG.
+extern "C" const char* uaf_benchmark_tree(int count, uint64_t seed, int budget, int width, int last,
+  int (*infer)(float*, float*, int), int32_t* actions)
+{
+  return checked([&] {
+    if (!infer || !actions || batch.empty() || count != static_cast<int>(batch.size()))
+      throw std::invalid_argument("Invalid UAF search buffers");
+    uaf_tree::Options opt;
+    opt.width = width;
+    opt.budget = budget;
+    if (last) opt.finish = last + 1;
+    std::vector<uaf_tree::Root> roots;
+    std::vector<int> indices;
+    for (int i = 0; i < count; ++i) {
+      const auto& ep = batch[i];
+      if (ep.game.isEnd()) continue;
+      if (last && std::count(ep.game.isRacingTurn + ep.game.turn,
+                             ep.game.isRacingTurn + TOTAL_TURN, false) > last) {
+        actions[i] = -1;
+        continue;
+      }
+      if (width != NNINPUT_CHANNELS_V3)
+        for (int target : ep.game.fiveStatusTarget)
+          if (target) throw std::invalid_argument("Tree benchmarks with targets require V3");
+      indices.push_back(i);
+      roots.push_back({&ep.game, seed + i, ep.fans,
+        [schedule = ep.schedule](Game& game, int& fans, Action a, std::mt19937_64& rng) {
+          Episode::advance(game, fans, a, rng, schedule);
+        }});
+    }
+    const auto results = uaf_tree::run(roots, opt, [&](float* x, float* y, int rows) {
+      if (infer(x, y, rows)) throw std::runtime_error("UAF tree inference failed");
+    });
+    for (size_t i = 0; i < indices.size(); ++i) actions[indices[i]] = results[i].best;
+  });
+}
+#endif
+
+// Benchmark-only snapshot. Keep the training step and its three columns unchanged.
+extern "C" const char* uaf_final_stats(int count, int32_t* out)
+{
+  return checked([&] {
+    if (!out || batch.empty() || count != static_cast<int>(batch.size()))
+      throw std::invalid_argument("Invalid UAF final stats buffer or batch size");
+    for (const auto& episode : batch) {
+      const auto& game = episode.game;
+      if (!game.isEnd()) throw std::logic_error("UAF career still in progress");
+      int score = game.finalScore();
+      for (int i = 0; i < 5; ++i) {
+        const auto raw = std::min(game.fiveStatus[i], game.fiveStatusLimit[i]);
+        *out++ = static_cast<int32_t>(Game::displayedStat(raw));
+        score += static_cast<int>(Game::statUtility(raw, 0)) - game.statusScore(i);
+      }
+      *out++ = score;
     }
   });
 }

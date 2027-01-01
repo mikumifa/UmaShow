@@ -91,6 +91,7 @@ import {
 } from 'renderer/components/autoResearch/types';
 import { localCatalog } from 'renderer/components/autoResearch/catalog';
 import SmsLoginPanel from './SmsLoginPanel';
+import { defaultUafTargets } from '../constant/uafTargets';
 import { copyText } from './clipboard';
 
 const SERVER_KEY = 'autouma.web.server';
@@ -1139,6 +1140,8 @@ export default function WebAutoUma() {
     uafRaceCardId: 0,
     uafRaceIds: [],
     setUafRaceIds: noop,
+    uafTargets: defaultUafTargets(),
+    setUafTargets: noop,
     skills: [],
     offlineFactorSelection: createDefaultOfflineFactorSelection(),
     setOfflineFactorSelection: noop,

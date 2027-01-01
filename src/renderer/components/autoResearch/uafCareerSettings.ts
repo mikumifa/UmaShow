@@ -10,6 +10,7 @@ import {
 } from './offlineCareerSkills';
 import { createDefaultOfflineFactorSelection, UAF_SCENARIO_ID } from './shared';
 import type { CareerSetting, OfflineFactorSelection, Preset } from './types';
+import { normalizeUafTargets } from '../../../constant/uafTargets';
 
 function targetSkill(token: string) {
   const skill =
@@ -87,7 +88,7 @@ export function uafSkillGroups(
 export function uafCareerPreset(
   setting: Pick<
     CareerSetting,
-    'running_style' | 'uaf_race_ids' | 'factor_selection'
+    'running_style' | 'uaf_race_ids' | 'uaf_targets' | 'factor_selection'
   >,
   preset: Preset,
 ): Preset {
@@ -99,6 +100,7 @@ export function uafCareerPreset(
     ...preset,
     running_style: setting.running_style ?? preset.running_style ?? 0,
     extra_race_list: setting.uaf_race_ids ?? preset.extra_race_list ?? [],
+    uaf_targets: normalizeUafTargets(setting.uaf_targets ?? preset.uaf_targets),
     ...(groups && {
       learn_skill_list: groups.map((row) =>
         row.map((name) =>
