@@ -84,7 +84,29 @@ export function uafRaceCalendar(cardId: number) {
       .filter(({ turn }) => !calendar.fixedRaces[turn] && !calendar.blockedTurns.includes(turn))
       .map(({ id }) => id),
   );
-  return { allowed, lockedRaces: calendar.fixedRaces };
+  return {
+    allowed,
+    lockedRaces: calendar.fixedRaces,
+    races: calendar.races,
+    error: calendar.errors[0],
+  };
+}
+
+export function uafRaceError(cardId: number, ids: number[]): string {
+  if (!ids.length) return '';
+  if (!cardId) return '请先选择育成马娘，再安排预设比赛';
+  const calendar = uafRaceCalendar(cardId);
+  if (calendar.error) return calendar.error;
+  if (ids.some((id) => !calendar.allowed.has(id))) {
+    return '预设比赛不适用于当前马娘或与生涯目标冲突，请检查赛程设置';
+  }
+  const selected = new Set(ids);
+  const turns = new Set(
+    calendar.races.filter(({ id }) => selected.has(id)).map(({ turn }) => turn),
+  );
+  return turns.size === ids.length
+    ? ''
+    : '同一天只能安排一场比赛，请检查赛程设置';
 }
 
 export function uafSettingError(
@@ -94,11 +116,5 @@ export function uafSettingError(
   if (!setting.friend_card_id) return '请选择好友支援卡';
   const error = uafDeckError(setting.support_card_ids, setting.friend_card_id);
   if (error) return error;
-  if (preset.extra_race_list?.length) {
-    const { allowed } = uafRaceCalendar(setting.card_id);
-    if (preset.extra_race_list.some((id) => !allowed.has(id))) {
-      return '预设比赛不适用于当前马娘或与生涯目标冲突，请检查详细育成设置';
-    }
-  }
-  return '';
+  return uafRaceError(setting.card_id, preset.extra_race_list ?? []);
 }

@@ -1,8 +1,19 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import '@testing-library/jest-dom';
 import type { ReactNode } from 'react';
 import AutoResearch from './AutoResearch';
-import { CAREER_SETTINGS_KEY } from 'renderer/components/autoResearch/shared';
+import {
+  CAREER_SETTINGS_KEY,
+  skillPurchaseTurnLabel,
+} from 'renderer/components/autoResearch/shared';
+import { localCatalog } from 'renderer/components/autoResearch/catalog';
+import { uafRaceCalendar } from 'renderer/components/autoResearch/uafCareer';
 import type { DailyTasksConfig } from 'renderer/components/autoResearch/types';
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
@@ -416,7 +427,7 @@ const uafSetting = {
   parent_id_2: 12,
 };
 
-function setupUaf() {
+function setupUaf(preset = {}) {
   const { api, fetchMock } = setup(false);
   const baseFetch = fetchMock.getMockImplementation()!;
   let enabled = true;
@@ -424,25 +435,49 @@ function setupUaf() {
     const url = String(input);
     const body = JSON.parse(String(init?.body || '{}'));
     if (url.endsWith('/configuration/query')) {
-      return { ok: true, json: async () => ({
-        success: true,
-        uaf_enabled: enabled && body.viewer_id === '987654',
-        career_configs: [{
-          config_id: uafSetting.id,
-          name: uafSetting.name,
-          payload: {
-            setting: uafSetting,
-            preset: { name: uafSetting.preset_name, scenario_id: 7 },
-          },
-        }],
-      }) };
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          uaf_enabled: enabled && body.viewer_id === '987654',
+          career_configs: [
+            {
+              config_id: uafSetting.id,
+              name: uafSetting.name,
+              payload: {
+                setting: uafSetting,
+                preset: {
+                  name: uafSetting.preset_name,
+                  scenario_id: 7,
+                  ...preset,
+                },
+              },
+            },
+          ],
+        }),
+      };
     }
-    if (url.endsWith('/configuration/preset') || url.endsWith('/tasks/schedule')) {
-      return { ok: true, json: async () => ({ success: true, token: 'hosted-token' }) };
+    if (url.endsWith('/configuration/career/upsert')) {
+      return { ok: true, json: async () => ({ success: true, config: body }) };
+    }
+    if (
+      url.endsWith('/configuration/preset') ||
+      url.endsWith('/tasks/schedule')
+    ) {
+      return {
+        ok: true,
+        json: async () => ({ success: true, token: 'hosted-token' }),
+      };
     }
     return baseFetch(input, init);
   });
-  return { api, fetchMock, revoke: () => { enabled = false; } };
+  return {
+    api,
+    fetchMock,
+    revoke: () => {
+      enabled = false;
+    },
+  };
 }
 
 test('creates an online UAF setting with a scenario 7 preset only after viewer lookup', async () => {
@@ -456,16 +491,84 @@ test('creates an online UAF setting with a scenario 7 preset only after viewer l
   fireEvent.click(screen.getByRole('button', { name: '新建并进入' }));
   expect(await screen.findByText('UAF 在线育成设置')).toBeVisible();
   expect(screen.queryByText('离线育成设置')).toBeNull();
+  expect(screen.getByRole('heading', { name: '赛程设置' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '一键设置种马' })).toBeDisabled();
+  expect(screen.getByLabelText('跑法')).toHaveValue('0');
+  fireEvent.change(screen.getByLabelText('跑法'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('switch', { name: '免费因子重抽与筛选' }));
+  fireEvent.click(screen.getByRole('button', { name: '新建优先级组' }));
+  fireEvent.click(screen.getByRole('button', { name: '添加技能' }));
+  const picker = within(
+    screen.getByRole('dialog', { name: '优先级 1 · 添加技能' }),
+  );
+  expect(picker.getByRole('tab', { name: '可获得技能' })).toBeVisible();
+  fireEvent.click(picker.getByRole('tab', { name: '全部技能' }));
+  fireEvent.change(picker.getByRole('textbox', { name: '搜索技能名称' }), {
+    target: { value: '顺时针' },
+  });
+  fireEvent.click(picker.getByRole('button', { name: /^顺时针○/ }));
+  fireEvent.click(picker.getByRole('button', { name: '完成' }));
   fireEvent.click(screen.getByRole('button', { name: /详细育成设置/ }));
   expect(await screen.findByLabelText('育成剧本')).toHaveValue('7');
   expect(screen.getByLabelText('育成剧本')).toBeDisabled();
-  fireEvent.change(screen.getByLabelText('跑法'), { target: { value: '2' } });
+  expect(screen.queryByLabelText('跑法')).toBeNull();
+  expect(screen.queryByText('预设比赛')).toBeNull();
+  expect(screen.queryByText('育成中技能选择')).toBeNull();
+  expect(screen.getByText('顺时针○')).toBeVisible();
+  fireEvent.click(screen.getByTitle('设置学习条件'));
+  expect(
+    screen.getByRole('dialog', { name: '顺时针○的学习设置' }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByLabelText(/PT 足够就学/));
+  fireEvent.click(screen.getByRole('button', { name: '完成' }));
+  fireEvent.click(screen.getByLabelText(/结束时用剩余技能点最大化评价分/));
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   await waitFor(() => {
-    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/configuration/preset'));
+    const call = fetchMock.mock.calls.find(([url]) =>
+      String(url).endsWith('/configuration/preset'),
+    );
     expect(JSON.parse(String(call?.[1]?.body || '{}'))).toMatchObject({
-      viewer_id: '987654', preset: { name: 'UAF · 新配置', scenario_id: 7, running_style: 2 },
+      viewer_id: '987654',
+      preset: {
+        name: 'UAF · 新配置',
+        scenario_id: 7,
+        running_style: 2,
+        learn_skill_list: [['200012']],
+        extra_race_list: [],
+        learn_skill_settings: { '200012': { learn_when_affordable: true } },
+        maximize_skill_score_at_end: true,
+      },
     });
+  });
+});
+
+test('a UAF copy retains the original choices in an independent preset', async () => {
+  const { api, fetchMock } = setupUaf({
+    running_style: 4,
+    learn_skill_list: [['200012']],
+    fixed_event_choices: { '1001': 2 },
+  });
+  api.currentSession.mockResolvedValue({
+    sid: 'local-sid',
+    viewer_id: '987654',
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: '复制详设中距离 AI' }),
+  );
+  expect(await screen.findByRole('combobox', { name: '跑法' })).toHaveValue(
+    '4',
+  );
+  expect(screen.getByRole('button', { name: '移除顺时针○' })).toBeVisible();
+  const [call] = fetchMock.mock.calls.filter(([url]) =>
+    String(url).endsWith('/configuration/career/upsert'),
+  );
+  const { setting, preset } = JSON.parse(String(call[1]?.body)).payload;
+  expect(setting.preset_name).not.toBe(uafSetting.preset_name);
+  expect(preset).toMatchObject({
+    name: setting.preset_name,
+    running_style: 4,
+    learn_skill_list: [['200012']],
+    fixed_event_choices: { '1001': 2 },
   });
 });
 
@@ -512,10 +615,158 @@ test('UAF displays the recommended lender’s actual level and allows a partiall
   expect(card).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('fresh local login rechecks the viewer and resumes a matching online UAF career', async () => {
-  const { api, fetchMock } = setupUaf();
+test('edits migrated UAF races, skills and default style on the outer page and submits the saved values', async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const { allowed } = uafRaceCalendar(uafSetting.card_id);
+  const race = localCatalog.races.find((row) => allowed.has(row.id))!;
+  const { api, fetchMock } = setupUaf({
+    running_style: 2,
+    extra_race_list: [race.id],
+    learn_skill_list: [['200012', '201192']],
+  });
+  const supports = [1, 2, 3, 4, 5, 6].map((id) => ({
+    id,
+    chara_id: 1001 + id,
+    name: `支援${id}`,
+    type: 'Speed',
+    owned: true,
+    rarity: 'SSR',
+    max_level: 50,
+    max_exp: 1000,
+    exp: 1000,
+    limit_break_count: 4,
+  }));
+  const dashboard = {
+    ...options,
+    account: { tp: { current: 40, max: 100 }, carrots: { total: 0 } },
+    umas: [
+      {
+        id: 100101,
+        chara_id: 1001,
+        name: '特别周',
+        rarity: 3,
+        talent_level: 1,
+        race_cloth_id: 100101,
+      },
+    ],
+    decks: [
+      {
+        id: 1,
+        name: '卡组',
+        support_card_ids: [1, 2, 3, 4, 5],
+        cards: supports.slice(0, 5),
+      },
+    ],
+    supports,
+    friends: [
+      {
+        viewer_id: 111,
+        support_card_id: 6,
+        friend_state: 1,
+        limit_break_count: 4,
+        exp: 1000,
+      },
+    ],
+    parents: [11, 12].map((id) => ({
+      instance_id: id,
+      chara_id: 1000 + id,
+      card_id: (1000 + id) * 100 + 1,
+      name: `双亲${id}`,
+      source: 'own',
+      viewer_id: 0,
+      selection_id: `own:0:${id}`,
+      factors: [],
+      ancestors: [],
+      win_saddle_ids: [],
+      factor_summary: {},
+      stats: {},
+      rank_score: 20000,
+      rarity: 3,
+      rank: 10,
+      talent_level: 5,
+    })),
+  };
   api.loginSession.mockImplementation(async () => {
-    api.currentSession.mockResolvedValue({ sid: 'local-sid', viewer_id: '987654' });
+    api.currentSession.mockResolvedValue({
+      sid: 'local-sid',
+      viewer_id: '987654',
+    });
+    return {
+      success: true,
+      runtime: { logged_in: true, session_owner: 'local' },
+      dashboard,
+    };
+  });
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).endsWith('/api/auth/attach'),
+      ),
+    ).toBe(true),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '重新登录账号' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /确认登录|继续登录/ }),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '进入详设' }));
+  const style = await screen.findByRole('combobox', { name: '跑法' });
+  expect(style).toHaveValue('2');
+  expect(within(style).getByRole('option', { name: '默认（差）' })).toHaveValue(
+    '0',
+  );
+  fireEvent.change(style, { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('button', { name: '移除顺时针○' }));
+  const label = skillPurchaseTurnLabel(race.turn);
+  fireEvent.click(
+    screen.getByRole('button', { name: `${label}，已选择${race.name}` }),
+  );
+  fireEvent.click(screen.getByText('取消该日选择'));
+  fireEvent.click(screen.getByRole('button', { name: '保存并开始' }));
+  fireEvent.click(await screen.findByRole('button', { name: '开始运行' }));
+  const expected = {
+    running_style: 0,
+    learn_skill_list: [['201192']],
+    extra_race_list: [],
+  };
+  const request = (path: string) =>
+    JSON.parse(
+      String(
+        fetchMock.mock.calls.find(([url]) => String(url).endsWith(path))?.[1]
+          ?.body || '{}',
+      ),
+    );
+  await waitFor(() =>
+    expect(request('/tasks/schedule')).toMatchObject({
+      schedule: {
+        items: [
+          {
+            preset: expected,
+            request: {
+              factor_selection: { targets: [{ name: '保持领先' }] },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  expect(request('/configuration/career/upsert')).toMatchObject({
+    payload: {
+      setting: { running_style: 0, uaf_race_ids: [] },
+      preset: expected,
+    },
+  });
+});
+
+test('fresh local login rechecks the viewer and resumes a matching online UAF career', async () => {
+  const { api, fetchMock } = setupUaf({
+    running_style: 2,
+    learn_skill_list: [['顺时针○', '201192']],
+  });
+  api.loginSession.mockImplementation(async () => {
+    api.currentSession.mockResolvedValue({
+      sid: 'local-sid',
+      viewer_id: '987654',
+    });
     return {
       success: true,
       runtime: { logged_in: true, session_owner: 'local' },
@@ -529,17 +780,32 @@ test('fresh local login rechecks the viewer and resumes a matching online UAF ca
     };
   });
   fireEvent.click(await screen.findByRole('button', { name: '重新登录账号' }));
-  fireEvent.click(await screen.findByRole('button', { name: /确认登录|继续登录/ }));
-  fireEvent.click(await screen.findByRole('button', { name: '继续 UAF · 中距离 AI' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /确认登录|继续登录/ }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: '继续 UAF · 中距离 AI' }),
+  );
   fireEvent.click(await screen.findByRole('button', { name: '开始运行' }));
   await waitFor(() => {
-    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/tasks/schedule'));
+    const call = fetchMock.mock.calls.find(([url]) =>
+      String(url).endsWith('/tasks/schedule'),
+    );
     expect(JSON.parse(String(call?.[1]?.body || '{}'))).toMatchObject({
-      schedule: { items: [{
-        career_mode: 'online', career_setting_id: 'uaf-save',
-        request: { scenario_id: 7, card_id: 100101 },
-        preset: { scenario_id: 7 },
-      }] },
+      schedule: {
+        items: [
+          {
+            career_mode: 'online',
+            career_setting_id: 'uaf-save',
+            request: { scenario_id: 7, card_id: 100101 },
+            preset: {
+              scenario_id: 7,
+              running_style: 2,
+              learn_skill_list: [['200012', '201192']],
+            },
+          },
+        ],
+      },
     });
   });
   expect(api.clearLocalSession).toHaveBeenCalledWith(account.id);

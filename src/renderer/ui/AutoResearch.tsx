@@ -50,8 +50,15 @@ import PresetsTab from 'renderer/components/autoResearch/PresetsTab';
 import CareerTab from 'renderer/components/autoResearch/CareerTab';
 import {
   friendSupportChoices,
+  uafDeckError,
+  uafRaceError,
   uafSettingError,
 } from 'renderer/components/autoResearch/uafCareer';
+import {
+  uafCareerPreset,
+  uafSkillGroups,
+  upgradeUafSetting,
+} from 'renderer/components/autoResearch/uafCareerSettings';
 import ErrorToast from 'renderer/components/autoResearch/ErrorToast';
 import useFormDraft from 'renderer/components/autoResearch/useFormDraft';
 import useJewelDropQuota from 'renderer/components/autoResearch/useJewelDropQuota';
@@ -745,7 +752,8 @@ export default function AutoResearch() {
     useState<OfflineSingleModeSetup | null>(null);
   const [offlineSetupAccountId, setOfflineSetupAccountId] = useState('');
   const [offlineScenarioId, setOfflineScenarioId] = useState(0);
-  const [offlineRunningStyle, setOfflineRunningStyle] = useState(0);
+  const [careerRunningStyle, setCareerRunningStyle] = useState(0);
+  const [uafRaceIds, setUafRaceIds] = useState<number[]>([]);
   const [offlineRaceDeckNum, setOfflineRaceDeckNum] = useState(0);
   const [offlineDesign, setOfflineDesign] = useState(() =>
     createOfflineDesign(),
@@ -767,11 +775,29 @@ export default function AutoResearch() {
     Record<string, LocalAccountSessionState>
   >({});
 
+  const editorSkills = useMemo(() => {
+    if (scenarioId !== UAF_SCENARIO_ID) return skillSelections;
+    const groups = uafSkillGroups(
+      offlineFactorSelection,
+      presets.find((item) => item.name === presetName),
+    );
+    const names = presetSkillRowsForEditor(groups);
+    return normalizeSkillSelections(
+      names,
+      names.map((row) => row.join(' / ')),
+    );
+  }, [
+    scenarioId,
+    skillSelections,
+    offlineFactorSelection,
+    presets,
+    presetName,
+  ]);
   const skillPriorityNames = useMemo(
-    () => skillSelections.flatMap((entry) => entry.skill_names),
-    [skillSelections],
+    () => editorSkills.flatMap((entry) => entry.skill_names),
+    [editorSkills],
   );
-  const editingSkillSelection = skillSelections.find(
+  const editingSkillSelection = editorSkills.find(
     (entry) => entry.id === editingSkillSelectionId,
   );
 
@@ -1964,17 +1990,33 @@ export default function AutoResearch() {
         if (!setting) return [];
         const preset = library.get(setting.preset_name);
         if (setting.mode === 'offline') return [setting];
-        return [{ ...setting, scenario_id: setting.scenario_id ?? preset?.scenario_id }];
+        return [
+          upgradeUafSetting(
+            {
+              ...setting,
+              scenario_id: setting.scenario_id ?? preset?.scenario_id,
+            },
+            preset,
+          ),
+        ];
       });
-      setCloudCareerConfigIds(new Set(cloudSettings.map((setting) => setting.id)));
+      setCloudCareerConfigIds(
+        new Set(cloudSettings.map((setting) => setting.id)),
+      );
       setCareerSettings(cloudSettings);
 
       const dailyConfig = result.daily_config;
-      const saved = editableDailyTasksConfig(dailyConfig?.payload.daily_tasks ?? defaultDailyTasksConfig());
+      const saved = editableDailyTasksConfig(
+        dailyConfig?.payload.daily_tasks ?? defaultDailyTasksConfig(),
+      );
       setCloudDailyConfig(saved);
-      setDailyTasksOverview((current) => current && ({
-        ...current, daily_tasks: { ...current.daily_tasks, ...saved },
-      }));
+      setDailyTasksOverview(
+        (current) =>
+          current && {
+            ...current,
+            daily_tasks: { ...current.daily_tasks, ...saved },
+          },
+      );
       return {
         careerConfigCount: cloudSettings.length,
         onlineConfigCount: cloudSettings.filter(
@@ -2978,7 +3020,8 @@ export default function AutoResearch() {
     setOfflineSetup(null);
     setOfflineSetupAccountId('');
     setOfflineScenarioId(0);
-    setOfflineRunningStyle(0);
+    setCareerRunningStyle(0);
+    setUafRaceIds([]);
     setOfflineRaceDeckNum(0);
     setOfflineDesign(createOfflineDesign());
   }, [selectedAccountId]);
@@ -3937,17 +3980,23 @@ export default function AutoResearch() {
     [races],
   );
 
+  const uafOptions = {
+    running_style: careerRunningStyle,
+    uaf_race_ids: uafRaceIds,
+    factor_selection: offlineFactorSelection,
+  };
   const draftPreset = () => {
+    const isUaf = scenarioId === UAF_SCENARIO_ID;
     return {
       name: presetName.trim(),
       scenario_id: scenarioId,
-      running_style: runningStyle,
-      learn_skill_list: skillSelections.map((entry) =>
+      running_style: isUaf ? careerRunningStyle : runningStyle,
+      learn_skill_list: editorSkills.map((entry) =>
         entry.skill_names.map(skillPresetTokenFromName),
       ),
-      learn_skill_group_labels: skillSelections.map((entry) => entry.label),
+      learn_skill_group_labels: editorSkills.map((entry) => entry.label),
       learn_skill_settings: Object.fromEntries(
-        skillPriorityNames
+        (isUaf ? Object.keys(skillLearningSettings) : skillPriorityNames)
           .filter((name) => skillLearningSettings[name])
           .map((name) => [
             skillPresetTokenFromName(name),
@@ -3966,16 +4015,18 @@ export default function AutoResearch() {
       target_attribute_stages: normalizeTargetAttributeStages(
         targetAttributeStages,
       ),
-      extra_race_list: normalizeRaceSelection(selectedRaceIds, races).sort(
-        (leftId, rightId) => {
-          const left = raceById.get(leftId);
-          const right = raceById.get(rightId);
-          if (left && right) return compareRaces(left, right);
-          if (left) return -1;
-          if (right) return 1;
-          return leftId - rightId;
-        },
-      ),
+      extra_race_list: isUaf
+        ? uafRaceIds
+        : normalizeRaceSelection(selectedRaceIds, races).sort(
+            (leftId, rightId) => {
+              const left = raceById.get(leftId);
+              const right = raceById.get(rightId);
+              if (left && right) return compareRaces(left, right);
+              if (left) return -1;
+              if (right) return 1;
+              return leftId - rightId;
+            },
+          ),
     };
   };
 
@@ -4011,7 +4062,8 @@ export default function AutoResearch() {
           recoverTpWithItem,
           recoverTpWithJewels,
           offlineScenarioId,
-          offlineRunningStyle,
+          careerRunningStyle,
+          uafRaceIds,
           offlineRaceDeckNum,
           offlineDesign,
           offlineFactorSelection,
@@ -4046,16 +4098,16 @@ export default function AutoResearch() {
     });
     if (scheduleError)
       careerValidationErrors['offline-career-setup'] = scheduleError;
-  } else if (effectiveDeckId && effectiveFriendCardId) {
-    const preset = presets.find((item) => item.name === careerPresetName);
-    if (preset) {
-      const problem = uafSettingError({
-        card_id: effectiveCardId,
-        support_card_ids: effectiveSupportCardIds,
-        friend_card_id: effectiveFriendCardId,
-      }, preset);
+  } else if (onlineUaf) {
+    if (effectiveDeckId && effectiveFriendCardId) {
+      const problem = uafDeckError(
+        effectiveSupportCardIds,
+        effectiveFriendCardId,
+      );
       if (problem) careerValidationErrors['career-support'] = problem;
     }
+    const raceError = uafRaceError(effectiveCardId, uafRaceIds);
+    if (raceError) careerValidationErrors['career-uaf-races'] = raceError;
   }
 
   const requestEditorLeave = (
@@ -4147,7 +4199,7 @@ export default function AutoResearch() {
           career_setting_name: selectedCareerSetting?.name || careerSettingName,
           career_config: selectedCareerSetting || {},
           preset_name: careerPresetName,
-          preset: boundPreset,
+          preset: uafCareerPreset(uafOptions, boundPreset),
           max_steps: maxSteps,
           burn_clocks: burnClocks,
           clock_use_limit: clockUseLimit,
@@ -4175,8 +4227,10 @@ export default function AutoResearch() {
     draft: ScheduleItemDraft,
   ) => {
     if (!selectedAccountId || !activeCareer?.active) return false;
-    const preset = presets.find((item) => item.name === setting.preset_name);
-    if (!uafEnabled || preset?.scenario_id !== UAF_SCENARIO_ID) {
+    const boundPreset = presets.find(
+      (item) => item.name === setting.preset_name,
+    );
+    if (!uafEnabled || boundPreset?.scenario_id !== UAF_SCENARIO_ID) {
       setError(`养马详设使用的预设不存在：${setting.preset_name}`);
       return false;
     }
@@ -4188,12 +4242,17 @@ export default function AutoResearch() {
     const currentDeck = dashboard?.decks.find(
       (deck) => deck.id === setting.deck_id,
     );
-    const resumeSupportCardIds = currentDeck?.support_card_ids?.length === 5
-      ? currentDeck.support_card_ids
-      : setting.support_card_ids?.length === 5
-        ? setting.support_card_ids
-        : activeCareer.support_card_ids || [];
-    const problem = uafSettingError({ ...setting, support_card_ids: resumeSupportCardIds }, preset);
+    const resumeSupportCardIds =
+      currentDeck?.support_card_ids?.length === 5
+        ? currentDeck.support_card_ids
+        : setting.support_card_ids?.length === 5
+          ? setting.support_card_ids
+          : activeCareer.support_card_ids || [];
+    const preset = uafCareerPreset(setting, boundPreset);
+    const problem = uafSettingError(
+      { ...setting, support_card_ids: resumeSupportCardIds },
+      preset,
+    );
     if (problem) {
       setError(problem);
       return false;
@@ -4337,15 +4396,7 @@ export default function AutoResearch() {
     preset: Preset | undefined,
     mode: RunMode,
     target: number,
-    careerOptions?: Pick<
-      CareerSetting,
-      | 'max_steps'
-      | 'burn_clocks'
-      | 'clock_use_limit'
-      | 'recover_tp_with_item'
-      | 'recover_tp_with_jewels'
-      | 'factor_selection'
-    >,
+    appliedSetting?: CareerSetting,
   ) => {
     if (!selectedAccountId) return false;
     if (!schedule || !schedule.revision) {
@@ -4371,6 +4422,16 @@ export default function AutoResearch() {
       const currentIndex = Math.max(0, observation?.current_index ?? 0);
       const nextItems = schedule.items.map((item, index) => {
         if (index !== currentIndex) return item;
+        // A detail-only edit must keep the running item's own priorities,
+        // style and races, even when another copy shares this preset.
+        const snapshot = item.request.career_config as
+          | CareerSetting
+          | undefined;
+        const careerOptions =
+          appliedSetting ??
+          (snapshot?.id && snapshot.id === item.career_setting_id
+            ? upgradeUafSetting(snapshot, item.preset as Preset)
+            : activeAutomationSetting);
         const nextMaxSteps =
           careerOptions?.max_steps ||
           activeAutomationSetting?.max_steps ||
@@ -4386,6 +4447,7 @@ export default function AutoResearch() {
           clockUseLimit;
         const nextRequest: Record<string, unknown> = {
           ...item.request,
+          ...(appliedSetting && { career_config: appliedSetting }),
           recover_tp_with_item:
             careerOptions?.recover_tp_with_item ??
             activeAutomationSetting?.recover_tp_with_item ??
@@ -4417,7 +4479,10 @@ export default function AutoResearch() {
           burn_clocks: nextBurnClocks,
           clock_use_limit: nextClockUseLimit,
           request: nextRequest,
-          preset: preset || item.preset,
+          preset:
+            preset && careerOptions
+              ? uafCareerPreset(careerOptions, preset)
+              : preset || item.preset,
         };
       });
       const summary = summarizeScheduleItems(nextItems);
@@ -4615,9 +4680,16 @@ export default function AutoResearch() {
     ) {
       throw new Error('当前账号不可使用此在线育成设置');
     }
-    const result = await configRequest<{config: CloudCareerConfig}>(
-      selectedAccountId, 'career/upsert', {
-        config_id: setting.id, name: setting.name, payload: { setting, preset },
+    const result = await configRequest<{ config: CloudCareerConfig }>(
+      selectedAccountId,
+      'career/upsert',
+      {
+        config_id: setting.id,
+        name: setting.name,
+        payload: {
+          setting,
+          preset: preset && uafCareerPreset(setting, preset),
+        },
       },
     );
     if (result.config?.config_id !== setting.id) {
@@ -4945,17 +5017,20 @@ export default function AutoResearch() {
         importedPresetName = importedPreset?.name || rawPreset.name;
       }
 
-      const setting: CareerSetting = {
-        ...structuredClone(storedSetting),
-        id: settingId,
-        name:
-          String(record.career_setting_name || storedSetting.name).trim() ||
-          '记录详设',
-        account_uid: selectedAccount.uid,
-        mode,
-        preset_name: mode === 'online' ? importedPresetName : '',
-        updated_at: new Date().toISOString(),
-      };
+      const setting = upgradeUafSetting(
+        {
+          ...structuredClone(storedSetting),
+          id: settingId,
+          name:
+            String(record.career_setting_name || storedSetting.name).trim() ||
+            '记录详设',
+          account_uid: selectedAccount.uid,
+          mode,
+          preset_name: mode === 'online' ? importedPresetName : '',
+          updated_at: new Date().toISOString(),
+        },
+        availablePresets.find((item) => item.name === importedPresetName),
+      );
       await syncCareerSetting(setting, availablePresets);
       setCareerSettings([
         setting,
@@ -5095,11 +5170,14 @@ export default function AutoResearch() {
     setError('');
   };
 
-  const openCareerSetting = (setting: CareerSetting) => {
+  const openCareerSetting = (
+    setting: CareerSetting,
+    availablePresets = presets,
+  ) => {
     const mode = setting.mode === 'offline' ? 'offline' : 'online';
     if (
       mode === 'online' &&
-      !presets.some((preset) => preset.name === setting.preset_name)
+      !availablePresets.some((preset) => preset.name === setting.preset_name)
     ) {
       setError(`养马详设绑定的预设不存在：${setting.preset_name}`);
       return;
@@ -5143,7 +5221,8 @@ export default function AutoResearch() {
     setOfflineSetup(null);
     setOfflineSetupAccountId('');
     setOfflineScenarioId(Number(setting.offline_scenario_id || 0));
-    setOfflineRunningStyle(Number(setting.running_style || 0));
+    setCareerRunningStyle(Number(setting.running_style || 0));
+    setUafRaceIds(setting.uaf_race_ids ?? []);
     setOfflineRaceDeckNum(Number(setting.offline_race_deck_num || 0));
     setOfflineDesign(normalizeOfflineDesign(setting.offline_design));
     setOfflineFactorSelection(
@@ -5157,6 +5236,15 @@ export default function AutoResearch() {
   const applyCareerSetting = (settingId: string) => {
     const setting = accountCareerSettings.find((item) => item.id === settingId);
     if (setting) openCareerSetting(setting);
+  };
+
+  const uniqueUafPresetName = (base: string) => {
+    const names = new Set(presets.map((preset) => preset.name));
+    let name = base;
+    for (let suffix = 2; names.has(name); suffix += 1) {
+      name = `${base} (${suffix})`;
+    }
+    return name;
   };
 
   const copyCareerSetting = async (settingId: string) => {
@@ -5180,9 +5268,22 @@ export default function AutoResearch() {
         name,
         updated_at: new Date().toISOString(),
       };
-      await syncCareerSetting(copy);
+      const original = presets.find((item) => item.name === source.preset_name);
+      let availablePresets = presets;
+      if (
+        source.mode !== 'offline' &&
+        original?.scenario_id === UAF_SCENARIO_ID
+      ) {
+        copy.preset_name = uniqueUafPresetName(`UAF · ${name}`);
+        availablePresets = [
+          ...presets,
+          { ...uafCareerPreset(source, original), name: copy.preset_name },
+        ];
+      }
+      await syncCareerSetting(copy, availablePresets);
+      if (availablePresets !== presets) setPresets(availablePresets);
       setCareerSettings((current) => [copy, ...current]);
-      openCareerSetting(copy);
+      openCareerSetting(copy, availablePresets);
       setSuccessMessage(`已复制，正在编辑“${name}”`);
     } catch (caught) {
       if (
@@ -5207,22 +5308,26 @@ export default function AutoResearch() {
     }
     let boundName = '';
     if (online) {
-      const base = active ? name : `UAF · ${name}`;
-      boundName = base;
-      for (let suffix = 2; presets.some((preset) => preset.name === boundName); suffix += 1) {
-        boundName = `${base} (${suffix})`;
-      }
-      setPresets([...presets, { ...createDefaultPreset(boundName), scenario_id: UAF_SCENARIO_ID }]);
+      boundName = uniqueUafPresetName(active ? name : `UAF · ${name}`);
+      setPresets([
+        ...presets,
+        { ...createDefaultPreset(boundName), scenario_id: UAF_SCENARIO_ID },
+      ]);
       setPresetName(boundName);
     }
-    const currentDeck = active?.support_card_ids?.length === 5
-      ? dashboard?.decks.find((deck) =>
-          deck.support_card_ids?.length === 5 &&
-          deck.support_card_ids.every((id, index) => active.support_card_ids?.[index] === id),
-        )
-      : undefined;
+    const currentDeck =
+      active?.support_card_ids?.length === 5
+        ? dashboard?.decks.find(
+            (deck) =>
+              deck.support_card_ids?.length === 5 &&
+              deck.support_card_ids.every(
+                (id, index) => active.support_card_ids?.[index] === id,
+              ),
+          )
+        : undefined;
     const activeParent = (id?: number) =>
-      dashboard?.parents.find((parent) => parent.instance_id === id)?.selection_id || '';
+      dashboard?.parents.find((parent) => parent.instance_id === id)
+        ?.selection_id || '';
     setSelectedCareerSettingId('');
     setCareerMode(online ? 'online' : 'offline');
     setCareerSettingName(name);
@@ -5245,7 +5350,8 @@ export default function AutoResearch() {
         ? defaultLocalScenario(dashboard?.offline_scenarios)
         : 5,
     );
-    setOfflineRunningStyle(0);
+    setCareerRunningStyle(0);
+    setUafRaceIds([]);
     setOfflineRaceDeckNum(0);
     setOfflineDesign(createOfflineDesign(online ? 'breeding' : goal));
     setOfflineFactorSelection(createDefaultOfflineFactorSelection());
@@ -5354,7 +5460,8 @@ export default function AutoResearch() {
           : undefined,
       offline_scenario_id:
         careerMode === 'offline' ? offlineScenarioId : undefined,
-      running_style: careerMode === 'offline' ? offlineRunningStyle : undefined,
+      running_style: careerRunningStyle,
+      uaf_race_ids: onlineUaf ? uafRaceIds : undefined,
       max_steps: maxSteps,
       burn_clocks: burnClocks,
       clock_use_limit: clockUseLimit,
@@ -5387,11 +5494,12 @@ export default function AutoResearch() {
     } finally {
       setBusy('');
     }
-    return true;
+    return setting;
   };
 
   const saveAndApplyCareerSetting = async () => {
-    if (!(await saveCareerSetting())) return;
+    const setting = await saveCareerSetting();
+    if (!setting) return;
     const preset = presets.find((item) => item.name === careerPresetName);
     if (!preset) {
       setError('这个养马详设绑定的预设不存在');
@@ -5399,14 +5507,7 @@ export default function AutoResearch() {
     }
     const activeGoal = currentScheduleItem?.goal || 'single';
     const activeTarget = Math.max(1, currentScheduleItem?.target || 1);
-    await updateRunnerConfiguration(preset, activeGoal, activeTarget, {
-      max_steps: maxSteps,
-      burn_clocks: burnClocks,
-      clock_use_limit: clockUseLimit,
-      recover_tp_with_item: recoverTpWithItem,
-      recover_tp_with_jewels: recoverTpWithJewels,
-      factor_selection: normalizeOfflineFactorSelection(offlineFactorSelection),
-    });
+    await updateRunnerConfiguration(preset, activeGoal, activeTarget, setting);
   };
 
   const offlineSelectionRequest = (scenarioOverride?: number) => ({
@@ -5615,7 +5716,7 @@ export default function AutoResearch() {
         'idle_single_mode',
         {
           ...selectionRequest,
-          running_style: offlineRunningStyle,
+          running_style: careerRunningStyle,
           career_setting_id: selectedCareerSetting?.id || '',
           career_setting_name: selectedCareerSetting?.name || careerSettingName,
           career_config: selectedCareerSetting || {},
@@ -5772,9 +5873,10 @@ export default function AutoResearch() {
       (parent) => parent.selection_id === resolved.parent_key_2,
     );
     const offline = resolved.mode === 'offline';
-    const preset = offline
+    const boundPreset = offline
       ? undefined
       : presets.find((item) => item.name === resolved.preset_name);
+    const preset = boundPreset && uafCareerPreset(resolved, boundPreset);
     if (!canSelectCareerSetting(resolved, preset, uafEnabled)) {
       throw new Error(
         `详设“${resolved.name}”绑定的预设不存在：${resolved.preset_name}`,
@@ -8316,7 +8418,6 @@ export default function AutoResearch() {
 
                 {activeTab === 'career' && presetEditorOpen ? (
                   <PresetsTab
-                    cardId={effectiveCardId}
                     presetEditorOpen={presetEditorOpen}
                     presets={presets}
                     newPresetName={newPresetName}
@@ -8345,7 +8446,7 @@ export default function AutoResearch() {
                     setScenarioId={setScenarioId}
                     runningStyle={runningStyle}
                     setRunningStyle={setRunningStyle}
-                    skillSelections={skillSelections}
+                    skillSelections={editorSkills}
                     draggedPrioritySkill={draggedPrioritySkill}
                     setDraggedPrioritySkill={setDraggedPrioritySkill}
                     reorderPrioritySkill={reorderPrioritySkill}
@@ -8479,8 +8580,8 @@ export default function AutoResearch() {
                       setOfflineSetupAccountId('');
                       setOfflineRaceDeckNum(0);
                     }}
-                    offlineRunningStyle={offlineRunningStyle}
-                    setOfflineRunningStyle={setOfflineRunningStyle}
+                    careerRunningStyle={careerRunningStyle}
+                    setCareerRunningStyle={setCareerRunningStyle}
                     offlineRaceDeckNum={offlineRaceDeckNum}
                     offlineDesign={offlineDesign}
                     setOfflineDesign={setOfflineDesign}
@@ -8493,6 +8594,9 @@ export default function AutoResearch() {
                     prepareOfflineCareer={prepareOfflineCareer}
                     saveOfflineRaceDeck={saveOfflineRaceDeck}
                     races={races}
+                    uafRaceCardId={effectiveCardId}
+                    uafRaceIds={uafRaceIds}
+                    setUafRaceIds={setUafRaceIds}
                     skills={skills}
                     offlineFactorSelection={offlineFactorSelection}
                     setOfflineFactorSelection={setOfflineFactorSelection}

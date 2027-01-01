@@ -130,8 +130,8 @@ export function usesOfflineFactorTargets(selection: OfflineFactorSelection) {
   return selection.enabled !== false && selection.transfer_mode !== 'direct';
 }
 
-export function offlineSkillRequest(selection: OfflineFactorSelection) {
-  const targets = usesOfflineFactorTargets(selection) ? [...(selection.targets || [])] : [];
+export function prioritySkillGroups(selection: OfflineFactorSelection) {
+  const targets = [...(selection.targets || [])];
   const weighted = selection.evaluation_mode === 'ancestor';
   if (weighted) {
     targets.sort((a, b) => (b.weight ?? 1) - (a.weight ?? 1));
@@ -148,7 +148,13 @@ export function offlineSkillRequest(selection: OfflineFactorSelection) {
     if (!tiers.has(rank)) tiers.set(rank, []);
     tiers.get(rank)!.push(target.name);
   });
-  const groups = [...tiers.values()];
+  return [...tiers.values()];
+}
+
+export function offlineSkillRequest(selection: OfflineFactorSelection) {
+  const groups = usesOfflineFactorTargets(selection)
+    ? prioritySkillGroups(selection)
+    : [];
   return {
     priority_skill_array: groups.flatMap((group, index) =>
       group.flatMap((name) => {

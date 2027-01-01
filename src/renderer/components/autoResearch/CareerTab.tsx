@@ -74,7 +74,9 @@ import {
   UAF_SCENARIO_ID,
 } from './shared';
 import { parentCompatibilityPreview } from './successionCompatibility';
+import UafParentButton from './UafParentButton';
 import { type BorrowableSupport, uafDeckError } from './uafCareer';
+import UafRaceSchedule from './UafRaceSchedule';
 import { AutoResearchSkill } from './SkillSelector';
 import ParentFactorFilters, {
   PARENT_APTITUDE_FACTOR_GROUPS,
@@ -126,7 +128,7 @@ type CareerTabProps = {
   abandonCareer: () => Promise<void>;
   continuingCurrentCareer: boolean;
   canContinueCurrentCareer: boolean;
-  saveCareerSetting: () => Promise<boolean>;
+  saveCareerSetting: () => Promise<CareerSetting | false>;
   saveAndApplyCareerSetting: () => Promise<void>;
   saveAndRunCareer: () => Promise<void>;
   editCareerPreset: () => void;
@@ -169,8 +171,8 @@ type CareerTabProps = {
   offlineScenarios: Dashboard['offline_scenarios'];
   offlineScenarioId: number;
   changeOfflineScenario: (scenarioId: number) => void;
-  offlineRunningStyle: number;
-  setOfflineRunningStyle: Dispatch<SetStateAction<number>>;
+  careerRunningStyle: number;
+  setCareerRunningStyle: Dispatch<SetStateAction<number>>;
   offlineRaceDeckNum: number;
   offlineDesign: OfflineDesign;
   setOfflineDesign: Dispatch<SetStateAction<OfflineDesign>>;
@@ -183,6 +185,9 @@ type CareerTabProps = {
     raceIds: number[],
   ) => Promise<boolean>;
   races: RaceOption[];
+  uafRaceCardId: number;
+  uafRaceIds: number[];
+  setUafRaceIds: Dispatch<SetStateAction<number[]>>;
   skills: AutoResearchSkill[];
   offlineFactorSelection: OfflineFactorSelection;
   setOfflineFactorSelection: Dispatch<SetStateAction<OfflineFactorSelection>>;
@@ -304,8 +309,8 @@ function CareerTab(props: CareerTabProps) {
     offlineScenarios,
     offlineScenarioId,
     changeOfflineScenario,
-    offlineRunningStyle,
-    setOfflineRunningStyle,
+    careerRunningStyle,
+    setCareerRunningStyle,
     offlineRaceDeckNum,
     offlineDesign,
     setOfflineDesign,
@@ -314,6 +319,9 @@ function CareerTab(props: CareerTabProps) {
     prepareOfflineCareer,
     saveOfflineRaceDeck,
     races,
+    uafRaceCardId,
+    uafRaceIds,
+    setUafRaceIds,
     skills,
     offlineFactorSelection,
     setOfflineFactorSelection,
@@ -371,9 +379,12 @@ function CareerTab(props: CareerTabProps) {
   const selectedUmaBase = selectedUma
     ? CHARACTER_BY_ID.get(selectedUma.chara_id)
     : undefined;
-  const initialRunningStyle = selectedUma
-    ? localCatalog.running_style_by_card[selectedUma.id] || 0
-    : 0;
+  const styleCardId = selectedUma?.id || cardId;
+  const initialRunningStyle =
+    localCatalog.running_style_by_card[styleCardId] || 0;
+  const defaultStyleLabel =
+    ['', '逃', '先行', '差', '追'][initialRunningStyle] ||
+    (styleCardId ? '使用游戏当前跑法' : '先选择育成马娘');
   const selectedUmaAptitudes = useMemo(
     () =>
       selectedUmaBase
@@ -583,7 +594,7 @@ function CareerTab(props: CareerTabProps) {
   const careerModeSettings = (
     <OfflineCareerSettings
       obtainableGroups={careerSkillGroups}
-      factorOnly={careerMode === 'online'}
+      onlineUaf={careerMode === 'online'}
       customSchedule={offlineDesign.source === 'custom'}
       customScheduleContent={
         <OfflineCustomSchedule
@@ -1018,23 +1029,19 @@ function CareerTab(props: CareerTabProps) {
         </div>
 
         <nav className="autoResearchEditorTabs">
-          {(careerMode === 'offline'
-            ? [
-                ['career-uma', '基础'],
-                ['career-parents', '继承'],
-                ['career-support', '支援卡'],
-                ['offline-career-setup', '赛程'],
-                ['career-factor-options', '因子与技能'],
-                ['career-other-options', '其他'],
-              ]
-            : [
-                ['career-uma', '基础'],
-                ['career-parents', '继承'],
-                ['career-support', '支援卡'],
-                ['career-factor-options', '因子'],
-                ['career-other-options', '其他'],
-              ]
-          ).map(([target, label]) => (
+          {[
+            ['career-uma', '基础'],
+            ['career-parents', '继承'],
+            ['career-support', '支援卡'],
+            [
+              careerMode === 'offline'
+                ? 'offline-career-setup'
+                : 'career-uaf-races',
+              '赛程',
+            ],
+            ['career-factor-options', '因子与技能'],
+            ['career-other-options', '其他'],
+          ].map(([target, label]) => (
             <button
               key={target}
               type="button"
@@ -1220,8 +1227,8 @@ function CareerTab(props: CareerTabProps) {
                     ) : null}
                   </SuccessionPickerTrigger>
                 </div>
-                {careerMode === 'offline' ? (
-                  <div className="mt-3 grid max-w-xl gap-3 md:grid-cols-2 xl:grid-cols-1">
+                <div className="mt-3 grid max-w-xl gap-3 md:grid-cols-2 xl:grid-cols-1">
+                  {careerMode === 'offline' && (
                     <label className="text-label">
                       育成剧本
                       <select
@@ -1247,29 +1254,25 @@ function CareerTab(props: CareerTabProps) {
                         ))}
                       </select>
                     </label>
-                    <label className="text-label">
-                      跑法
-                      <select
-                        value={offlineRunningStyle || initialRunningStyle}
-                        disabled={Boolean(busy)}
-                        onChange={(event) =>
-                          setOfflineRunningStyle(Number(event.target.value))
-                        }
-                        className="mt-1 w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-slate-900"
-                      >
-                        {!initialRunningStyle && (
-                          <option value={0}>
-                            {selectedUma ? '使用初始跑法' : '先选择育成马娘'}
-                          </option>
-                        )}
-                        <option value={1}>逃</option>
-                        <option value={2}>先行</option>
-                        <option value={3}>差</option>
-                        <option value={4}>追</option>
-                      </select>
-                    </label>
-                  </div>
-                ) : null}
+                  )}
+                  <label className="text-label">
+                    跑法
+                    <select
+                      value={careerRunningStyle}
+                      disabled={Boolean(busy)}
+                      onChange={(event) =>
+                        setCareerRunningStyle(Number(event.target.value))
+                      }
+                      className="mt-1 w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-slate-900"
+                    >
+                      <option value={0}>默认（{defaultStyleLabel}）</option>
+                      <option value={1}>逃</option>
+                      <option value={2}>先行</option>
+                      <option value={3}>差</option>
+                      <option value={4}>追</option>
+                    </select>
+                  </label>
+                </div>
               </section>
 
               {umaPickerOpen ? (
@@ -1324,7 +1327,7 @@ function CareerTab(props: CareerTabProps) {
                           }
                           onClick={() => {
                             if (careerMode === 'offline' && cardId !== uma.id) {
-                              setOfflineRunningStyle(0);
+                              setCareerRunningStyle(0);
                             }
                             setCardId(uma.id);
                             setDeckId(0);
@@ -1362,15 +1365,28 @@ function CareerTab(props: CareerTabProps) {
                     : 'border-dashed border-gray-200 bg-gray-50 opacity-60'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  {careerMode === 'offline' && (
-                    <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white">
-                      2
-                    </span>
-                  )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white">
+                    2
+                  </span>
                   <h3 className="text-section font-semibold text-gray-800">
                     选择继承马娘
                   </h3>
+                  {careerMode === 'online' && uafEnabled && !readOnly && (
+                    <UafParentButton
+                      key={`${selectedAccountId}:${cardId}:${parent1}:${parent2}`}
+                      target={selectedUma?.chara_id ?? 0}
+                      parents={dashboard.parents}
+                      first={selectedParent1}
+                      second={selectedParent2}
+                      g1Ids={successionG1SaddleIds}
+                      busy={Boolean(busy)}
+                      onSelect={(first, second) => {
+                        setParent1(first);
+                        setParent2(second);
+                      }}
+                    />
+                  )}
                 </div>
 
                 {validationErrors['career-parents'] ? (
@@ -1618,7 +1634,7 @@ function CareerTab(props: CareerTabProps) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white">
-                      {careerMode === 'offline' ? 3 : 2}
+                      3
                     </span>
                     <div>
                       <h3 className="text-section font-semibold text-gray-800">
@@ -1709,6 +1725,15 @@ function CareerTab(props: CareerTabProps) {
               </div>
             ) : null}
 
+            {careerMode === 'online' && uafEnabled && (
+              <UafRaceSchedule
+                cardId={uafRaceCardId}
+                races={races}
+                selectedRaceIds={uafRaceIds}
+                setSelectedRaceIds={setUafRaceIds}
+                error={validationErrors['career-uaf-races']}
+              />
+            )}
             <div className="flex flex-col">{careerModeSettings}</div>
 
             <section
@@ -1717,7 +1742,7 @@ function CareerTab(props: CareerTabProps) {
             >
               <div className="flex items-center gap-2">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white">
-                  {careerMode === 'online' ? 4 : 6}
+                  6
                 </span>
                 <div>
                   <h3 className="text-section font-semibold text-gray-800">
@@ -1745,7 +1770,7 @@ function CareerTab(props: CareerTabProps) {
                           详细育成设置
                         </strong>
                         <span className="mt-0.5 block text-caption font-medium text-indigo-600">
-                          设置跑法、技能、事件与赛事 →
+                          设置技能学习条件与事件选项 →
                         </span>
                       </span>
                     </button>

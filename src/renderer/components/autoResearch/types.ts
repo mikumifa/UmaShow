@@ -747,6 +747,8 @@ export type CareerSetting = {
   scenario_id?: number;
   offline_scenario_id?: number;
   running_style?: number;
+  /** Missing on legacy UAF saves whose schedule and skills live in the preset. */
+  uaf_race_ids?: number[];
   max_steps: number;
   burn_clocks: boolean;
   clock_use_limit?: number;

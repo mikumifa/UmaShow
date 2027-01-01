@@ -30,7 +30,6 @@ import {
   UAF_SCENARIO_ID,
 } from './shared';
 import RaceSchedulePicker from './RaceSchedulePicker';
-import { uafRaceCalendar } from './uafCareer';
 import EventChoiceSelector from './EventChoiceSelector';
 import ReorderControls from './ReorderControls';
 import {
@@ -43,7 +42,6 @@ import {
 } from './types';
 
 type PresetsTabProps = {
-  cardId?: number;
   presetEditorOpen: boolean;
   presets: Preset[];
   newPresetName: string;
@@ -103,7 +101,6 @@ type PresetsTabProps = {
 
 function PresetsTab(props: PresetsTabProps) {
   const {
-    cardId,
     presetEditorOpen,
     presets,
     newPresetName,
@@ -160,20 +157,6 @@ function PresetsTab(props: PresetsTabProps) {
   } = props;
 
   const isUaf = scenarioId === UAF_SCENARIO_ID;
-  const calendar = useMemo(
-    () => (isUaf && cardId ? uafRaceCalendar(cardId) : undefined),
-    [cardId, isUaf],
-  );
-  const raceOptions = useMemo(
-    () =>
-      calendar
-        ? races.filter(
-            ({ id, turn }) =>
-              calendar.allowed.has(id) || calendar.lockedRaces[turn]?.includes(id),
-          )
-        : races,
-    [races, calendar],
-  );
 
   const toggleTargetAttributeStage = (turn: number) => {
     setTargetAttributeStages((current) => {
@@ -419,7 +402,7 @@ function PresetsTab(props: PresetsTabProps) {
             ['preset-basic', '基础'],
             ['preset-skills', '技能'],
             ['preset-training', '养成'],
-            ['preset-races', '赛事'],
+            ...(!isUaf ? [['preset-races', '赛事']] : []),
           ].map(([target, label]) => (
             <button
               key={target}
@@ -497,22 +480,24 @@ function PresetsTab(props: PresetsTabProps) {
                 )}
               </select>
             </label>
-            <label className="text-label">
-              跑法
-              <select
-                value={runningStyle}
-                onChange={(event) =>
-                  setRunningStyle(Number(event.target.value))
-                }
-                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2"
-              >
-                <option value={0}>默认（使用游戏当前跑法）</option>
-                <option value={1}>逃</option>
-                <option value={2}>先行</option>
-                <option value={3}>差</option>
-                <option value={4}>追</option>
-              </select>
-            </label>
+            {!isUaf && (
+              <label className="text-label">
+                跑法
+                <select
+                  value={runningStyle}
+                  onChange={(event) =>
+                    setRunningStyle(Number(event.target.value))
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2"
+                >
+                  <option value={0}>默认（使用游戏当前跑法）</option>
+                  <option value={1}>逃</option>
+                  <option value={2}>先行</option>
+                  <option value={3}>差</option>
+                  <option value={4}>追</option>
+                </select>
+              </label>
+            )}
           </div>
         </div>
 
@@ -523,16 +508,20 @@ function PresetsTab(props: PresetsTabProps) {
                 <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white">
                   2
                 </span>
-                <p className="font-semibold text-slate-800">育成中技能选择</p>
+                <p className="font-semibold text-slate-800">
+                  {isUaf ? '技能学习条件' : '育成中技能选择'}
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSkillPickerOpen(true)}
-                className="flex flex-none items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-caption font-semibold text-white hover:bg-indigo-700"
-              >
-                <Plus size={14} />
-                添加技能
-              </button>
+              {!isUaf && (
+                <button
+                  type="button"
+                  onClick={() => setSkillPickerOpen(true)}
+                  className="flex flex-none items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-caption font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus size={14} />
+                  添加技能
+                </button>
+              )}
             </div>
             <div
               className="grid min-h-[104px] auto-rows-max content-start gap-2 p-3"
@@ -548,17 +537,20 @@ function PresetsTab(props: PresetsTabProps) {
                 return (
                   <div
                     key={entry.id}
-                    draggable
+                    draggable={!isUaf}
                     onDragStart={(event) => {
+                      if (isUaf) return;
                       setDraggedPrioritySkill(entry.id);
                       event.dataTransfer.effectAllowed = 'move';
                       event.dataTransfer.setData('text/plain', entry.id);
                     }}
                     onDragOver={(event) => {
+                      if (isUaf) return;
                       event.preventDefault();
                       event.dataTransfer.dropEffect = 'move';
                     }}
                     onDrop={(event) => {
+                      if (isUaf) return;
                       event.preventDefault();
                       reorderPrioritySkill(
                         event.dataTransfer.getData('text/plain') ||
@@ -568,7 +560,7 @@ function PresetsTab(props: PresetsTabProps) {
                       setDraggedPrioritySkill('');
                     }}
                     onDragEnd={() => setDraggedPrioritySkill('')}
-                    className={`flex min-w-0 flex-wrap cursor-grab items-center gap-2 rounded-lg border bg-white p-1.5 shadow-sm active:cursor-grabbing ${
+                    className={`flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-white p-1.5 shadow-sm ${isUaf ? '' : 'cursor-grab active:cursor-grabbing'} ${
                       draggedPrioritySkill === entry.id
                         ? 'border-indigo-300 opacity-45'
                         : 'border-slate-200'
@@ -622,17 +614,19 @@ function PresetsTab(props: PresetsTabProps) {
                             : '当前技能数据中未找到'}
                       </span>
                     </span>
-                    <ReorderControls
-                      label={`育成中技能：${isGroup ? entry.label || entry.skill_names.join('、') : primaryName}`}
-                      index={index}
-                      count={skillSelections.length}
-                      onMove={(targetIndex) =>
-                        reorderPrioritySkill(
-                          entry.id,
-                          skillSelections[targetIndex].id,
-                        )
-                      }
-                    />
+                    {!isUaf && (
+                      <ReorderControls
+                        label={`育成中技能：${isGroup ? entry.label || entry.skill_names.join('、') : primaryName}`}
+                        index={index}
+                        count={skillSelections.length}
+                        onMove={(targetIndex) =>
+                          reorderPrioritySkill(
+                            entry.id,
+                            skillSelections[targetIndex].id,
+                          )
+                        }
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -645,39 +639,47 @@ function PresetsTab(props: PresetsTabProps) {
                       <Settings2 size={13} />
                       设置
                     </button>
-                    <GripVertical
-                      size={18}
-                      className="flex-none text-slate-300"
-                      aria-label="拖动调整顺序"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSkillSelections((current) =>
-                          current.filter(
-                            (currentEntry) => currentEntry.id !== entry.id,
-                          ),
-                        );
-                        setSkillLearningSettings((current) => {
-                          const next = { ...current };
-                          entry.skill_names.forEach(
-                            (name) => delete next[name],
-                          );
-                          return next;
-                        });
-                        if (editingSkillSelectionId === entry.id) {
-                          setEditingSkillSelectionId('');
-                        }
-                      }}
-                      title="移除技能"
-                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {!isUaf && (
+                      <>
+                        <GripVertical
+                          size={18}
+                          className="flex-none text-slate-300"
+                          aria-label="拖动调整顺序"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSkillSelections((current) =>
+                              current.filter(
+                                (currentEntry) => currentEntry.id !== entry.id,
+                              ),
+                            );
+                            setSkillLearningSettings((current) => {
+                              const next = { ...current };
+                              entry.skill_names.forEach(
+                                (name) => delete next[name],
+                              );
+                              return next;
+                            });
+                            if (editingSkillSelectionId === entry.id) {
+                              setEditingSkillSelectionId('');
+                            }
+                          }}
+                          title="移除技能"
+                          className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 );
               })}
-              {!skillSelections.length ? (
+              {isUaf ? (
+                <p className="col-span-full self-center text-caption text-slate-500">
+                  在育成设置的「因子与技能」中增删技能和调整优先级。
+                </p>
+              ) : !skillSelections.length ? (
                 <button
                   type="button"
                   onClick={() => setSkillPickerOpen(true)}
@@ -1016,36 +1018,18 @@ function PresetsTab(props: PresetsTabProps) {
             </div>
           )}
         </section>
-        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
-          {isUaf && !cardId ? (
-            <p id="preset-races" className="text-data text-slate-600">
-              请先选择育成马娘，再安排预设比赛。
-            </p>
-          ) : (
-            <>
-              {calendar && selectedRaceIds.some((id) => !calendar.allowed.has(id)) && (
-                <button
-                  type="button"
-                  className="mb-3 text-data text-amber-800"
-                  onClick={() =>
-                    setSelectedRaceIds((ids) => ids.filter((id) => calendar.allowed.has(id)))
-                  }
-                >
-                  当前马娘的生涯目标与预设有冲突，点击移除不可用的比赛
-                </button>
-              )}
-              <RaceSchedulePicker
-                id="preset-races"
-                title="预设比赛"
-                step={5}
-                races={raceOptions}
-                lockedRaces={calendar?.lockedRaces}
-                selectedRaceIds={selectedRaceIds}
-                setSelectedRaceIds={setSelectedRaceIds}
-              />
-            </>
-          )}
-        </div>
+        {!isUaf && (
+          <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
+            <RaceSchedulePicker
+              id="preset-races"
+              title="预设比赛"
+              step={5}
+              races={races}
+              selectedRaceIds={selectedRaceIds}
+              setSelectedRaceIds={setSelectedRaceIds}
+            />
+          </div>
+        )}
       </section>
     </div>
   );

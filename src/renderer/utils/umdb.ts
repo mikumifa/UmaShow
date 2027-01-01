@@ -67,6 +67,11 @@ export const UMDB = {
   get successionG1SaddleIds(): number[] {
     return umdbInstance?.successionG1SaddleIds ?? [];
   },
+  get successionRelations():
+    | typeof import('main/handle/Data').UMDB.successionRelations
+    | undefined {
+    return umdbInstance?.successionRelations;
+  },
   get successionFactorMeta(): Record<
     number,
     {

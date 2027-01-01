@@ -87,7 +87,7 @@ import useScrollLoadMore from './useScrollLoadMore';
 
 type Props = {
   obtainableGroups?: SkillSourcesByGroup;
-  factorOnly?: boolean;
+  onlineUaf?: boolean;
   customSchedule?: boolean;
   customScheduleContent?: ReactNode;
   setup: OfflineSingleModeSetup | null;
@@ -269,7 +269,7 @@ function SettingWithHelp({
 
 function OfflineCareerSettings({
   obtainableGroups = EMPTY_SKILL_GROUPS,
-  factorOnly = false,
+  onlineUaf = false,
   customSchedule = false,
   customScheduleContent,
   setup,
@@ -939,11 +939,16 @@ function OfflineCareerSettings({
       (ancestorMode
         ? '按两次继承的期望跳数加权累加。'
         : '优先比较目标因子至少继承一次的概率，白因子兜底。'),
-    !factorOnly &&
+    onlineUaf && !filteringFactors && '关闭因子筛选时，仅技能设置生效。',
+    onlineUaf &&
+      (ancestorMode
+        ? '育成中按技能权重选择事件和学习技能，同权重按列表顺序。'
+        : '育成中按优先级选择事件和学习技能，同组技能并列。'),
+    !onlineUaf &&
       (ancestorMode
         ? '事件启发和结束点技能按技能权重从高到低，同权重按列表顺序。'
         : '事件启发和结束点技能按优先级分组，同级技能并列。'),
-    !factorOnly && '结束时优先学同组金技能或双圈，满足条件的技能会自动进化。',
+    !onlineUaf && '结束时优先学同组金技能或双圈，满足条件的技能会自动进化。',
   ]
     .filter(Boolean)
     .join('');
@@ -1200,7 +1205,7 @@ function OfflineCareerSettings({
         <h3 className="text-section font-semibold text-gray-800">
           <label className="flex min-h-11 items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-caption font-semibold text-white">
-              {factorOnly ? 3 : 5}
+              5
             </span>
             <span className="mr-auto">免费因子重抽与筛选</span>
             <Toggle
@@ -1221,6 +1226,9 @@ function OfflineCareerSettings({
             document.body,
           )}
 
+        {onlineUaf && !filteringFactors && (
+          <div className="mt-4">{targetEditor}</div>
+        )}
         {filteringFactors && (
           <div className="mt-4 autoResearchAdaptiveColumns grid items-start gap-x-6 gap-y-5">
             <div className="max-w-2xl">
@@ -1460,73 +1468,74 @@ function OfflineCareerSettings({
         )}
       </section>
 
-      <section
-        id="offline-career-setup"
-        className={`${factorOnly ? 'hidden' : 'order-1 mt-5'} scroll-mt-28 rounded-lg border border-gray-200 bg-gray-50/60 p-4`}
-      >
-        {customScheduleContent ?? <OfflineScheduleHeader />}
-        {!customSchedule && (
-          <div className="mt-4 max-w-7xl">
-            <div>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {deckOptions.map((deck) => {
-                  const selected = selectedDeckNum === deck.deck_num;
-                  return (
-                    <article
-                      key={deck.deck_num}
-                      className={`flex min-h-16 min-w-0 items-center gap-2 rounded-lg border bg-white p-2.5 text-data transition ${
-                        selected
-                          ? 'border-indigo-400 ring-2 ring-indigo-100'
-                          : 'border-slate-200'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setSelectedDeckNum(deck.deck_num)}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left text-slate-700"
+      {!onlineUaf && (
+        <section
+          id="offline-career-setup"
+          className="order-1 mt-5 scroll-mt-28 rounded-lg border border-gray-200 bg-gray-50/60 p-4"
+        >
+          {customScheduleContent ?? <OfflineScheduleHeader />}
+          {!customSchedule && (
+            <div className="mt-4 max-w-7xl">
+              <div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {deckOptions.map((deck) => {
+                    const selected = selectedDeckNum === deck.deck_num;
+                    const count = setup
+                      ? `${deck.race_array.length} 场比赛`
+                      : '暂无数据';
+                    return (
+                      <article
+                        key={deck.deck_num}
+                        className={`flex min-h-16 min-w-0 items-center gap-2 rounded-lg border bg-white p-2.5 text-data transition ${
+                          selected
+                            ? 'border-indigo-400 ring-2 ring-indigo-100'
+                            : 'border-slate-200'
+                        }`}
                       >
-                        <span
-                          className={`flex h-5 w-5 flex-none items-center justify-center rounded-full border ${
-                            selected
-                              ? 'border-indigo-600 bg-indigo-600 text-white'
-                              : 'border-slate-300 text-transparent'
-                          }`}
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setSelectedDeckNum(deck.deck_num)}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left text-slate-700"
                         >
-                          <Check size={12} strokeWidth={3} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <strong className="block truncate">
-                            槽位 {deck.deck_num} ·{' '}
-                            {setup ? deck.deck_name || '空槽位' : '待读取'}
-                          </strong>
-                          <span className="text-caption text-slate-500">
-                            {busy === 'idle-prepare'
-                              ? '读取中…'
-                              : setup
-                                ? `${deck.race_array.length} 场比赛`
-                                : '暂无数据'}
+                          <span
+                            className={`flex h-5 w-5 flex-none items-center justify-center rounded-full border ${
+                              selected
+                                ? 'border-indigo-600 bg-indigo-600 text-white'
+                                : 'border-slate-300 text-transparent'
+                            }`}
+                          >
+                            <Check size={12} strokeWidth={3} />
                           </span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => editDeck(deck.deck_num)}
-                        disabled={Boolean(busy)}
-                        className="flex flex-none items-center gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-caption font-medium text-slate-600 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"
-                      >
-                        <Pencil size={12} /> 编辑
-                      </button>
-                    </article>
-                  );
-                })}
+                          <span className="min-w-0 flex-1">
+                            <strong className="block truncate">
+                              槽位 {deck.deck_num} ·{' '}
+                              {setup ? deck.deck_name || '空槽位' : '待读取'}
+                            </strong>
+                            <span className="text-caption text-slate-500">
+                              {busy === 'idle-prepare' ? '读取中…' : count}
+                            </span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => editDeck(deck.deck_num)}
+                          disabled={Boolean(busy)}
+                          className="flex flex-none items-center gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-caption font-medium text-slate-600 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"
+                        >
+                          <Pencil size={12} /> 编辑
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
-      {!factorOnly && editingDeckNum ? (
+      {!onlineUaf && editingDeckNum ? (
         <div className="successionPickerTheme successionPickerOverlay plannerElevatedOverlay">
           <button
             type="button"
@@ -2088,7 +2097,7 @@ function OfflineCareerSettings({
 
       <SkillSelector
         open={
-          filteringFactors &&
+          (filteringFactors || onlineUaf) &&
           (ancestorMode ? skillPickerGroup === 0 : Boolean(pickerGroup))
         }
         title={
@@ -2098,7 +2107,7 @@ function OfflineCareerSettings({
         }
         skills={prioritySkills}
         tiersByGroup={tiersByGroup}
-        obtainableGroups={factorOnly ? undefined : obtainableGroups}
+        obtainableGroups={obtainableGroups}
         showKindFilter={false}
         selectedNames={selectedSkillNames}
         occupiedSkillGroups={occupiedSkillGroups}

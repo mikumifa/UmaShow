@@ -5,7 +5,7 @@ import {
   WinsSaddle_WinSaddleType,
 } from 'umdb/data_pb';
 import type { SupportCardMetaFile } from 'types/supportCard';
-import { UMDB } from 'main/handle/Data';
+import { loadSuccessionRelations, UMDB } from 'main/handle/Data';
 
 let loadPromise: Promise<typeof UMDB> | null = null;
 
@@ -63,7 +63,6 @@ export function loadMobileUmaDatabase() {
     UMDB.raceInstances = {};
     UMDB.skills = {};
     UMDB.liveSongs = {};
-    UMDB.successionRelationMemberCharaIds = {};
     UMDB.charaEffectTexts = Object.fromEntries(
       Object.entries(umdbJson.charaEffectTexts ?? {}).map(([id, text]) => [
         Number(id),
@@ -151,11 +150,7 @@ export function loadMobileUmaDatabase() {
         supportMeta.supportCardMeta?.[String(card.id ?? '')] ?? {};
       UMDB.supportCards[card.id!] = Object.assign(card, meta);
     });
-    database.successionRelation.forEach((relation) => {
-      UMDB.successionRelationMemberCharaIds[relation.relationType!] = new Set(
-        relation.member.map((member) => member.charaId!),
-      );
-    });
+    loadSuccessionRelations(database.successionRelation);
     database.raceInstance.forEach((race) => {
       UMDB.raceInstances[race.id!] = race;
     });

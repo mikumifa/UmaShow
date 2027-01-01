@@ -42,6 +42,10 @@ export const UMDB = {
   charaEffectTexts: {} as Record<number, string>,
   skillTipNames: {} as Record<number, Record<number, string>>,
   successionRelationMemberCharaIds: {} as Record<number, Set<number>>,
+  successionRelations: {
+    relationPoints: {} as Record<number, number>,
+    typesByChara: {} as Record<number, number[]>,
+  },
   raceInstances: {} as Record<number, RaceInstance>,
   skills: {} as Record<number, Skill>,
   interestingRaceInstances: [] as RaceInstance[],
@@ -65,6 +69,26 @@ export const UMDB = {
   >,
   stories: [] as Story[],
 };
+
+// Both desktop and mobile use the same master rows. Keep the inverse index
+// as plain arrays so it can cross Electron's context bridge.
+export function loadSuccessionRelations(
+  rows: UMDatabase['successionRelation'],
+) {
+  const relationPoints: Record<number, number> = {};
+  const typesByChara: Record<number, number[]> = {};
+  UMDB.successionRelationMemberCharaIds = {};
+  rows.forEach((row) => {
+    const type = row.relationType!;
+    const members = new Set(row.member.map((member) => member.charaId!));
+    UMDB.successionRelationMemberCharaIds[type] = members;
+    relationPoints[type] = row.relationPoint ?? 0;
+    members.forEach((id) => {
+      (typesByChara[id] ??= []).push(type);
+    });
+  });
+  UMDB.successionRelations = { relationPoints, typesByChara };
+}
 
 export function UMDBload() {
   try {
@@ -234,11 +258,7 @@ export function UMDBload() {
       UMDB.supportCards[card.id!] = Object.assign(card, meta);
     });
     // ---- succession relation
-    umdb.successionRelation.forEach((relation) => {
-      UMDB.successionRelationMemberCharaIds[relation.relationType!] = new Set(
-        relation.member.map((m) => m.charaId!),
-      );
-    });
+    loadSuccessionRelations(umdb.successionRelation);
     // ---- race instance
     umdb.raceInstance.forEach((race) => {
       UMDB.raceInstances[race.id!] = race;

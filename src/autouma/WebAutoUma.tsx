@@ -26,6 +26,10 @@ import AutomationControlCard from 'renderer/components/autoResearch/AutomationCo
 import CareerTab from 'renderer/components/autoResearch/CareerTab';
 import { uafSettingError } from 'renderer/components/autoResearch/uafCareer';
 import {
+  uafCareerPreset,
+  upgradeUafSetting,
+} from 'renderer/components/autoResearch/uafCareerSettings';
+import {
   normalizeOfflineDesign,
   offlineRaceRequest,
   offlineScheduleError,
@@ -223,20 +227,25 @@ async function serverRequest<T>(
 
 function runnableConfigs(configs: CloudCareerConfig[], uafEnabled: boolean) {
   return configs.flatMap((config) => {
-    const setting = cloudCareerSetting(config);
-    const preset = config.payload.preset;
+    const saved = cloudCareerSetting(config);
+    if (!saved) return [];
+    const bound = config.payload.preset;
     if (
-      setting && isOnlineUaf(setting, preset) &&
-      !canSelectCareerSetting(setting, preset, uafEnabled)
-    ) return [];
-    return setting
-      ? [
-          {
-            ...config,
-            payload: { ...config.payload, setting },
-          } satisfies RunnableCloudConfig,
-        ]
-      : [];
+      isOnlineUaf(saved, bound) &&
+      !canSelectCareerSetting(saved, bound, uafEnabled)
+    )
+      return [];
+    const setting = upgradeUafSetting(saved, bound);
+    const preset =
+      bound && setting.mode !== 'offline'
+        ? uafCareerPreset(setting, bound)
+        : bound;
+    return [
+      {
+        ...config,
+        payload: { ...config.payload, setting, preset },
+      } satisfies RunnableCloudConfig,
+    ];
   });
 }
 
@@ -1117,8 +1126,8 @@ export default function WebAutoUma() {
     offlineScenarios: [],
     offlineScenarioId: 0,
     changeOfflineScenario: noop,
-    offlineRunningStyle: 0,
-    setOfflineRunningStyle: noop,
+    careerRunningStyle: 0,
+    setCareerRunningStyle: noop,
     offlineRaceDeckNum: 0,
     offlineDesign: normalizeOfflineDesign(),
     setOfflineDesign: noop,
@@ -1127,6 +1136,9 @@ export default function WebAutoUma() {
     prepareOfflineCareer: async () => null,
     saveOfflineRaceDeck: async () => false,
     races,
+    uafRaceCardId: 0,
+    uafRaceIds: [],
+    setUafRaceIds: noop,
     skills: [],
     offlineFactorSelection: createDefaultOfflineFactorSelection(),
     setOfflineFactorSelection: noop,

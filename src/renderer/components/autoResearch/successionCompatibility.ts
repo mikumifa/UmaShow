@@ -1,17 +1,10 @@
 import successionData from 'renderer/data/succession_data.json';
 import { detailedCommonG1Count } from 'renderer/utils/saddleCompatibility';
+import { UMDB } from 'renderer/utils/umdb';
 
 import type { Dashboard } from './types';
 
-const G1_COMPATIBILITY_POINTS = 3;
-
-type SuccessionData = {
-  relationPoints: Record<string, number>;
-  umas: Array<{
-    id: number;
-    relationTypes: number[];
-  }>;
-};
+export const G1_COMPATIBILITY_POINTS = 3;
 
 export type ParentCompatibilityPreview = {
   label: string;
@@ -23,17 +16,22 @@ export type ParentCompatibilityPreview = {
   }>;
 };
 
-const data = successionData as SuccessionData;
-const umaById = new Map(data.umas.map((uma) => [uma.id, uma]));
+// Older app versions only supply the bundled planner snapshot. Prefer the
+// current master for both the picker preview and automatic selection.
+const fallback: NonNullable<typeof UMDB.successionRelations> = {
+  relationPoints: successionData.relationPoints,
+  typesByChara: Object.fromEntries(
+    successionData.umas.map((uma) => [uma.id, uma.relationTypes]),
+  ),
+};
 
 function baseCharaId(value: unknown) {
   const id = Number(value) || 0;
   if (!id) return 0;
-  if (umaById.has(id)) return id;
   return Number(String(id).slice(0, 4)) || 0;
 }
 
-function relationScore(...rawIds: number[]) {
+export function relationScore(...rawIds: number[]) {
   const ids = rawIds.map(baseCharaId);
   if (
     !ids.length ||
@@ -42,17 +40,12 @@ function relationScore(...rawIds: number[]) {
   ) {
     return 0;
   }
-  const relationSets = ids.map(
-    (id) => new Set(umaById.get(id)?.relationTypes || []),
-  );
-  if (relationSets.some((set) => !set.size)) return 0;
-  const shared = [...relationSets[0]].filter((type) =>
-    relationSets.slice(1).every((set) => set.has(type)),
-  );
-  return shared.reduce(
-    (total, type) => total + (data.relationPoints[String(type)] || 0),
-    0,
-  );
+  const { typesByChara, relationPoints } = UMDB.successionRelations ?? fallback;
+  const [first, ...others] = ids.map((id) => typesByChara[id] ?? []);
+  return first.reduce((total, type) => {
+    if (!others.every((types) => types.includes(type))) return total;
+    return total + (relationPoints[type] || 0);
+  }, 0);
 }
 
 export function parentCompatibilityPreview(
@@ -79,7 +72,12 @@ export function parentCompatibilityPreview(
     }
   }
 
-  candidate.ancestors.forEach((ancestor, index) => {
+  const ancestors = new Map(
+    candidate.ancestors.map((ancestor) => [ancestor.position_id, ancestor]),
+  );
+  [10, 20].forEach((position, index) => {
+    const ancestor = ancestors.get(position);
+    if (!ancestor) return;
     base += relationScore(targetId, candidateId, ancestor.chara_id);
     const count = detailedCommonG1Count(
       candidate.win_saddle_ids,
