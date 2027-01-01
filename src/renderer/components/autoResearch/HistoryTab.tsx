@@ -42,6 +42,7 @@ import {
   careerSettingModeBadgeClass,
   formatAccountError,
   formatReportTime,
+  isOnlineUaf,
   panelClass,
 } from './shared';
 import {
@@ -53,6 +54,7 @@ import {
 
 type HistoryTabProps = {
   readOnly?: boolean;
+  uafEnabled?: boolean;
   selectedCareerRecords: CareerSessionRecord[] | null;
   setSelectedCareerRecords: Dispatch<
     SetStateAction<CareerSessionRecord[] | null>
@@ -339,8 +341,10 @@ const hasLocalCareerSetting = (
   );
 };
 
-const hasCareerSettingSnapshot = (records: CareerSessionRecord[]) =>
-  records.some((record) => Boolean(record.career_setting_snapshot?.setting));
+const hasCareerSettingSnapshot = (records: CareerSessionRecord[], uafEnabled: boolean) => {
+  const snapshot = records.find((record) => record.career_setting_snapshot?.setting)?.career_setting_snapshot;
+  return Boolean(snapshot?.setting && (uafEnabled || !isOnlineUaf(snapshot.setting, snapshot.preset)));
+};
 
 const aggregateRecords = (records: CareerSessionRecord[]) => {
   const count = records.reduce((sum, record) => {
@@ -401,6 +405,7 @@ const aggregateRecords = (records: CareerSessionRecord[]) => {
 
 function HistoryTab({
   readOnly = false,
+  uafEnabled = false,
   selectedCareerRecords,
   setSelectedCareerRecords,
   busy,
@@ -590,7 +595,7 @@ function HistoryTab({
       selectedCareerRecords,
       accountCareerSettings,
     );
-    const canDownloadSetting = hasCareerSettingSnapshot(selectedCareerRecords);
+    const canDownloadSetting = hasCareerSettingSnapshot(selectedCareerRecords, uafEnabled);
     const planSummary =
       historyView === 'task' ? taskPlanSummary(selectedCareerRecords[0]) : '';
 
@@ -1044,7 +1049,7 @@ function HistoryTab({
             records,
             accountCareerSettings,
           );
-          const canDownloadSetting = hasCareerSettingSnapshot(records);
+          const canDownloadSetting = hasCareerSettingSnapshot(records, uafEnabled);
           const planSummary =
             historyView === 'task' ? taskPlanSummary(records[0]) : '';
           return (

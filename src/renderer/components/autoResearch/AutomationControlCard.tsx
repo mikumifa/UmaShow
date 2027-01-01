@@ -243,6 +243,7 @@ function AnimatedStatValue({
 
 export type AutomationControlCardProps = {
   readOnly?: boolean;
+  restricted?: boolean;
   automation?: AccountAutomation;
   runnerStopping: boolean;
   runnerPaused: boolean;
@@ -273,6 +274,7 @@ export type AutomationControlCardProps = {
 
 function AutomationControlCard({
   readOnly = false,
+  restricted = false,
   automation,
   runnerStopping,
   runnerPaused,
@@ -385,7 +387,7 @@ function AutomationControlCard({
   );
   const liveActivityLabel =
     schedule && runner?.live_activity?.endpoint
-      ? runner.live_activity.endpoint
+      ? describeRunnerAction(runner.live_activity.endpoint)
       : '';
 
   const primaryBadgeTone: 'amber' | 'slate' | 'emerald' =
@@ -448,6 +450,22 @@ function AutomationControlCard({
               : liveActivityLabel || describeRunnerAction(runner?.last_action);
 
   const canOpenSettings = Boolean(schedule?.revision && !runnerStopping);
+
+  if (restricted) {
+    return (
+      <section className="uma-task-card flex flex-wrap items-center justify-between gap-3 p-4 text-data">
+        <span>当前账号尚未获得此计划的使用权限。</span>
+        <button
+          type="button"
+          disabled={runnerStopping || Boolean(busy)}
+          onClick={closeCareerPlan}
+          className="uma-clay-button px-3 py-2 text-red-600 disabled:opacity-50"
+        >
+          关闭计划
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section className="automationControlCard uma-task-card p-4 sm:p-5">

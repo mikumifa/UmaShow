@@ -1,3 +1,4 @@
+import { UAF_SPORT_NAMES, uafColor, uafTarget } from '../../../constant/uaf';
 import { UMDB } from 'renderer/utils/umdb';
 import {
   AutomationObservation,
@@ -20,6 +21,7 @@ import {
 
 export const DEFAULT_SERVER = 'http://127.0.0.1:18765';
 export const DEFAULT_PRESET_NAME = 'URA 默认';
+export const UAF_SCENARIO_ID = 7;
 export const LOCAL_PRESETS_KEY = 'autoResearch.presets';
 export const CAREER_SETTINGS_KEY = 'autoResearch.careerSettings';
 
@@ -48,12 +50,51 @@ export function cloudCareerSetting(
 }
 
 export function normalizeOnlineScenarioId(value: unknown): number {
+  if (Number(value) === UAF_SCENARIO_ID) return UAF_SCENARIO_ID;
   return Number(value) === 5 ? 5 : 1;
 }
 
 export function onlineScenarioLabel(value: unknown): string {
+  if (Number(value) === UAF_SCENARIO_ID) return 'UAF';
   return normalizeOnlineScenarioId(value) === 5 ? '荣耀女神杯' : 'URA';
 }
+
+export function isOnlineUaf(
+  setting?: { mode?: unknown; scenario_id?: unknown },
+  preset?: { scenario_id?: unknown },
+): boolean {
+  return (
+    setting?.mode !== 'offline' &&
+    [setting?.scenario_id, preset?.scenario_id].some((id) => Number(id) === UAF_SCENARIO_ID)
+  );
+}
+
+export function canSelectCareerSetting(
+  setting: CareerSetting,
+  preset: Preset | undefined,
+  uafEnabled: boolean,
+): boolean {
+  if (setting.mode === 'offline') return true;
+  return (
+    uafEnabled &&
+    Number(setting.scenario_id ?? preset?.scenario_id) === UAF_SCENARIO_ID &&
+    Number(preset?.scenario_id) === UAF_SCENARIO_ID
+  );
+}
+
+export function hasRestrictedCareer(
+  schedule: ScheduleIntent | null | undefined,
+  uafEnabled: boolean,
+) {
+  return (
+    !uafEnabled &&
+    Boolean(schedule?.items?.some((item) =>
+      item.career_mode === 'online' &&
+      isOnlineUaf({ scenario_id: item.request?.scenario_id }, item.preset),
+    ))
+  );
+}
+
 export const LAST_ACCOUNT_KEY = 'autoResearch.lastLoggedInAccount';
 
 export function getSharedStorageItem(key: string) {
@@ -313,7 +354,11 @@ export function careerSettingMatchesCurrent(
   setting: CareerSetting,
   career: NonNullable<SessionAccount['career']>,
 ) {
-  return Number(setting.card_id || 0) === Number(career.card_id || 0);
+  return (
+    setting.mode !== 'offline' &&
+    Number(setting.card_id) === Number(career.card_id) &&
+    Number(setting.scenario_id) === Number(career.scenario_id)
+  );
 }
 
 export function normalizeServer(value: string) {
@@ -497,6 +542,8 @@ export function skillPurchaseTurnLabel(turn: number) {
 export function turnDateLabel(value: number | string | undefined) {
   const turn = Number(value);
   if (!Number.isInteger(turn) || turn <= 0) return '-';
+  // The debut period in single_mode_turn has two turns per half-month.
+  if (turn <= 12) return skillPurchaseTurnLabel(6 + Math.ceil(turn / 2));
   return skillPurchaseTurnLabel(turn);
 }
 
@@ -534,11 +581,45 @@ export function normalizeRaceSelection(raceIds: number[], races: RaceOption[]) {
   });
 }
 
+const uafActivity: Record<string, string> = {
+  load: '正在读取育成进度',
+  start: '正在开始 UAF 育成',
+  check_event: '正在处理育成事件',
+  exec_command: '正在执行本回合行动',
+  use_item: '正在进行 UAF 咨询',
+  competition: '正在参加 UAF 大会',
+  competition_live: '正在观看 UAF 决赛演出',
+  change_running_style: '正在调整跑法',
+  change_short_cut: '正在调整跳过设置',
+  get_choice_reward: '正在领取奖励',
+  finish_claw_crane: '正在结算抓娃娃游戏',
+  gain_skills: '正在学习技能',
+  race_entry: '正在报名比赛',
+  race_analyze: '正在查看比赛分析',
+  race_start: '正在参加比赛',
+  race_end: '正在结算比赛',
+  race_out: '正在返回育成',
+  multi_race_reserve: '正在预约比赛',
+  continue: '正在重新挑战比赛',
+  factor_order_load: '正在读取因子',
+  factor_select: '正在选择因子',
+  factor_lottery: '正在抽选因子',
+  factor_reload: '正在更新因子',
+  factor_relottery_end: '正在确认因子',
+  finish: '正在结算本次育成',
+};
+
 export function describeRunnerAction(value?: string) {
   const action = String(value || '').trim();
+  const sport = action.match(/^single_mode_sport\/([a-z_]+)$/);
+  if (sport && Object.hasOwn(uafActivity, sport[1])) {
+    return uafActivity[sport[1]];
+  }
   if (!action) return '等待开始';
   if (action === 'started') return '正在准备养马';
   if (action === 'command') return '正在选择训练、休息或外出';
+  if (action === 'uaf-onnx') return '正在计算 UAF 行动';
+  if (action.startsWith('sport_')) return describeLogAction(action);
   if (action === 'event') return '正在处理育成事件';
   if (action === 'race') return '正在参加比赛';
   if (action === 'race_progress') return '正在完成比赛流程';
@@ -768,6 +849,10 @@ export function describeLogAction(value: string) {
     race_out_reconciled: '比赛状态已恢复',
     venus_spirit_use: '发动女神知识',
     venus_race_progress: '女神杯比赛',
+    sport_use_item: 'UAF 咨询',
+    sport_plan: '赛程推演',
+    sport_competition: 'UAF 大会',
+    sport_competition_live: 'UAF 决赛演出',
     daily_jewel_limit: '达到本周期上限',
     finish_reconciled: '结束状态已恢复',
     skills: '学习技能',
@@ -790,6 +875,21 @@ export function describeLogAction(value: string) {
 
 export function describeLogDetail(value: string) {
   const detail = String(value || '');
+  const sport = detail.match(/^UAF command 1:(\d+)$/);
+  if (sport) {
+    const id = Number(sport[1]);
+    if (UAF_SPORT_NAMES[id]) {
+      const attribute = ['', '速度', '耐力', '力量', '毅力', '智力'][uafTarget(id)];
+      const color = ['', '蓝', '红', '黄'][uafColor(id)];
+      return `${attribute}训练 · ${color}色 · ${UAF_SPORT_NAMES[id]}`;
+    }
+  }
+  if (detail === 'UAF recreation 390') return '与支援伙伴外出';
+  if (detail === 'UAF recreation 304') return '夏季合宿外出';
+  if (detail === 'UAF medic 801') return '前往保健室';
+  if (/^UAF (training|rest|recreation) /.test(detail)) {
+    return describeLogDetail(detail.slice(4));
+  }
   const largeMarginMatch = detail.match(
     /race_id (\d+), margin_lengths ([\d.]+)/,
   );
@@ -841,6 +941,11 @@ export function describeLogDetail(value: string) {
   }
   if (detail.startsWith('preset ')) return '已加载养马预设';
   return detail || '-';
+}
+
+// Older servers emitted a redundant planning row before every free entry.
+export function isRedundantRacePlan(action: string, detail: string) {
+  return action === 'sport_plan' && detail.startsWith('当前无补赛缺口');
 }
 
 export const HIDDEN_RUNNER_LOG_ACTIONS = new Set([

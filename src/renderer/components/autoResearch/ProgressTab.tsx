@@ -5,6 +5,7 @@ import {
   describeLogAction,
   describeLogDetail,
   HIDDEN_RUNNER_LOG_ACTIONS,
+  isRedundantRacePlan,
   turnDateLabel,
 } from './shared';
 import { AccountAutomation, Runner, SessionAccount } from './types';
@@ -22,7 +23,9 @@ type ProgressTabProps = {
 
 function visibleRunnerLog(runner?: Runner) {
   const visibleRows = (runner?.log || []).filter(
-    (row) => !HIDDEN_RUNNER_LOG_ACTIONS.has(row.action),
+    (row) =>
+      !HIDDEN_RUNNER_LOG_ACTIONS.has(row.action) &&
+      !isRedundantRacePlan(row.action, row.detail),
   );
 
   return visibleRows.filter((row, index) => {

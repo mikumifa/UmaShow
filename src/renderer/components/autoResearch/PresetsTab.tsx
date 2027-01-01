@@ -27,8 +27,10 @@ import {
   SKILL_PURCHASE_YEAR_OPTIONS,
   STAT_LABELS,
   statusBadgeClass,
+  UAF_SCENARIO_ID,
 } from './shared';
 import RaceSchedulePicker from './RaceSchedulePicker';
+import { uafRaceCalendar } from './uafCareer';
 import EventChoiceSelector from './EventChoiceSelector';
 import ReorderControls from './ReorderControls';
 import {
@@ -41,6 +43,7 @@ import {
 } from './types';
 
 type PresetsTabProps = {
+  cardId?: number;
   presetEditorOpen: boolean;
   presets: Preset[];
   newPresetName: string;
@@ -100,6 +103,7 @@ type PresetsTabProps = {
 
 function PresetsTab(props: PresetsTabProps) {
   const {
+    cardId,
     presetEditorOpen,
     presets,
     newPresetName,
@@ -154,6 +158,22 @@ function PresetsTab(props: PresetsTabProps) {
     selectedRaceIds,
     setSelectedRaceIds,
   } = props;
+
+  const isUaf = scenarioId === UAF_SCENARIO_ID;
+  const calendar = useMemo(
+    () => (isUaf && cardId ? uafRaceCalendar(cardId) : undefined),
+    [cardId, isUaf],
+  );
+  const raceOptions = useMemo(
+    () =>
+      calendar
+        ? races.filter(
+            ({ id, turn }) =>
+              calendar.allowed.has(id) || calendar.lockedRaces[turn]?.includes(id),
+          )
+        : races,
+    [races, calendar],
+  );
 
   const toggleTargetAttributeStage = (turn: number) => {
     setTargetAttributeStages((current) => {
@@ -461,13 +481,20 @@ function PresetsTab(props: PresetsTabProps) {
               育成剧本
               <select
                 value={scenarioId}
+                disabled={isUaf}
                 onChange={(event) =>
                   setScenarioId(normalizeOnlineScenarioId(event.target.value))
                 }
                 className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2"
               >
-                <option value={1}>URA</option>
-                <option value={5}>荣耀女神杯</option>
+                {isUaf ? (
+                  <option value={UAF_SCENARIO_ID}>UAF 在线</option>
+                ) : (
+                  <>
+                    <option value={1}>URA</option>
+                    <option value={5}>荣耀女神杯</option>
+                  </>
+                )}
               </select>
             </label>
             <label className="text-label">
@@ -812,7 +839,11 @@ function PresetsTab(props: PresetsTabProps) {
         />
 
         <section id="preset-training" className="mt-4 scroll-mt-28">
-          <div className="contents">
+          {isUaf ? (
+            <p className="rounded-lg border border-gray-200 bg-gray-50/60 p-4 text-data text-slate-700">
+              UAF 的训练、咨询与休息由 AI 模型根据每回合的游戏状态决定。
+            </p>
+          ) : (
             <div className="space-y-4">
               <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-4">
                 <div className="flex items-start gap-2">
@@ -981,17 +1012,37 @@ function PresetsTab(props: PresetsTabProps) {
                 </div>
               </div>
             </div>
-          </div>
+          )}
         </section>
         <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4">
-          <RaceSchedulePicker
-            id="preset-races"
-            title="预设比赛"
-            step={5}
-            races={races}
-            selectedRaceIds={selectedRaceIds}
-            setSelectedRaceIds={setSelectedRaceIds}
-          />
+          {isUaf && !cardId ? (
+            <p id="preset-races" className="text-data text-slate-600">
+              请先选择育成马娘，再安排预设比赛。
+            </p>
+          ) : (
+            <>
+              {calendar && selectedRaceIds.some((id) => !calendar.allowed.has(id)) && (
+                <button
+                  type="button"
+                  className="mb-3 text-data text-amber-800"
+                  onClick={() =>
+                    setSelectedRaceIds((ids) => ids.filter((id) => calendar.allowed.has(id)))
+                  }
+                >
+                  当前马娘的生涯目标与预设有冲突，点击移除不可用的比赛
+                </button>
+              )}
+              <RaceSchedulePicker
+                id="preset-races"
+                title="预设比赛"
+                step={5}
+                races={raceOptions}
+                lockedRaces={calendar?.lockedRaces}
+                selectedRaceIds={selectedRaceIds}
+                setSelectedRaceIds={setSelectedRaceIds}
+              />
+            </>
+          )}
         </div>
       </section>
     </div>

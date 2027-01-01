@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -23,6 +24,7 @@ import {
 import AppMenuPortal from 'renderer/components/AppMenuPortal';
 import AutomationControlCard from 'renderer/components/autoResearch/AutomationControlCard';
 import CareerTab from 'renderer/components/autoResearch/CareerTab';
+import { uafSettingError } from 'renderer/components/autoResearch/uafCareer';
 import {
   normalizeOfflineDesign,
   offlineRaceRequest,
@@ -57,6 +59,7 @@ import {
 } from 'renderer/components/autoResearch/SelectionCards';
 import {
   careerSettingUsesRental,
+  canSelectCareerSetting,
   cloudCareerSetting,
   createDefaultOfflineFactorSelection,
   effectiveItemCadence,
@@ -64,6 +67,8 @@ import {
   effectiveItemStartTime,
   fileToBase64,
   isScheduledDateTimeValue,
+  isOnlineUaf,
+  hasRestrictedCareer,
   normalizeOnlineScenarioId,
   normalizeServer,
   parentViewerIdFromSelection,
@@ -98,6 +103,7 @@ type RunnableCloudConfig = CloudCareerConfig & {
 type ImportedAccount = {
   id: string;
   uid: string;
+  viewerId?: string;
   label: string;
   source: string;
   accessKeyPreview: string;
@@ -215,9 +221,14 @@ async function serverRequest<T>(
   return payload as T;
 }
 
-function runnableConfigs(configs: CloudCareerConfig[]) {
+function runnableConfigs(configs: CloudCareerConfig[], uafEnabled: boolean) {
   return configs.flatMap((config) => {
     const setting = cloudCareerSetting(config);
+    const preset = config.payload.preset;
+    if (
+      setting && isOnlineUaf(setting, preset) &&
+      !canSelectCareerSetting(setting, preset, uafEnabled)
+    ) return [];
     return setting
       ? [
           {
@@ -236,6 +247,10 @@ function buildScheduleItem(
   const setting = config.payload.setting;
   const preset = config.payload.preset || {};
   const offline = setting.mode === 'offline';
+  if (config.payload.preset && isOnlineUaf(setting, config.payload.preset)) {
+    const problem = uafSettingError(setting, config.payload.preset);
+    if (problem) throw new Error(problem);
+  }
   if (!offline && !config.payload.preset) {
     throw new Error(`详设“${config.name}”没有包含绑定预设，无法启动`);
   }
@@ -322,6 +337,8 @@ export default function WebAutoUma() {
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [loginSettingsOpen, setLoginSettingsOpen] = useState(true);
   const [cloudConfigs, setCloudConfigs] = useState<CloudCareerConfig[]>([]);
+  const [uafEnabled, setUafEnabled] = useState(false);
+  const cloudReadVersion = useRef(0);
   const [historyRefreshRevision, setHistoryRefreshRevision] = useState(0);
   const [selectedCareerRecords, setSelectedCareerRecords] = useState<
     CareerSessionRecord[] | null
@@ -408,7 +425,10 @@ export default function WebAutoUma() {
       );
   }, []);
 
-  const configs = useMemo(() => runnableConfigs(cloudConfigs), [cloudConfigs]);
+  const configs = useMemo(
+    () => runnableConfigs(cloudConfigs, uafEnabled),
+    [cloudConfigs, uafEnabled],
+  );
   const connectedAccount = accounts.find(
     (account) => account.id === connectedAccountId,
   );
@@ -458,6 +478,7 @@ export default function WebAutoUma() {
   }, [session]);
   const automation = session?.runtime?.automation || session?.automation;
   const schedule = automation?.schedule;
+  const restrictedSchedule = hasRestrictedCareer(schedule, uafEnabled);
   const observation = automation?.observation;
   const runner = observation?.runner;
   const automationActive = Boolean(schedule);
@@ -501,14 +522,20 @@ export default function WebAutoUma() {
       setError('请先导入 users.db 并选择 UID');
       return;
     }
+    const version = ++cloudReadVersion.current;
     setBusy('cloud-config-pull');
     setHistoryRefreshRevision((value) => value + 1);
     setError('');
     setSuccessMessage('');
+    setUafEnabled(false);
+    setCloudConfigs([]);
+    setPlanDialog(null);
+    setAppendPickerOpen(false);
     try {
       const credential = (await window.electron.autoResearch.credential(
         selectedAccountId,
       )) as { uid: string; accessKey: string };
+      if (version !== cloudReadVersion.current) return;
       setSessionToken('');
       setSession(null);
       let attached: HostedControlResponse | null = null;
@@ -527,6 +554,7 @@ export default function WebAutoUma() {
       } catch (caught) {
         if (!isMissingHostedTask(caught)) throw caught;
       }
+      if (version !== cloudReadVersion.current) return;
 
       const enterAccount = () => {
         setSelectedCareerRecords(null);
@@ -545,6 +573,7 @@ export default function WebAutoUma() {
         enterAccount();
       }
 
+      const viewerId = accounts.find((item) => item.id === selectedAccountId)?.viewerId;
       const [configurationResult] = await Promise.allSettled([
         serverRequest<CloudConfigurationResponse>(
           normalizedServer,
@@ -554,12 +583,15 @@ export default function WebAutoUma() {
             body: JSON.stringify({
               uid: credential.uid,
               access_key: credential.accessKey,
+              ...(/^[1-9]\d*$/.test(viewerId || '') ? { viewer_id: viewerId } : {}),
             }),
           },
         ),
       ]);
 
+      if (version !== cloudReadVersion.current) return;
       if (configurationResult.status === 'fulfilled') {
+        setUafEnabled(configurationResult.value.uaf_enabled === true);
         setCloudConfigs(configurationResult.value.career_configs || []);
       } else if (!attached) {
         throw configurationResult.reason;
@@ -570,9 +602,10 @@ export default function WebAutoUma() {
         setError('已进入正在运行的养马；云端详设暂时加载失败');
       }
     } catch (caught) {
+      if (version !== cloudReadVersion.current) return;
       setError(String((caught as Error)?.message || caught));
     } finally {
-      setBusy('');
+      if (version === cloudReadVersion.current) setBusy('');
     }
   };
 
@@ -931,7 +964,12 @@ export default function WebAutoUma() {
 
   const confirmRunPlan = async (draft: ScheduleItemDraft) => {
     if (!planDialog || planDialog.mode === 'edit') return;
-    const targetConfig = planDialog.config;
+    const targetConfig = configs.find((item) => item === planDialog.config);
+    if (!targetConfig) {
+      setError('育成设置已变更，请重新选择');
+      setPlanDialog(null);
+      return;
+    }
     if (
       draft.cadence === 'once' &&
       draft.scheduleTiming === 'scheduled' &&
@@ -1012,9 +1050,14 @@ export default function WebAutoUma() {
 
   const careerTabProps = {
     dashboard,
+    uafEnabled,
     careerSaveOpen: false,
-    accountCareerSettings: careerSettings.filter(
-      (setting) => setting.mode === 'offline',
+    accountCareerSettings: careerSettings.filter((setting) =>
+      canSelectCareerSetting(
+        setting,
+        presets.find((preset) => preset.name === setting.preset_name),
+        uafEnabled,
+      ),
     ),
     applyCareerSetting: noop,
     copyCareerSetting: noopAsync,
@@ -1342,6 +1385,7 @@ export default function WebAutoUma() {
               <div id="career-progress" className="scroll-mt-28 space-y-4">
                 <AutomationControlCard
                   readOnly
+                  restricted={restrictedSchedule}
                   automation={automation}
                   runnerStopping={runnerStopping}
                   runnerPaused={runnerPaused}
@@ -1372,7 +1416,7 @@ export default function WebAutoUma() {
                   abandonCareer={noopAsync}
                 />
                 <ProgressTab
-                  currentCareerActive
+                  currentCareerActive={!restrictedSchedule}
                   runner={runner}
                   runnerStopping={runnerStopping}
                   runnerPaused={runnerPaused}
@@ -1732,7 +1776,7 @@ export default function WebAutoUma() {
         </div>
       ) : null}
 
-      {appendPickerOpen ? (
+      {appendPickerOpen && !restrictedSchedule ? (
         <div className="successionPickerTheme successionPickerOverlay z-[60]">
           <div
             role="dialog"
@@ -1794,7 +1838,7 @@ export default function WebAutoUma() {
       ) : null}
 
       <SchedulePlanDialog
-        open={Boolean(planDialog)}
+        open={Boolean(planDialog) && !restrictedSchedule}
         mode={planDialog?.mode || 'start'}
         settingName={
           planDialog && planDialog.mode !== 'edit'
