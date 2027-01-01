@@ -2,6 +2,16 @@
 
 [train.py](train.py) 管理训练阶段、分布式同步、评测、断点和导出。[ppo.py](ppo.py) 只处理完整轨迹、合法动作、GAE、策略蒸馏和 PPO。环境、模型和评分在 [uaf/](uaf/) 中。已有的 [larc_graph/](larc_graph/) 独立使用。
 
+## UAF V3 D256 模型接入
+
+[UAF-V3-D256-ppo.onnx](../assets/native/UAF-V3-D256-ppo.onnx) 是六层独立 Transformer 的推理模型，ONNX opset 17，无需加载教师。现有桌面默认模型仍为 V1。请使用支持 2289 维输入的[原生组件源码](../native/monte-carlo-uaf/UPSTREAM.md)重新构建，旧二进制可能回退到手写策略。
+
+- 从 `d256-scratch-umaai-ppo-pt22` 的固定集最高分断点导出，训练步数 2242。固定集均分 32678.28，新种子均分 32577.47，比原版 UmaAi 高 355.42 分。每组 2048 局，双方直接贪心决策，混合目标与种子见下方八卡命令。
+- SHA-256 为 `f638344ef863cfe8baea16596439a441d153e6c536734ff3f3233c7174a57666`。
+- 在请求的 `options` 中传入 `modelPath` 绝对路径、`uafSearchMode` 取 `auto` 以及 `uafTargets` 数组，例如 `[0,800,0,1200,0]`。耐力和毅力按面板值填写，0 关闭，其余三项始终为 0。用健康、非固定比赛的盘面验证响应中 `backend` 为 `onnx`、`resolvedModelPath` 指向新文件、`fallbackReason` 为空。
+- 输入 `input` 为 float32 `[B,2289]`，由 [Game::getNNInputV3](../native/monte-carlo-uaf/NeuralNet/NNInput.cpp) 编码。前 2249 维保留 V2 特征，最后 40 维包含目标、折扣、PT 和事件状态。
+- 输出 `output` 为 float32 `[B,56]`。前 53 项是动作 logits，按输入 `[6:59]` 屏蔽非法动作。下标从 0 开始，终分均值为 `38000 + 300 × y[53]`，标准差为 `150 × y[54]`，第 84 百分位预测为 `38000 + 300 × y[55]`。批大小 B 可变。
+
 ## 准备 UAF 环境
 
 在仓库根目录执行。使用 Python 3.10 以上、CMake 和 C++17 编译器。生成事件表需要项目的 Node 依赖。在训练机不装 Node 时，可在开发机生成并复制同一版本的 JSON。
