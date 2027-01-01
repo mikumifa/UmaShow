@@ -10,12 +10,23 @@ import torch
 from env import Careers, ROOT
 from goals import GoalBranches, Payoff, policy, training_rows
 from lineups import DISTANCE, STYLE, Matched, cutoffs, repeat, summarize
+from retained_eval import choice_changes, contrast, retained
 from transformer import UafTransformer
 from tree import Tree
 from upper import LEVELS, upper
 
 
 class TestObjective(unittest.TestCase):
+    def test_rank_inside_each_seed_and_lineup(self):
+        x = np.array([[[1, 9], [21, 29]], [[3, 5], [9, 11]]])
+        np.testing.assert_allclose(retained(x, 20), [7., 20.])
+        report = contrast("model", x, x[:1], 20)
+        self.assertEqual(report["score"], 13.5)
+        self.assertEqual(report["delta"], -5.5)
+        self.assertEqual(report["lineups_won"], 0)
+        with self.assertRaises(ValueError):
+            contrast("model", x, x[:, :, :1], 20)
+
     def test_fractional_boundary_and_ties(self):
         scores = [1, 3, 5, 5]
         self.assertAlmostEqual(upper(scores, 60)[1].mean(), (5 + 5 + .4 * 3) / 2.4)
@@ -93,6 +104,13 @@ class TestGoals(unittest.TestCase):
             self.assertNotIn(d["uma"] // 100, chars)
         self.assertNotIn(30168, self.sampler.templates[1]["swaps"]["1"])
         self.assertEqual(repeat(lineups[:2], 2), [lineups[0], lineups[0], lineups[1], lineups[1]])
+
+    def test_unchanged_goals_choose_identical_actions(self):
+        model = policy(self.saved, "cpu")
+        report = choice_changes(self.env, model, self.sampler.sample(120, 2), 4, 1234)
+        self.assertGreater(report["decisions"], 0)
+        self.assertEqual(report["changed"], {p: 0 for p in LEVELS})
+        self.assertEqual(model.goal[0].item(), 1.)
 
     def test_every_version_exposes_and_skips_its_own_fixed_races(self):
         db = json.loads(self.env.database.read_text(encoding="utf-8"))["umas"]

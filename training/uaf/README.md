@@ -302,6 +302,26 @@ bash training/uaf/run_tree.sh "$run-resume-1" --resume "$run/latest.pt" \
 
 `--tensorboard` 用于向原曲线追加数据。只有在原进程结束且续训接着最后一个已记录的更新时才使用此选项。若从更早的快照重新试验，省略该参数以分开显示曲线。
 
+### 区分切换目标的收益与筛选高分局的收益
+
+[retained_eval.py](retained_eval.py) 在同一批马娘、支援卡、破数、因子和育成种子上对比五档模型与纯 PPO。默认 60 套配置，每套 160 局，所有模型贪心决策，不使用搜索。
+
+```bash
+root=training/uaf/runs/tree-v1
+CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=2 .venv/bin/python training/uaf/retained_eval.py \
+    --goal "$root/ppo-goals-5x128-d256/update-1606.pt" \
+    --group d256-1024 "$root"/ppo-scratch-d256*/update-1024.pt \
+    --group d256-2048 "$root"/ppo-scratch-d256*/update-2048.pt \
+    --group d256-3072 "$root"/ppo-scratch-d256*/update-3072.pt \
+    --group d512-1024 "$root"/ppo-scratch-d512*/update-1024.pt \
+    --group d512-2048 "$root"/ppo-scratch-d512*/update-2048.pt \
+    --out training/uaf/runs/policy-eval/retained-comparison
+```
+
+- `results.csv` 的每行在各模型、各配置内分别取前 X% 均分，再对训练种子和配置等权平均。`goal` 行比较 X% 档和 100% 档各自的前 X%。其他行比较纯 PPO 和五档训练前的均分模型各自的前 X%。`half95` 是按配置配对的近似 95% 区间半宽，不包含重新训练的随机性。
+- `choices.json` 记录同一盘面切档后的改选次数。另取每套 8 局，只沿 100% 档轨迹推进，统计至少有两个合法动作的盘面。改选率只表示策略差异。
+- `scores.npz` 保存逐局分数。`group0`、`group1` 等按命令行顺序对应各组检查点，具体路径和配置见 `config.json`。
+
 ## 从随机权重检验 PPO 的训练量和模型规模
 
 本实验只训练均分。每张卡独立运行一条训练轨迹，使用新建的 Transformer 和 Adam。所有更新仅依赖自己的完整育成轨迹，关闭搜索、蒸馏和教师 KL。训练和评测都用 `Matched` 过滤适性。旧均分模型和原版 V1 只提供评测基准。
