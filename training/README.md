@@ -1,89 +1,136 @@
-# 独立策略训练
+# 策略训练与 Scaling
 
-[train.py](train.py) 管理训练阶段、分布式同步、评测、断点和导出。[ppo.py](ppo.py) 只处理完整轨迹、合法动作、GAE、策略蒸馏和 PPO。环境、模型和评分在 [uaf/](uaf/) 中。已有的 [larc_graph/](larc_graph/) 独立使用。
+本目录提供一套通用的回合制策略训练框架，支持**纯 PPO 从零训练**，也支持从**任意兼容的 ONNX 教师模型蒸馏后继续独立 PPO Scaling**，并通过适配器与具体模拟器解耦（默认内置 UAF 环境）。
 
-## UAF V3 D256 模型接入
+## 目录结构
 
-[UAF-V3-D256-ppo.onnx](../assets/native/UAF-V3-D256-ppo.onnx) 是桌面 UAF 推荐的默认模型，使用六层独立 Transformer 和 ONNX opset 17，无需加载教师。自行构建时请使用支持 2289 维输入的[原生组件源码](../native/monte-carlo-uaf/UPSTREAM.md)，旧二进制可能回退到手写策略。
+| 路径 | 作用 |
+| --- | --- |
+| [train.py](train.py) | 训练主入口：阶段调度、多卡 DDP、评测、断点续训与 ONNX 导出 |
+| [ppo.py](ppo.py) | 完整轨迹采样、合法动作掩码、GAE、策略蒸馏与 PPO 更新 |
+| [uaf/](uaf/) | UAF C++ 批量模拟器、Transformer 网络与默认适配器（`uaf.adapter`） |
+| [benchmark_uaf.py](benchmark_uaf.py) | 多模型同种子配对评测（支持直接策略与树搜索） |
+| [uaf_legacy/](uaf_legacy/)、[larc_graph/](larc_graph/) | 早期实验归档，与当前主训练流程独立 |
 
-- 从 `d256-scratch-umaai-ppo-pt22` 的固定集最高分断点导出，训练步数 2242。固定集均分 32678.28，新种子均分 32577.47，比原版 UmaAi 高 355.42 分。每组 2048 局，双方直接贪心决策，混合目标与种子见下方八卡命令。
-- SHA-256 为 `f638344ef863cfe8baea16596439a441d153e6c536734ff3f3233c7174a57666`。
-- 在请求的 `options` 中传入 `modelPath` 绝对路径、`uafSearchMode` 取 `auto` 以及 `uafTargets` 数组，例如 `[0,800,0,1200,0]`。耐力和毅力按面板值填写，0 关闭，其余三项始终为 0。用健康、非固定比赛的盘面验证响应中 `backend` 为 `onnx`、`resolvedModelPath` 指向新文件、`fallbackReason` 为空。
-- 输入 `input` 为 float32 `[B,2289]`，由 [Game::getNNInputV3](../native/monte-carlo-uaf/NeuralNet/NNInput.cpp) 编码。前 2249 维保留 V2 特征，最后 40 维包含目标、折扣、PT 和事件状态。
-- 输出 `output` 为 float32 `[B,56]`。前 53 项是动作 logits，按输入 `[6:59]` 屏蔽非法动作。下标从 0 开始，终分均值为 `38000 + 300 × y[53]`，标准差为 `150 × y[54]`，第 84 百分位预测为 `38000 + 300 × y[55]`。批大小 B 可变。
+## 1. 环境准备
 
-## 准备 UAF 环境
-
-在仓库根目录执行。使用 Python 3.10 以上、CMake 和 C++17 编译器。生成事件表需要项目的 Node 依赖。在训练机不装 Node 时，可在开发机生成并复制同一版本的 JSON。
+需要 Python 3.10+、CMake 与 C++17 编译器；生成 UAF 事件预测表还需项目的 Node 依赖（训练机无 Node 时可在开发机生成 `tmp/uaf-forecasts.json` 后拷贝过去）。以下命令均在**仓库根目录**执行：
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r training/requirements.txt
+
 mkdir -p tmp
 node -r ts-node/register/transpile-only training/uaf/forecasts.ts > tmp/uaf-forecasts.json
 node -r ts-node/register/transpile-only .erb/scripts/generate-uaf-offline-events.ts --check
+
 cmake -S training/uaf -B tmp/build -DCMAKE_BUILD_TYPE=Release
 cmake --build tmp/build -j8
 python -m unittest discover -s training -v
 ```
 
-默认读取 Linux 的 `tmp/build/libuaf_env.so`。其他系统用 `--library` 指定编译出的动态库。每进程使用一个批量环境，默认有 CUDA 就使用 GPU，支持 `--device cpu` 和 `--no-bf16`。
+默认读取 `tmp/build/libuaf_env.so`（非 Linux 平台用 `--library` 指定动态库路径）。有 CUDA 时默认启用 GPU 与 BF16，可用 `--device cpu`、`--no-bf16` 覆盖。
 
-## 从零跑通
+## 2. 训练流程
 
-这个命令从随机权重开始，只做 PPO，无需任何旧模型。用新输出目录开始每次训练。正式训练可设置 `--width 256 --layers 6` 或 `--width 512 --layers 6`。宽度是 64 的倍数。
+### 快速冒烟测试（纯 PPO）
+
+从随机权重跑通全流程，无需任何已有模型：
 
 ```bash
-python training/train.py --width 64 --layers 1 --games 8 --chunks 2 \
-  --updates 2 --interval 1 --eval-games 8 --out training/runs/smoke
+python training/train.py \
+  --width 64 --layers 1 --games 8 --chunks 2 \
+  --updates 2 --interval 1 --eval-games 8 \
+  --out training/runs/smoke
 ```
 
-## 先 PPO，再蒸馏，最后独立 PPO
+### 模式 A：纯 PPO 从零训练 / Scaling
 
-教师接受 [UAF 的 1121、2249 或 2289 维输入](../native/monte-carlo-uaf/UPSTREAM.md)，需要动态 batch 和 56 维输出。将有权使用的原版 UmaAi ONNX 放到 `tmp/teacher.onnx`，也可将 `--teacher` 换成自己的 UAF ONNX，例如 `assets/native/UAF-V1-residual-frozen128.onnx`。仅指定 `--teacher` 会直接从蒸馏开始。
+不传 `--teacher` 时直接以随机权重进行纯 PPO 训练，可通过增大模型容量（`--width` 须为 64 的倍数、`--layers`）和 `torchrun` 多卡并行进行 Scaling：
 
 ```bash
 OMP_NUM_THREADS=4 torchrun --standalone --nproc-per-node=8 training/train.py \
-  --teacher tmp/teacher.onnx --pretrain 512 --updates 4096 \
+  --width 256 --layers 6 --games 128 --eval-games 256 \
+  --updates 4096 --interval 32 --seed 23010000000 \
+  --out training/runs/ppo-d256
+```
+
+### 模式 B：任意模型蒸馏 + 独立 PPO Scaling
+
+`--teacher` 接受**任意兼容输入/输出接口的 ONNX 策略模型**——可以是更小/更旧的自训模型、不同架构模型，也可以是外部预训练策略模型（如 UmaAi 等）。
+
+- 仅传 `--teacher`：直接从蒸馏开始，停滞后自动切入独立 PPO。
+- 同时传 `--pretrain N`：先做 `N` 步前置 PPO 预热，再蒸馏，最后切入独立 PPO。
+
+```bash
+OMP_NUM_THREADS=4 torchrun --standalone --nproc-per-node=8 training/train.py \
+  --teacher path/to/teacher.onnx --pretrain 512 --updates 4096 \
   --width 256 --layers 6 --games 128 --eval-games 256 \
   --interval 32 --patience 5 --min-gain 25 --seed 23010000000 \
   --targets 800/1200,800/1400,1300/1200,1300/1400,0/0 --grid-share 0.25 \
-  --out training/runs/independent
-tensorboard --logdir training/runs/independent --port 6007
+  --out training/runs/distill-scale-d256
 ```
 
-在另一个终端启动 TensorBoard。单卡运行可将 `torchrun --standalone --nproc-per-node=8` 换成 `python`。每步局数和每次评测局数均按进程数相乘，示例每步采集 1024 局，每套验证使用 2048 局。
-
-| train/phase | 优化目标 | 切换条件 |
-| --- | --- | --- |
-| 0 | 随机初始化后用完整育成终分做 PPO | 达到 `--pretrain` 步 |
-| 1 | 学生自己走，教师只标注当前合法动作，价值头学习实际终分 | 学生固定集分数连续 `--patience` 次评测没有累计超过 `--min-gain` 的提升 |
-| 2 | 恢复蒸馏阶段固定集最高分权重，重建 Adam，重新采样，全部参数做 PPO | 本阶段完成 `--updates` 步 |
-
-蒸馏使用 75% 低温分布与 25% 教师首选动作，温度默认 0.12。第一次蒸馏评测建立基准，超过基准 25 分才重置停滞计数，期间每个新高都会保存。示例中基准之后至少再评 5 次。判断只看学生自身的固定集走势，追平教师不会触发切换。两个 PPO 阶段都没有教师损失、教师 KL 或配对推演。教师仅在评测时作对照，导出的学生独立推理。
-
-## 目标和评测
-
-每局固定同一组耐力、毅力软上限。输入为面板值，耐力 600–1400，毅力 1000–1500，每 100 一档，0 表示关闭。超出目标后每 100 点新增属性评分依次保留 50%、40%、30%、20%、10%，此后维持 10%。训练涨幅不变。PT 普通局每点 2.20 分，切者 2.42 分。训练、终局结算和原生推理共用 C++ 代码。
-
-- `--targets grid` 默认均衡覆盖 70 种组合。`off` 关闭两项，也可以指定一个或多个组合。示例的 75% 局数均衡分配到四个重点组合和无上限，其余 25% 覆盖全网格。组别和配卡独立打乱。
-- `train/score` 来自采样策略。`fixed/score` 用同一批种子贪心决策，负责选模。`fresh/score` 每次换新种子。评测双方的马娘、配卡、突破、目标和初始种子一致。`vs_teacher` 是学生减教师，`half95` 是配对分差的近似 95% 置信区间半宽。正式比较用未参与选模的独立种子。
-- `best.pt`、`best.onnx` 保存所有阶段固定集最高分模型。导出检查 ONNX Runtime 与 PyTorch 的单局和批量输出。`pretrained.pt` 和 `distilled.pt` 分别是前置 PPO 末步与蒸馏最佳。部署 2289 维模型前要从本版源代码重建 UAF 组件。
-- `latest.pt` 每次评测后保存优化器、模型和阶段计数。中断恢复用原命令和原目录，加入 `--resume training/runs/independent/latest.pt`，移除 `--transfer`。同一目录需保留 `distilled.pt`。允许增大最终 PPO 总步数，其他训练配置、进程数和数据指纹保持一致。
-
-## 换环境或版本
-
-同一结构更换模拟器或评分后，重建动态库和事件表，用 `--transfer` 仅加载权重，在新目录和新种子上重建 Adam。旧版 2249 维 D256 权重会零初始化新增的两个条件投影。架构不同可以改用 ONNX 教师。
+单卡运行将 `torchrun --standalone --nproc-per-node=8` 替换为 `python`。`--games` 与 `--eval-games` 为**单进程**数量，多卡时自动按进程数倍增。训练进度可通过 TensorBoard 查看：
 
 ```bash
-python training/train.py --transfer training/runs/independent/best.pt \
-  --width 256 --layers 6 --seed 27000000000 --updates 512 \
-  --targets 800/1200,800/1400,1300/1200,1300/1400 --out training/runs/new-env
+tensorboard --logdir training/runs/distill-scale-d256 --port 6007
 ```
 
-接入另一套模拟器时，在 `training/` 下新建包，用 `--adapter 新包名.adapter` 导入。参照 [uaf/adapter.py](uaf/adapter.py) 实现以下接口。
+| `train/phase` | 阶段 | 训练方式 | 自动切换条件 |
+| --- | --- | --- | --- |
+| `0` | 预热 PPO（可选） | 随机初始化后用完整终分做 PPO | 完成 `--pretrain` 步 |
+| `1` | 策略蒸馏（可选） | 学生自主交互，教师仅在当前合法动作上提供策略标签（75% 低温分布 + 25% Top-1，默认温度 `0.12`），价值头学习实际终分 | 固定集连续 `--patience` 次评测相对基准提升不足 `--min-gain` |
+| `2` | 独立 PPO Scaling | 恢复蒸馏最佳权重并重建 Adam，**彻底脱离教师**（无教师损失或 KL 约束），全参数继续终分 PPO | 完成 `--updates` 步 |
 
-1. `arguments(parser)` 注册专用参数。环境提供 `files`、`horizon`、`scale`。每个进程内 `reset(count, seed)` 返回首批观测，`step(actions)` 返回下一批观测和各局终分，全部结束后观测为 None。提前结束的行保持空动作掩码并保留终分。
-2. `mask(x)` 返回合法动作布尔矩阵，`normalize(scores)` 统一终分和估值单位，`critic(aux, final)` 返回价值损失和均方误差。
-3. `Network` 返回动作 logits、归一化均值和价值头辅助输出。提供 `parameters_for`、`transfer` 与 `net.export`。可选 `Teacher(path)` 只返回与学生动作顺序相同的 logits。
+> 教师模型仅在蒸馏阶段提供动作标签，并在评测时作为可选对照；导出的学生模型完全独立推理，无需再加载教师。
+
+## 3. Scaling、迁移与续训
+
+- **跨代 / 跨容量 Scaling**：将任意现有策略导出为 ONNX 作为 `--teacher`，配合更大的 `--width`（如 `256` / `512`）、`--layers` 与多卡采样，先蒸馏冷启动再由独立 PPO 突破教师上限。
+- **同架构迁移（`--transfer`）**：模拟器、评分或目标分布变更后，使用新目录与新种子仅加载权重并重建优化器（UAF 旧版 2249 维权重会自动零初始化新增的 40 维条件投影）：
+  ```bash
+  python training/train.py --transfer training/runs/prev/best.pt \
+    --width 256 --layers 6 --seed 27000000000 --updates 512 \
+    --out training/runs/new-env
+  ```
+- **断点续训（`--resume`）**：使用与原训练一致的配置、进程数和 `--out`，传入 `--resume <out>/latest.pt`（移除 `--transfer`；若仍在蒸馏/续训阶段需保留同目录的 `distilled.pt`）。续训时允许调大 `--updates`。
+
+## 4. 评测与产物
+
+### 训练产物
+
+每次运行的 `--out` 目录下会自动维护：
+
+- `best.onnx` / `best.pt`：全阶段固定集最高分模型；导出时自动校验 ONNX Runtime 与 PyTorch 的单条及批量输出一致性。
+- `pretrained.pt` / `distilled.pt`：预热末步与蒸馏最佳权重。
+- `latest.pt`、`progress.jsonl`、`config.json`、`tensorboard/`：最新断点与完整训练日志。
+
+### 关键指标与多模型对照
+
+- `fixed/score`：固定种子贪心评测，用于选模与蒸馏早停判定。
+- `fresh/score`：每次换新种子的贪心评测，用于观察泛化。
+- `vs_teacher` / `half95`：配置 `--teacher` 时的同种子配对分差及 95% 置信区间半宽。
+
+使用 [benchmark_uaf.py](benchmark_uaf.py) 对多个 ONNX 模型做独立同种子配对评测（首个模型为基线，可用 `--tree-budget 64..4096` 开启树搜索）：
+
+```bash
+python training/benchmark_uaf.py \
+  --out training/runs/bench --count 2048 \
+  baseline=path/to/model_a.onnx candidate=path/to/model_b.onnx
+```
+
+## 5. UAF 适配器说明
+
+- **目标软上限**：`--targets` 控制每局耐力（600–1400）与毅力（1000–1500，步长 100，0 为关闭）的面板软上限。默认为 `grid`（均匀覆盖全部 70 组），可用 `off` 关闭，或指定重点组合并配合 `--grid-share` 混入全网格样本。
+- **模型 I/O 约定**：UAF 学生模型输入为 `float32 [B, 2289]`（由 [Game::getNNInputV3](../native/monte-carlo-uaf/NeuralNet/NNInput.cpp) 编码），输出为 `float32 [B, 56]`（前 53 维动作 logits 按 `input[:, 6:59]` 屏蔽非法动作，后 3 维为估值）。教师模型兼容 `1121`、`2249`、`2289` 三种输入宽度与 56 维输出。原生组件构建与推理集成见 [native/monte-carlo-uaf/UPSTREAM.md](../native/monte-carlo-uaf/UPSTREAM.md)。
+
+## 6. 接入自定义环境
+
+在 `training/` 下新建模块并通过 `--adapter <pkg>.adapter` 加载，参照 [uaf/adapter.py](uaf/adapter.py) 实现以下接口即可复用整套蒸馏与多卡 PPO Scaling 流程：
+
+1. `arguments(parser)`：注册环境与网络专属参数。
+2. `Environment`：提供 `files`、`horizon`、`scale`，以及 `reset(count, seed)`、`step(actions)`（全部结束时观测返回 `None`）、`mask(x)`、`normalize(scores)`、`critic(aux, final)`。
+3. `Network`：`forward(x)` 返回 `(logits, value, aux)`，并提供 `parameters_for`、`transfer` 与 `net.export`。
+4. `Teacher(path)`（可选）：接受模型路径，返回与学生动作顺序一致的 logits。

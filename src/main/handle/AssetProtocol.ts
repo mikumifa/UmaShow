@@ -9,22 +9,29 @@ export const ASSET_SCHEME = 'asset';
 const resolvedAssetCache = new Map<string, string | null>();
 
 function assetRoots() {
-  return [
+  const roots = [
     ASSETS_PATH,
+    path.resolve(ASSETS_PATH, '..', 'web-assets'),
+    ...(process.resourcesPath
+      ? [path.join(process.resourcesPath, 'web-assets')]
+      : []),
     APP_PATH,
     path.join(APP_PATH, 'dist'),
+    path.join(APP_PATH, 'dist', 'renderer'),
     path.join(APP_PATH, 'web-assets'),
     path.join(APP_PATH, 'dist', 'web-assets'),
     path.join(process.cwd(), 'web-assets'),
   ];
+  return Array.from(new Set(roots.map((root) => path.resolve(root))));
 }
 
 export function resolveAssetPath(relativeFilePath: string) {
   const normalizedRelativePath = relativeFilePath
     .replace(/\\/g, '/')
-    .replace(/^\/+/, '');
+    .replace(/^(?:\/+|\.\/)+/, '');
   if (
     !normalizedRelativePath ||
+    normalizedRelativePath === '.' ||
     normalizedRelativePath.includes('\0') ||
     normalizedRelativePath.split('/').includes('..')
   ) {
@@ -34,8 +41,7 @@ export function resolveAssetPath(relativeFilePath: string) {
   if (cached !== undefined) return cached;
 
   const fullPath = assetRoots()
-    .map((root) => {
-      const resolvedRoot = path.resolve(root);
+    .map((resolvedRoot) => {
       const candidate = path.resolve(resolvedRoot, normalizedRelativePath);
       const relative = path.relative(resolvedRoot, candidate);
       if (relative.startsWith('..') || path.isAbsolute(relative)) return null;

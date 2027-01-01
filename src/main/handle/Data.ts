@@ -3,7 +3,7 @@ import path from 'path';
 import type { IpcMain } from 'electron';
 import log from 'electron-log';
 import _ from 'lodash';
-import { APP_PATH, ASSETS_PATH } from 'main/paths';
+import { ASSETS_PATH } from 'main/paths';
 import pako from 'pako';
 import {
   Card,
@@ -19,6 +19,7 @@ import type {
   SupportCardMetaFile,
   SupportCardWithMeta,
 } from 'types/supportCard';
+import { resolveAssetPath } from './AssetProtocol';
 
 export const UMDB = {
   charas: {} as Record<number, Chara>,
@@ -304,16 +305,7 @@ export function UMDBload() {
 
 export function handleDataLoad(ipcMain: IpcMain) {
   ipcMain.handle('get-asset-file', (_event, relativeFilePath: string) => {
-    const normalizedRelativePath = relativeFilePath.replace(/^[./\\]+/, '');
-    const candidates = [
-      path.join(ASSETS_PATH, normalizedRelativePath),
-      path.join(APP_PATH, normalizedRelativePath),
-      path.join(APP_PATH, 'dist', normalizedRelativePath),
-      path.join(APP_PATH, 'web-assets', normalizedRelativePath),
-      path.join(APP_PATH, 'dist', 'web-assets', normalizedRelativePath),
-      path.join(process.cwd(), 'web-assets', normalizedRelativePath),
-    ];
-    const fullPath = candidates.find((candidate) => fs.existsSync(candidate));
+    const fullPath = resolveAssetPath(relativeFilePath);
     if (!fullPath) {
       return null;
     }
