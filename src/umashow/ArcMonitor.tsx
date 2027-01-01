@@ -46,6 +46,7 @@ import { requiredArcPotentialPurchaseReminders } from 'renderer/utils/arcRecomme
 import { UMDB } from 'renderer/utils/umdb';
 import assetUrl from 'renderer/utils/assetUrl';
 import TrainingEvent from './TrainingEvent';
+import { useUafEventRecommendation } from './useUafEventRecommendation';
 
 const labels = ['速', '耐', '力', '毅', '智'];
 const colors = ['#1965ac', '#b12d54', '#9e5100', '#9d366e', '#14715a'];
@@ -469,8 +470,16 @@ export default function TrainingMonitor({
   const current = uaf
     ? matchesUafBoard(info, capturedState)
     : !capturedState || capturedState.scenarioId === 6;
+  const eventAdvice = useUafEventRecommendation(info);
   const events =
-    tab === 0 ? buildEventDetailRows(info.gameEvents, info.eventDetails) : [];
+    tab === 0
+      ? buildEventDetailRows(
+          info.gameEvents,
+          info.eventDetails,
+          eventAdvice,
+          settings.enabled,
+        )
+      : [];
   const ranked =
     settings.enabled && current && !calculating && !error
       ? rankRecommendationActions(result)
@@ -513,7 +522,7 @@ export default function TrainingMonitor({
           {events.length > 0 && (
             <div className="us-events">
               {events.map((row) => (
-                <TrainingEvent key={row.eventId} row={row} />
+                <TrainingEvent key={row.uafEventId || row.eventId} row={row} />
               ))}
             </div>
           )}

@@ -7,7 +7,10 @@ import {
   set,
   setMany,
 } from 'idb-keyval';
-import { buildTrainingHistoryAnalysis } from 'main/handle/TrainingHistory';
+import {
+  buildTrainingHistoryAnalysis,
+  mergeTrainingHistoryPackets,
+} from 'main/handle/TrainingHistory';
 import type {
   TrainingHistoryConfig,
   TrainingHistoryPacket,
@@ -174,28 +177,10 @@ export async function importMobileTrainingHistory(
   }
 
   const existing = await get<TrainingHistoryRecord>(recordKey(id), store);
-  const fingerprints = new Set<string>();
-  const packets: TrainingHistoryPacket[] = [];
-  [...(existing?.packets || []), ...incomingPackets]
-    .sort(
-      (left, right) =>
-        Number(left.receivedAt || 0) - Number(right.receivedAt || 0) ||
-        Number(left.sequence || 0) - Number(right.sequence || 0),
-    )
-    .forEach((packet) => {
-      const fingerprint = JSON.stringify({
-        endpoint: packet.endpoint || '',
-        request: packet.request || {},
-        payload: packet.payload,
-      });
-      if (fingerprints.has(fingerprint)) return;
-      fingerprints.add(fingerprint);
-      packets.push({
-        ...packet,
-        sequence: packets.length,
-        receivedAt: Number(packet.receivedAt || Date.now()),
-      });
-    });
+  const packets = mergeTrainingHistoryPackets(
+    existing?.packets || [],
+    incomingPackets,
+  );
 
   const incomingMeta = incoming.meta || {};
   const [viewerId, singleModeCharaId] = id.split('_').map(Number);

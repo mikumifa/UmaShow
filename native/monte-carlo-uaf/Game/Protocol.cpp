@@ -13,13 +13,13 @@ int checked(const json& value, int min, int max, const char* name)
 
 } // namespace
 
-void Game::loadGameFromJson(const json& j)
+void Game::loadGameFromJson(const json& j, bool event)
 {
   if (j.value("scenarioId", 7) != 7)
     throw std::runtime_error("需要 UAF 剧本数据");
   const int currentTurn = checked(j.at("turn"), 0, TOTAL_TURN - 1, "turn");
-  if (j.value("isRacing", false) || currentTurn == 11 ||
-      (currentTurn >= 73 && currentTurn % 2 == 1))
+  if (!event && (j.value("isRacing", false) || currentTurn == 11 ||
+      (currentTurn >= 73 && currentTurn % 2 == 1)))
     throw std::runtime_error("固定比赛回合无需训练推荐");
   const int id = j.at("umaId").get<int>();
   if (!GameDatabase::AllUmas.count(id))
@@ -34,9 +34,8 @@ void Game::loadGameFromJson(const json& j)
     if (it == GameDatabase::AllCards.end() || !it->second.filled)
       throw std::runtime_error("未找到支援卡数据 #" + std::to_string(cards[i] / 10));
     const auto& card = it->second;
-    if ((card.cardType == 5 && cards[i] / 10 != 30188 && cards[i] / 10 != 10104) ||
-        card.cardType < 0 || card.cardType > 5)
-      throw std::runtime_error("UAF 推荐仅支持普通支援卡和都留岐凉花友人卡");
+    if (card.cardType < 0 || card.cardType > 6)
+      throw std::runtime_error("未知 UAF 支援卡类型 #" + std::to_string(cards[i] / 10));
     if (card.uniqueEffectType && card.uniqueEffectParam.size() < 6)
       throw std::runtime_error("支援卡固有数据不完整 #" + std::to_string(cards[i] / 10));
     if (i < 5) blue[i] = checked(j.at("zhongMaBlueCount").at(i), 0, 18, "zhongMaBlueCount");
@@ -50,6 +49,8 @@ void Game::loadGameFromJson(const json& j)
   isRacingTurn[turn] = false;
   isIll = j.value("isIll", false);
   canRace = j.value("canRace", true);
+  lastRaceRank = checked(j.value("uaf_lastRaceRank", json(turn <= 11 ? 0 : -1)), -1, 18, "uaf_lastRaceRank");
+  raceLosses = checked(j.value("uaf_raceLosses", json(0)), 0, 3, "uaf_raceLosses");
   if (j.contains("raceGrades"))
     for (int i = 0; i < TOTAL_TURN; ++i)
       raceGrades[i] = checked(j.at("raceGrades").at(i), 0, 4, "raceGrades");
@@ -70,6 +71,33 @@ void Game::loadGameFromJson(const json& j)
   failureRateBias = j.value("failureRateBias", 0);
   isAiJiao = j.value("isAiJiao", false);
   isPositiveThinking = j.value("isPositiveThinking", false);
+  auto counts = [&](const char* key, auto& output, int maximum) {
+    if (!j.contains(key)) return;
+    const auto& input = j.at(key);
+    if (!input.is_array() || input.size() != output.size())
+      throw std::invalid_argument(std::string("Invalid UAF event counts: ") + key);
+    for (size_t i = 0; i < input.size(); ++i)
+      output[i] = checked(input.at(i), 0, maximum, key);
+  };
+  counts("uaf_chainRemaining", events.chainRemaining, 3);
+  counts("uaf_singleRemaining", events.singleRemaining, 4);
+  eventStatusBonus.fill(0);
+  eventRecoveryBonus.fill(0);
+  counts("uaf_eventStatusBonus", eventStatusBonus, 500);
+  counts("uaf_eventRecoveryBonus", eventRecoveryBonus, 500);
+  if (j.contains("uaf_fixedEventTurns"))
+  {
+    const auto& turns = j.at("uaf_fixedEventTurns");
+    if (!turns.is_array() || turns.size() != TOTAL_TURN)
+      throw std::invalid_argument("Invalid UAF fixed event calendar");
+    for (int i = 0; i < TOTAL_TURN; ++i)
+      events.fixedTurns[i] = turns.at(i).get<bool>();
+  }
+  events.scenarioEvents = checked(j.value("uaf_scenarioEvents", json(0)), 0, 2, "uaf_scenarioEvents");
+  events.otherMask = checked(j.value("uaf_otherEventMask", json(0)), 0, 127, "uaf_otherEventMask");
+  events.extraSeen = j.value("uaf_extraEventSeen", false);
+  events.friendDeclined = j.value("uaf_friendDeclined", false);
+  events.friendFirstTurn = checked(j.value("uaf_friendFirstTurn", json(-1)), -1, turn, "uaf_friendFirstTurn");
   for (int i = 0; i < MAX_HEAD_NUM; ++i)
   {
     const auto& p = j.at("persons").at(i);
@@ -78,6 +106,13 @@ void Game::loadGameFromJson(const json& j)
   }
   if (lianghua_type)
   {
+    // Old frames only give the uncap tier. New frames include the actual
+    // level effects. The current choice and deck stages are already scaled.
+    if (j.contains("uaf_eventStatusBonus"))
+      lianghua_statusBonus = 1.0 + 0.01 * eventStatusBonus[lianghua_personId] + 1e-10;
+    if (j.contains("uaf_eventRecoveryBonus"))
+      lianghua_vitalBonus = 1.0 + 0.01 * eventRecoveryBonus[lianghua_personId] + 1e-10;
+    events.chainRemaining[lianghua_personId] = 0;
     lianghua_outgoingUsed = checked(j.at("lianghua_outgoingUsed"), 0, 5, "lianghua_outgoingUsed");
     persons[lianghua_personId].friendOrGroupCardStage =
       checked(j.at("lianghua_outgoingStage"), 0, 2, "lianghua_outgoingStage");
@@ -85,6 +120,16 @@ void Game::loadGameFromJson(const json& j)
   }
 
   const int locked = j.value("lockedTrainingId", -1);
+  frame.lockedLinks = j.value("uaf_lockedLinks", false);
+  if (j.contains("uaf_sportRankGains"))
+  {
+    const auto& gains = j.at("uaf_sportRankGains");
+    if (!gains.is_array() || gains.size() != 15)
+      throw std::invalid_argument("Expected 15 UAF sport gains");
+    for (int i = 0; i < 15; ++i)
+      frame.sportGains[i] = checked(gains.at(i), 0, 100, "uaf_sportRankGains");
+    frame.hasSportGains = true;
+  }
   for (int i = 0; i < 5; ++i)
   {
     fiveStatus[i] = checked(j.at("fiveStatus").at(i), 0, 4000, "fiveStatus");
@@ -93,7 +138,9 @@ void Game::loadGameFromJson(const json& j)
       ? j.at("enabledTrainings").at(i).get<bool>() : locked < 0 || locked == i;
     uaf_trainingColor[i] = checked(j.at("uaf_trainingColor").at(i), 1, 3, "uaf_trainingColor") - 1;
     if (j.contains("uaf_trainLevelGain"))
-      uaf_frameLevelGain[i] = checked(j.at("uaf_trainLevelGain").at(i), 0, 100, "uaf_trainLevelGain");
+      frame.levelGains[i] = checked(j.at("uaf_trainLevelGain").at(i), 0, 100, "uaf_trainLevelGain");
+    if (j.contains("failRate") && !j.at("failRate").at(i).is_null())
+      frame.failureRates[i] = checked(j.at("failRate").at(i), 0, 100, "failRate");
     for (int h = 0; h < 5; ++h)
     {
       int p = j.at("personDistribution").at(i).at(h).get<int>();
@@ -136,7 +183,5 @@ void Game::loadGameFromJson(const json& j)
         trainValue[i][stat] = checked(j.at("trainValue").at(i).at(stat), 0, 400, "trainValue");
     if (j.contains("trainVitalChange"))
       trainVitalChange[i] = checked(j.at("trainVitalChange").at(i), -200, 200, "trainVitalChange");
-    if (j.contains("failRate"))
-      failRate[i] = checked(j.at("failRate").at(i), 0, 100, "failRate");
   }
 }

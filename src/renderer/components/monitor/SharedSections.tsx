@@ -28,6 +28,7 @@ import {
 } from 'types/gameTypes';
 import type { NoteType } from 'renderer/components/scenarios/idolCup/NoteStyles';
 import { useMonteCarloRecommendation } from 'renderer/components/MonteCarloProvider';
+import { useUafEventRecommendation } from 'umashow/useUafEventRecommendation';
 import {
   type RankedRecommendation,
   rankRecommendationActions,
@@ -797,9 +798,12 @@ export function TrainingEventsSection({
       3,
     );
   }, [capturedState?.scenarioId, charInfo.arcData, result, settings.enabled]);
+  const eventAdvice = useUafEventRecommendation(charInfo);
   const eventDetailRows = buildEventDetailRows(
     charInfo.gameEvents,
     charInfo.eventDetails,
+    eventAdvice,
+    settings.enabled,
   );
 
   return (
@@ -858,8 +862,9 @@ export function TrainingEventsSection({
         <section className="mt-2 space-y-3">
           {eventDetailRows.map((row) => (
             <EventDetailRow
-              key={row.eventId}
+              key={row.uafEventId || row.eventId}
               eventName={row.eventName}
+              panelNotice={row.panelNotice}
               options={row.options}
             />
           ))}

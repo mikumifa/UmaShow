@@ -85,6 +85,7 @@ type MonteCarloContextValue = {
   busy: boolean;
   refining: boolean;
   suspended: boolean;
+  waitForWorkerStops: () => Promise<void>;
   autoRefine: boolean;
   refinementStatus: RecommendationRefinementStatus | null;
   setAutoRefine: (enabled: boolean) => void;
@@ -1001,6 +1002,7 @@ export function MonteCarloProvider({
       busy,
       refining,
       suspended,
+      waitForWorkerStops,
       autoRefine,
       refinementStatus,
       setAutoRefine,
@@ -1016,6 +1018,7 @@ export function MonteCarloProvider({
       busy,
       refining,
       suspended,
+      waitForWorkerStops,
       autoRefine,
       refinementStatus,
       setAutoRefine,

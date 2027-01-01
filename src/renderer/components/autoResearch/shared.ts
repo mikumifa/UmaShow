@@ -591,7 +591,7 @@ const uafActivity: Record<string, string> = {
   competition_live: '正在观看 UAF 决赛演出',
   change_running_style: '正在调整跑法',
   change_short_cut: '正在调整跳过设置',
-  get_choice_reward: '正在领取奖励',
+  get_choice_reward: '正在查看事件选项收益',
   finish_claw_crane: '正在结算抓娃娃游戏',
   gain_skills: '正在学习技能',
   race_entry: '正在报名比赛',

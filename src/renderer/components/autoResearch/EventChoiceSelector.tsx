@@ -11,14 +11,17 @@ import {
 import { LoaderCircle, Plus, Search, Trash2 } from 'lucide-react';
 import type { Story } from 'umdb/UMDatabaseUtils';
 import type { StoryDetail } from 'types/gameTypes';
+import { hasUafEventChoices, uafStoryDetail } from 'constant/uafEventData';
 
 type EventChoiceSelectorProps = {
+  isUaf?: boolean;
   stories: Story[];
   fixedEventChoices: Record<string, number>;
   setFixedEventChoices: Dispatch<SetStateAction<Record<string, number>>>;
 };
 
 function EventChoiceSelector({
+  isUaf = false,
   stories,
   fixedEventChoices,
   setFixedEventChoices,
@@ -40,15 +43,17 @@ function EventChoiceSelector({
     if (!query) return [];
     return stories
       .filter((story) => {
+        if (isUaf && !hasUafEventChoices(story.id)) return false;
         const id = String(story.id);
         const name = String(story.name || '').toLocaleLowerCase();
         return id.includes(query) || name.includes(query);
       })
       .slice(0, 30);
-  }, [deferredSearch, stories]);
+  }, [deferredSearch, isUaf, stories]);
 
   const loadDetail = useCallback(
     async (storyId: number, force = false) => {
+      if (isUaf) return uafStoryDetail(storyId);
       const key = String(storyId);
       if (!force && details[key] !== undefined) return details[key] ?? null;
       setLoadingIds((current) => new Set(current).add(key));
@@ -69,10 +74,11 @@ function EventChoiceSelector({
         });
       }
     },
-    [details],
+    [details, isUaf],
   );
 
   useEffect(() => {
+    if (isUaf) return;
     Object.keys(fixedEventChoices).forEach((storyId) => {
       if (details[storyId] === undefined && !loadingIds.has(storyId)) {
         loadDetail(Number(storyId))
@@ -101,6 +107,7 @@ function EventChoiceSelector({
   }, [
     details,
     fixedEventChoices,
+    isUaf,
     loadDetail,
     loadingIds,
     setFixedEventChoices,
@@ -208,12 +215,14 @@ function EventChoiceSelector({
       <div className="mt-3 grid gap-2">
         {selectedEntries.map(([storyId, choiceNumber]) => {
           const story = storyById.get(Number(storyId));
-          const detail = details[storyId];
+          const detail = isUaf
+            ? uafStoryDetail(Number(storyId))
+            : details[storyId];
           const loading = loadingIds.has(storyId);
           let pendingChoiceLabel = `第 ${choiceNumber} 项`;
           if (loading) pendingChoiceLabel = '读取中…';
           else if (detail === null) {
-            pendingChoiceLabel = `第 ${choiceNumber} 项（详情读取失败）`;
+            pendingChoiceLabel = `第 ${choiceNumber} 项（${isUaf ? '本地未收录' : '详情读取失败'}）`;
           }
           return (
             <div
@@ -236,10 +245,15 @@ function EventChoiceSelector({
                 }
                 className="min-w-[240px] max-w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-caption text-slate-700 disabled:text-slate-400"
               >
+                {isUaf && detail && !detail.optionList[choiceNumber - 1] && (
+                  <option
+                    value={choiceNumber}
+                  >{`第 ${choiceNumber} 项（本地未收录）`}</option>
+                )}
                 {detail?.optionList.length ? (
                   detail.optionList.map((option, index) => (
                     <option key={`${storyId}-${index + 1}`} value={index + 1}>
-                      {`第 ${index + 1} 项：${option.option || '（无选项文本）'}`}
+                      {`第 ${index + 1} 项：${isUaf ? option.gainList.join(' 或 ') : option.option || '（无选项文本）'}`}
                     </option>
                   ))
                 ) : (
@@ -260,6 +274,17 @@ function EventChoiceSelector({
               >
                 <Trash2 size={15} />
               </button>
+              {isUaf &&
+                detail?.optionList[choiceNumber - 1]?.gainList.map(
+                  (gain, index) => (
+                    <p
+                      key={index}
+                      className="w-full text-caption text-slate-600"
+                    >
+                      {gain}
+                    </p>
+                  ),
+                )}
             </div>
           );
         })}

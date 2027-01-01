@@ -31,31 +31,23 @@ void Person::setCard(int cardId)
   groupCardShiningContinuousTurns = 0;
 
   int cardType = cardParam.cardType;
-  if (cardType == 5)//友人卡
+  if (cardType == 5 || cardType == 6)//友人卡、团队卡
   {
     int realCardId = cardId / 10;
 
     std::vector<int> probs = { 100,100,100,100,100,100 }; //基础概率，速耐力根智鸽
     distribution = std::discrete_distribution<>(probs.begin(), probs.end());
 
-    if (realCardId == 30188 || realCardId == 10104)//剧本友人卡
-    {
-      personType = 1;
-    }
+    if (cardType == 6)
+      personType = PersonType_groupCard;
+    else if (realCardId == 30188 || realCardId == 10104)
+      personType = PersonType_lianghuaCard;
     else
-    {
-      throw string("不支持带剧本卡以外的友人或团队卡");
-    }
-  }
-  else if (cardType == 6)//团队卡
-  {
-    std::vector<int> probs = { 100,100,100,100,100,100 }; //基础概率，速耐力根智鸽
-    distribution = std::discrete_distribution<>(probs.begin(), probs.end());
-    throw string("不支持带剧本卡以外的友人或团队卡");
+      personType = PersonType_otherFriend;
   }
   else if (cardType >= 0 && cardType <= 4)//速耐力根智卡
   {
-    personType = 2;
+    personType = PersonType_card;
     // Multiplying a fixed specialty bonus into the level bonus can yield
     // fractional weights, e.g. 30005 at one limit break has +83.6.
     std::vector<double> probs = { 100,100,100,100,100,50 }; //基础概率，速耐力根智鸽

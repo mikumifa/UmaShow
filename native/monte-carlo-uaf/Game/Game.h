@@ -2,11 +2,14 @@
 #include <algorithm>
 #include <random>
 #include <array>
+#include <bitset>
 #include "../GameDatabase/GameDatabase.h"
 #include "Person.h"
 #include "Action.h"
 
 struct SearchParam;
+struct EventChain;
+struct DeckEvents;
 
 struct Game
 {
@@ -18,7 +21,7 @@ struct Game
   bool isLinkUma;//是否为link马
   bool isRacingTurn[TOTAL_TURN];//这回合是否比赛
   int16_t fiveStatusBonus[5];//马娘的五维属性的成长率
-  int16_t eventStrength;//每回合有（待测）概率加这么多属性，模拟支援卡事件
+  int16_t eventStrength; // Legacy network input for generic support rewards.
 
   int16_t turn;//回合数，从0开始，到77结束
   int16_t vital;//体力，叫做“vital”是因为游戏里就这样叫的
@@ -28,6 +31,21 @@ struct Game
   int16_t fiveStatus[5];//五维属性，1200以上不减半
   int16_t fiveStatusLimit[5];//五维属性上限，1200以上不减半
   int16_t skillPt;//技能点
+  int16_t hintPt = 0; // PT-equivalent hints, never a spendable balance.
+  const EventChain* eventChain = nullptr; // Borrowed only during a paired event rollout.
+  const DeckEvents* deckEvents = nullptr; // Immutable for this search, shared by board copies.
+  int chainStep = 0;
+  enum class Draw { None, Invitation, DeckChain, OutsideChain, DeckSingle, OutsideSingle, Scenario, Other };
+  struct EventProgress {
+    std::array<int8_t, 6> chainRemaining{};
+    std::array<int8_t, 6> singleRemaining{};
+    std::bitset<TOTAL_TURN> fixedTurns;
+    int8_t scenarioEvents = 0;
+    int8_t friendFirstTurn = -1;
+    bool friendDeclined = false;
+    bool extraSeen = false;
+    uint8_t otherMask = 0;
+  } events;
   int16_t skillScore;//已买技能的分数
   int learnedSkillCounts[3] = {-1, -1, -1}; // Speed, acceleration, recovery. -1 means unknown.
 
@@ -48,6 +66,16 @@ struct Game
   bool enabledTrainings[5] = {true, true, true, true, true};
   bool isIll = false;
   bool canRace = true;
+  // Per-branch entry constraints. Reservations only affect network observations.
+  std::bitset<53> blockedActions;
+  std::bitset<TOTAL_TURN> reservedRaces;
+  int raceStreak = 0;
+  int lastRaceRank = 0; // 0 before debut, -1 when history is missing
+  int raceLosses = 0; // consecutive 6th or worse, capped at three
+  int raceEventFans = 0; // extra interview fans of the optional race just run
+  int placesLeft = 0;
+  bool maiden = false;
+  double fanPenalty = 0.;
   int8_t raceGrades[TOTAL_TURN] = {};
   bool trainingLocked() const {
     return std::count(enabledTrainings, enabledTrainings + 5, true) == 1;
@@ -56,7 +84,15 @@ struct Game
 
   //剧本相关
   int16_t uaf_trainingColor[5];//五种训练的颜色
-  int16_t uaf_frameLevelGain[5] = {}; // Current packet only, survives color changes.
+  // Only the observed turn has authoritative per-sport gains and site risks.
+  // A consultation retains the frame. Advancing a turn discards it.
+  struct TrainingFrame {
+    int16_t levelGains[5] = {};
+    int16_t sportGains[15] = {};
+    bool hasSportGains = false;
+    bool lockedLinks = false;
+    int16_t failureRates[5] = {-1, -1, -1, -1, -1};
+  } frame;
   int16_t uaf_trainingLevel[3][5];//三种颜色五种训练的等级
   bool uaf_winHistory[5][3][5];//运动会历史战绩
   bool uaf_lastTurnNotTrain;//上回合是否没有训练？如果没有，这回合的等级增加量+3
@@ -66,6 +102,7 @@ struct Game
   int16_t uaf_buffNum[3];//蓝红黄的buff还剩几个？
 
   //单独处理凉花卡，因为接近必带。其他友人团队卡的以后再考虑
+  std::array<int, 6> eventStatusBonus{}, eventRecoveryBonus{};
   int16_t lianghua_type;//0没带凉花卡，1 ssr卡，2 r卡
   int16_t lianghua_personId;//凉花卡在persons里的编号
   //int16_t lianghua_stage;//0是未点击，1是已点击但未解锁出行，2是已解锁出行    这次，凉花卡和其他友人的这个全放在Person类里了
@@ -119,6 +156,7 @@ public:
     Action action);
 
   int finalScore() const;//最终总分
+  int statusScore(int index) const;
   bool isEnd() const;//是否已经终局
 
   //原则上这几个private就行，如果private在某些地方非常不方便那就改成public
@@ -128,25 +166,32 @@ public:
   void checkEventAfterTrain(std::mt19937_64& rand);//检查固定事件和随机事件，并进入下一个回合
 
   void checkFixedEvents(std::mt19937_64& rand);//每回合的固定事件，包括剧本事件和固定比赛和部分马娘事件等
-  void checkRandomEvents(std::mt19937_64& rand);//模拟支援卡事件和随机马娘事件（随机加羁绊，体力，心情，掉心情等）
+  Draw checkRandomEvents(std::mt19937_64& rand); // TurnStart of the incoming day
 
   //常用接口-----------------------------------------------------------------------------------------------
 
-  void loadGameFromJson(const json& state);
+  void loadGameFromJson(const json& state, bool event = false);
 
   //神经网络输入，初版不需要实现
   void getNNInputV1(float* buf, const SearchParam& param) const;
   void getNNInputV2(float* buf, const SearchParam& param) const;
 
-  // Use the board after consultation. A locked training cannot link other sports.
+  int rankGain(int site) const
+  {
+    return frame.hasSportGains
+      ? frame.sportGains[5 * uaf_trainingColor[site] + site]
+      : uaf_trainLevelGain[site];
+  }
+
+  // The action mask can force one site while the packet still lists links.
   std::array<int, 5> linkedRankGains(int train) const
   {
     std::array<int, 5> gains{};
-    const bool locked = trainingLocked();
+    const bool locked = trainingLocked() && !frame.lockedLinks;
     const int color = uaf_trainingColor[train];
     for (int i = 0; i < 5; ++i)
       if (uaf_trainingColor[i] == color && (!locked || i == train))
-        gains[i] = std::min<int>(100 - uaf_trainingLevel[color][i], uaf_trainLevelGain[i]);
+        gains[i] = std::min<int>(100 - uaf_trainingLevel[color][i], rankGain(i));
     return gains;
   }
 
@@ -164,7 +209,7 @@ public:
   void xiangtanAndRecalculate(int x, bool forHandwrittenLogic);//相谈，并重新计算属性值，如果forHandwrittenLogic则是给手写逻辑用的，可以略微不准确
   void runRace(int basicFiveStatusBonus, int basicPtBonus);//把比赛奖励加到属性和pt上，输入是不计赛后加成的基础值
 
-  int calculateRealStatusGain(int idx, int value) const;//考虑1200以上为2的倍数的实际属性增加值
+  static int calculateRealStatusGain(int current, int value);
 
   void addStatus(int idx, int value);//增加属性值，并处理溢出
   void addAllStatus(int value);//同时增加五个属性值

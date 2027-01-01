@@ -3,6 +3,12 @@ import type { MonteCarloCapturedState } from 'types/monteCarlo';
 import raceGradeCalendar from '../../constant/raceGradeCalendar.json';
 import uafSkillTypes from '../../constant/uafSkillTypes.json';
 import {
+  isUafOutingCard,
+  uafCardStories,
+  uafStoryChoices,
+} from '../../constant/uafEventData';
+import { uafDeckEvents, uafEventBonus } from '../../constant/uafEventForecast';
+import {
   extractUafData,
   UAF_COMMAND_IDS,
   uafColor,
@@ -33,6 +39,11 @@ type RunTracker = {
   larcSpecialBuffs: Map<number, number>;
   uafWins: Map<number, number[]>;
   uafRankBonusTurn: number;
+  uafLastTraining?: number;
+  uafRaceRanks?: number[];
+  uafStories: Map<number, { id: number; turn: number; card: number }>;
+  uafStopped: Set<number>;
+  uafPending?: { id: number; story: number; card: number };
 };
 
 const MECHA_DEFAULT_STATUS_LIMITS = [2300, 2200, 1800, 1400, 1400];
@@ -164,6 +175,8 @@ const createTracker = (
   larcSpecialBuffs: new Map<number, number>(),
   uafWins: new Map(),
   uafRankBonusTurn: 0,
+  uafStories: new Map(),
+  uafStopped: new Set(),
 });
 
 const syncTracker = (data: PacketObject, chara: PacketObject): RunTracker => {
@@ -191,6 +204,29 @@ const syncTracker = (data: PacketObject, chara: PacketObject): RunTracker => {
   } else if (scenarioId === 7 && data.race_start_info != null) {
     tracker.uafRankBonusTurn = turn + 1;
   }
+  if (scenarioId === 7 && Array.isArray(data.race_history)) {
+    tracker.uafRaceRanks = data.race_history
+      .filter((row) => row?.program_id && row.turn <= turn)
+      .slice()
+      .sort((a, b) => b.turn - a.turn)
+      .map((row) => numberValue(row.result_rank));
+  }
+  if (scenarioId === 7 && Array.isArray(data.unchecked_event_array)) {
+    const run = tracker;
+    run.uafPending = undefined;
+    data.unchecked_event_array.forEach((row) => {
+      const item = asObject(row);
+      const id = numberValue(item?.event_id);
+      const story = numberValue(item?.story_id);
+      const contents = asObject(item?.event_contents_info);
+      const card = numberValue(contents?.support_card_id);
+      if (!story || !id) return;
+      if (!run.uafStories.has(story))
+        run.uafStories.set(story, { id, turn, card });
+      if (!run.uafPending && asArray(contents?.choice_array).length > 1)
+        run.uafPending = { id, story, card };
+    });
+  }
   const commandResult = asObject(data.command_result);
   if (commandResult && Object.keys(commandResult).length > 0) {
     const pendingActionTurn = tracker.pendingChoice?.currentTurn;
@@ -203,6 +239,8 @@ const syncTracker = (data: PacketObject, chara: PacketObject): RunTracker => {
     if (commandId > 0 && actionKey !== tracker.lastProcessedAction) {
       const trainIndex = TRAIN_INDEX.get(commandId);
       const succeeded = numberValue(commandResult.result_state) !== 1;
+      if (scenarioId === 7 && trainIndex != null && succeeded)
+        tracker.uafLastTraining = trainIndex;
       // Rest, outing, infirmary and race grant +3 on the next turn. A
       // consultation does not consume a turn and has no command_result.
       if (scenarioId === 7 && trainIndex == null) {
@@ -252,6 +290,14 @@ const captureCommandRequest = (decoded: unknown) => {
   const root = asObject(decoded);
   const request = asObject(root?.data) ?? root;
   if (!request) return;
+  const pending = tracker.uafPending;
+  if (pending && pending.id === numberValue(request.event_id)) {
+    const outcomes = uafStoryChoices(pending.story)[
+      numberValue(request.choice_number)
+    ];
+    if (outcomes?.length && outcomes.every((b) => b.breaks_chain))
+      tracker.uafStopped.add(pending.card);
+  }
   const commandId = numberValue(request.command_id);
   const currentTurn = numberValue(request.current_turn);
   if (commandId <= 0 || currentTurn <= 0) return;
@@ -1008,10 +1054,86 @@ const uafSkillCounts = (chara: PacketObject) => {
   return UAF_SKILL_TYPES.map((kind) => ids.filter((id) => kind.has(id)).length);
 };
 
+const uafEventProgress = (
+  run: RunTracker,
+  cards: number[],
+  chara: PacketObject,
+) => {
+  const stories = run.uafStories;
+  const ids = cards.map((key) => Math.floor(key / 10));
+  const deck = asArray(chara.support_card_array).map(asObject);
+  const bonuses = ids.map((id, index) => {
+    const row = deck.find((c) => numberValue(c?.position) === index + 1);
+    return uafEventBonus(
+      id,
+      cards[index] % 10,
+      numberValue(row?.exp),
+      numberValue(row?.level),
+    );
+  });
+  const singles: number[] = ids.map((id) => (isUafOutingCard(id) ? 1 : 2));
+  const scenario = new Set<number>();
+  const maskByEvent: Record<number, number> = {
+    10001: 1,
+    7020: 16,
+    7022: 32,
+    7023: 64,
+  };
+  const maskByStory: Record<number, number> = { 517: 2, 518: 4, 519: 8 };
+  let mask = 0;
+  let extra = false;
+  const ranks = run.uafRaceRanks ?? [];
+  const last = ranks[0];
+  let losses = 0;
+  while (losses < 3 && ranks[losses] >= 6 && ranks[losses] <= 18) losses += 1;
+  stories.forEach(({ id, turn, card }, story) => {
+    if (id === 207200) scenario.add(turn);
+    if (id === 7000) extra = true;
+    if (id === 20000 && ids.includes(card)) {
+      const slot = ids.indexOf(card);
+      singles[slot] = Math.max(0, singles[slot] - 1);
+    }
+    // Each flag represents a story already consumed in this run.
+    // eslint-disable-next-line no-bitwise
+    mask |= (id === 10012 ? maskByStory[story % 1000] : maskByEvent[id]) ?? 0;
+  });
+  const unknownRank = run.lastTurn <= 12 ? 0 : -1;
+  return {
+    uaf_lastRaceRank: last > 0 && last <= 18 ? last : unknownRank,
+    uaf_raceLosses: losses,
+    uaf_eventStatusBonus: bonuses.map(([status]) => status),
+    uaf_eventRecoveryBonus: bonuses.map(([, recovery]) => recovery),
+    uaf_deckEvents: ids.map((id, index) =>
+      uafDeckEvents(id, index, ...bonuses[index]),
+    ),
+    uaf_chainRemaining: ids.map((card) => {
+      if (isUafOutingCard(card) || run.uafStopped.has(card)) return 0;
+      const chain = uafCardStories(card);
+      return Math.min(
+        3,
+        chain.reduce(
+          (left, sid, i) =>
+            stories.get(sid)?.id === 10002 ? chain.length - i - 1 : left,
+          chain.length,
+        ),
+      );
+    }),
+    uaf_singleRemaining: singles,
+    uaf_scenarioEvents: Math.min(2, scenario.size),
+    uaf_extraEventSeen: extra,
+    uaf_otherEventMask: mask,
+    uaf_friendFirstTurn: (stories.get(809044002)?.turn ?? 0) - 1,
+    uaf_friendDeclined: ids.some(
+      (card) => UAF_FRIEND_CARD_IDS.has(card) && run.uafStopped.has(card),
+    ),
+  };
+};
+
 const buildUafState = (
   data: PacketObject,
   chara: PacketObject,
   currentTracker: RunTracker,
+  event = false,
 ) => {
   const sport =
     asObject(data.sport_data_set) ?? asObject(data.sport_data_set_load);
@@ -1023,14 +1145,15 @@ const buildUafState = (
     if (type >= 1 && type <= 5) currentTracker.uafWins.set(type, wins);
   });
   const turn = numberValue(chara.turn);
+  const phase = numberValue(chara.playing_state);
+  if (turn < 1 || turn > 78 || data.race_start_info != null) return null;
   if (
-    turn < 1 ||
-    turn > 78 ||
-    turn === 12 || // Debut and URA finals have no training actions.
-    (turn >= 74 && turn % 2 === 0) ||
-    numberValue(chara.playing_state) !== 1 ||
-    asArray(data.unchecked_event_array).length > 0 ||
-    data.race_start_info != null
+    event
+      ? ![1, 5].includes(phase)
+      : turn === 12 || // Debut and URA finals have no training actions.
+        (turn >= 74 && turn % 2 === 0) ||
+        phase !== 1 ||
+        asArray(data.unchecked_event_array).length > 0
   ) {
     return null;
   }
@@ -1067,7 +1190,7 @@ const buildUafState = (
   if (
     commandIds.length !== 5 ||
     commandIds.includes(0) ||
-    !enabledTrainings.some(Boolean) ||
+    (!event && !enabledTrainings.some(Boolean)) ||
     trainingLevel.some((rank) => !(rank >= 1 && rank <= 100))
   ) {
     return null;
@@ -1083,6 +1206,20 @@ const buildUafState = (
     (id) => uaf.trainingGains.find((item) => item.commandId === id)?.gain ?? 0,
   );
   const hasGains = levelGains.every((gain) => gain > 0);
+  const sportGains = UAF_COMMAND_IDS.map(
+    (id) => uaf.trainingGains.find((row) => row.commandId === id)?.gain ?? -1,
+  );
+  const lockedId = commandIds[enabledTrainings.indexOf(true)];
+  const lockedLinks = uaf.commandInfo
+    .find((cmd) => cmd.commandId === lockedId)
+    ?.gains.some(
+      (row) =>
+        row.commandId !== lockedId &&
+        commandIds.includes(row.commandId) &&
+        uafColor(row.commandId) === uafColor(lockedId),
+    );
+  const skip = event && (phase === 5 || state.isRacing);
+  if (event && !skip && !enabledTrainings.some(Boolean)) return null;
   const wins = Array.from({ length: 5 }, (_, index) => {
     const wonCommands = currentTracker.uafWins.get(index + 1);
     return UAF_COMMAND_IDS.map((id) => wonCommands?.includes(id) ?? false);
@@ -1092,6 +1229,12 @@ const buildUafState = (
   );
   return {
     ...state,
+    ...uafEventProgress(currentTracker, state.cardId, chara),
+    ...(event ? { lastTraining: currentTracker.uafLastTraining } : {}),
+    ...(sportGains.every((n) => n >= 0 && n <= 100)
+      ? { uaf_sportRankGains: sportGains }
+      : {}),
+    ...(lockedLinks ? { uaf_lockedLinks: true } : {}),
     isIll: clinic
       ? isEnabled(clinic)
       : asArray(chara.chara_effect_id_array).some(
@@ -1105,7 +1248,7 @@ const buildUafState = (
     ),
     raceGrades: uafRaceGrades(chara, state.turn),
     ...(skillCounts ? { uaf_skillCounts: skillCounts } : {}),
-    enabledTrainings,
+    enabledTrainings: skip ? Array(5).fill(true) : enabledTrainings,
     lockedTrainingId:
       enabledTrainings.filter(Boolean).length === 1
         ? enabledTrainings.indexOf(true)
@@ -1134,6 +1277,21 @@ const buildUafState = (
       : {}),
     ...(commands.every((cmd) => cmd.failure_rate != null) ? { failRate } : {}),
   };
+};
+
+// An event snapshot is private to its story. It must never be published as
+// the latest playable training board while the choice is still pending.
+export const buildUafEventState = (decoded: unknown): PacketObject | null => {
+  const data = normalizedSingleModeData(decoded);
+  const chara = asObject(data?.chara_info);
+  if (
+    !data ||
+    !chara ||
+    numberValue(chara.scenario_id) !== 7 ||
+    !asArray(data.unchecked_event_array).length
+  )
+    return null;
+  return buildUafState(data, chara, syncTracker(data, chara), true);
 };
 
 export const buildMonteCarloState = (

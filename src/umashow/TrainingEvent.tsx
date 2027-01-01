@@ -47,22 +47,34 @@ export default function TrainingEvent({ row }: { row: EventDetailData }) {
   const { options } = groupEventOptionEffects(row.options);
   return (
     <section className="us-event" aria-label={row.eventName}>
-      <h3>{row.eventName}</h3>
+      <h3>
+        {row.eventName}
+        {row.panelNotice && (
+          <span className="ml-2 inline-block text-caption font-medium">
+            {row.panelNotice}
+          </span>
+        )}
+      </h3>
       {options.map((option, index) => {
         const { shared, optional, alternatives } = splitOutcomes(
           option.branches,
         );
+        const firstOutcomeLabel =
+          optional && shared.length ? '可能额外' : '可能';
         return (
           <div key={index}>
             {shouldShowEventOptionLabel(option.option) && (
-              <b>{option.option}</b>
+              <b>
+                {option.option}
+                {option.recommended && (
+                  <span className="ml-1 text-green-800">推荐</span>
+                )}
+              </b>
             )}
             <Effects effects={shared} />
             {alternatives.map((branch, i) => (
               <span key={i} className="us-outcome">
-                <em>
-                  {i ? '或' : optional && shared.length ? '可能额外' : '可能'}
-                </em>
+                <em>{i ? '或' : firstOutcomeLabel}</em>
                 <Effects effects={branch} />
               </span>
             ))}

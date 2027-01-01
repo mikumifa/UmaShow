@@ -138,6 +138,7 @@ export interface SupportCardArray {
   support_card_id: number;
   limit_break_count: number;
   exp: number;
+  level?: number;
   owner_viewer_id: number;
 }
 

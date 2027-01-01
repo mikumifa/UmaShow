@@ -4,11 +4,13 @@
 #include <iostream>
 #include <random>
 #include "Game/Game.h"
+#include "Game/EventChain.h"
 #include "GameDatabase/Load.h"
 #include "Search/Search.h"
 #ifndef __ANDROID__
 #include <future>
 #include "Search/UafTree.h"
+#include "Search/EventSearch.h"
 #endif
 
 namespace {
@@ -78,7 +80,12 @@ json analyze(const json& request)
 {
   const auto start = Clock::now();
   Game game{};
-  game.loadGameFromJson(request.at("state"));
+  const auto& state = request.at("state");
+  const bool event = state.contains("uafEventSearch");
+  game.loadGameFromJson(state, event);
+  const DeckEvents deck(state);
+  game.deckEvents = &deck;
+  if (event && state.value("isRacing", false)) game.isRacingTurn[game.turn] = true;
   auto options = request.value("options", json::object());
   const int samples = std::clamp(options.value("searchSingleMax", 4096), 1, 65536);
   const int threads = std::clamp(options.value("threadNum", 8), 1, std::min(samples, 32));
@@ -134,6 +141,23 @@ json analyze(const json& request)
           if (!board.isEnd()) board.canRace = board.raceGrades[board.turn] > 0;
         };
       }
+      if (event) {
+        const auto& branch = state.at("uafEventSearch");
+        tree.budget = 64;
+        const auto values = uaf_tree::evaluateEvents(
+          branch, game, 0, tree, [](int) { return 0; },
+          [&](Game& board, int) {
+            if (board.turn != game.turn) board.canRace = board.raceGrades[board.turn] > 0;
+          },
+          [](Game& board, int&, Action action, std::mt19937_64& rng) {
+            board.applyTrainingAndNextTurn(rng, action);
+            if (!board.isEnd()) board.canRace = board.raceGrades[board.turn] > 0;
+          }, infer);
+        json scores = json::array();
+        for (size_t i = 0; i < values.size(); i += 3) scores.push_back(values[i]);
+        return json{{"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
+          {"turn", game.turn}, {"backend", "onnx"}, {"eventScores", std::move(scores)}};
+      }
       const auto result = uaf_tree::run({root}, tree, infer).front();
       const double best = result.actions.at(result.best).mean;
       json actions = json::array();
@@ -169,6 +193,7 @@ json analyze(const json& request)
       };
     }
 #endif
+    if (event) throw std::runtime_error("事件推荐需要本地 UAF 树搜索模型");
     options["uafSearchMode"] = "classic";
     // A full UAF board has over 40 choices. Start with one group per legal
     // action, then let UmaAi allocate the remaining ONNX budget adaptively.
@@ -217,7 +242,7 @@ json analyze(const json& request)
   };
 #ifndef __ANDROID__
   // The upstream policy has 53 actions and no inputs for status targets.
-  if (hasTarget || game.isIll)
+  if (!event && (hasTarget || game.isIll))
     fallback = hasTarget ? "按设定的目标属性模拟至终局" : "本回合使用包含治病的完整模拟";
   else
   {
@@ -229,6 +254,7 @@ json analyze(const json& request)
     }
     catch (const std::exception& error)
     {
+      if (event) throw;
       fallback = std::string("UAF 模型不可用，已改用内置模拟。") + error.what();
     }
   }

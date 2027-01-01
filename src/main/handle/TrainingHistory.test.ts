@@ -2,7 +2,10 @@ import type { BrowserWindow, IpcMain } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import type { TrainingHistoryRecord } from 'types/gameTypes';
+import type {
+  TrainingHistoryPacket,
+  TrainingHistoryRecord,
+} from 'types/gameTypes';
 
 let mockDirectory: string;
 jest.mock('main/paths', () => ({ TRAINING_HISTORY_DIR: mockDirectory }));
@@ -26,6 +29,23 @@ afterEach(() => {
 });
 
 const presetSnapshot = { scenario_id: '7', uaf_fast: true, name: 'UAF' };
+
+function eventPacket(sequence: number, ids?: number[], speed = 100) {
+  return {
+    sequence,
+    receivedAt: sequence + 1,
+    payload: {
+      response_code: 1,
+      data: {
+        chara_info: { turn: 5, speed, scenario_id: 7 },
+        unchecked_event_array: ids?.map((id) => ({
+          story_id: 1200 + id,
+          event_id: id,
+        })),
+      },
+    },
+  };
+}
 
 function packet(id: number, turn: number) {
   const common = {
@@ -168,4 +188,106 @@ test('a broken local log is kept intact when downloading the same id', async () 
     restarted.invoke('import-remote', { id: '42_1', packets: [packet(1, 2)] }),
   ).rejects.toThrow('已保留原文件');
   expect(fs.readFileSync(log)).toEqual(before);
+});
+
+test('UAF decisions follow event IDs through reordered, repeated and omitted queues', async () => {
+  const history = await openHistory();
+  const packets: TrainingHistoryPacket[] = [
+    eventPacket(0, [91, 92, 93]),
+    {
+      ...eventPacket(1, [93, 91], 102),
+      endpoint: 'single_mode/check_event',
+      request: { event_id: 92, choice_number: 3 },
+      uafEvent: { number: 3, reason: 'event_fixed' },
+    },
+    {
+      ...eventPacket(2, undefined, 107),
+      endpoint: 'single_mode/check_event',
+      request: { event_id: 91, choice_number: 2 },
+      uafEvent: {
+        number: 2,
+        reason: 'event_guard',
+        blocked: [1],
+        blocked_skills: { 1: [202681] },
+      },
+    },
+    {
+      ...eventPacket(3, [], 110),
+      endpoint: 'single_mode/check_event',
+      request: { event_id: 93, choice_number: 1 },
+    },
+  ];
+  const id = '42_3';
+  await history.invoke('import-remote', { id, packets });
+  const uafEvent = {
+    number: 1,
+    reason: 'event_mcts',
+    estimates: [
+      {
+        choice: 1,
+        score: 13,
+        probabilities: [0.25, 0.75],
+        branches: [10, 14],
+        samples: 8,
+      },
+    ],
+  };
+  await history.invoke('import-remote', {
+    id,
+    packets: [{ ...packets[3], uafEvent }],
+  });
+  const restored = await openHistory();
+  const [record] = await restored.invoke('recalculate', [id]);
+  expect(record.summary.packetCount).toBe(4);
+  expect(record.analysis.turns[0].entries).toMatchObject([
+    { storyId: 1291, uafEvent: packets[2].uafEvent, delta: { speed: 5 } },
+    { storyId: 1292, uafEvent: packets[1].uafEvent, delta: { speed: 2 } },
+    { storyId: 1293, uafEvent, delta: { speed: 3 } },
+  ]);
+});
+
+test('old UAF histories show recorded choices only for unambiguous checks', async () => {
+  const history = await openHistory();
+  const result = await history.invoke('import-remote', {
+    id: '42_4',
+    packets: [
+      eventPacket(0, [1, 2]),
+      {
+        ...eventPacket(1, [3]),
+        endpoint: '/single_mode/check_event',
+        request: { choice_number: 2 },
+      },
+      {
+        ...eventPacket(2, []),
+        endpoint: '/single_mode/check_event',
+        request: { choice_number: 1 },
+      },
+    ],
+  });
+  const { entries } = result.analysis.turns[0];
+  expect(entries[0].uafEvent).toBeUndefined();
+  expect(entries[1].uafEvent).toBeUndefined();
+  expect(entries[2].uafEvent).toEqual({ number: 1, reason: 'event_recorded' });
+});
+
+test('a reused event category matches the recorded story, even without request fields', async () => {
+  const history = await openHistory();
+  const initial = eventPacket(0, []);
+  initial.payload.data.unchecked_event_array = [
+    { event_id: 10002, story_id: 830154002 },
+    { event_id: 10002, story_id: 830168003 },
+  ];
+  const uafEvent = {
+    number: 3,
+    reason: 'event_fixed',
+    event_id: 10002,
+    story_id: 830168003,
+  };
+  const result = await history.invoke('import-remote', {
+    id: '42_5',
+    packets: [initial, { ...eventPacket(1, [], 110), uafEvent }],
+  });
+  const { entries } = result.analysis.turns[0];
+  expect(entries[0].uafEvent).toBeUndefined();
+  expect(entries[1]).toMatchObject({ uafEvent, delta: { speed: 10 } });
 });

@@ -49,11 +49,11 @@ struct Node {
     for (auto& e : edges) e.prior /= total;
   }
 
-  Edge& select(double cpuct) {
+  Edge& select(double cpuct, double adjustment) {
     Edge* best = nullptr;
     double high = -1e30;
     for (auto& e : edges) {
-      const double q = e.visits ? e.mean() : value;
+      const double q = e.visits ? e.mean() : value + adjustment;
       const double u = cpuct * std::max(100., sigma) * std::sqrt(1. + visits)
                      * (0.95 * e.prior + 0.05 / edges.size()) / (1 + e.visits);
       if (q + u > high) { high = q + u; best = &e; }
@@ -151,14 +151,24 @@ struct Simulation {
   std::mt19937_64 rng;
   std::unique_ptr<Node> rollout;
   int distance = 0;
+  double adjustment = 0.;
+
+  void arrive(Node* next) {
+    leaf = next;
+    ++distance;
+    // Compare gains over a common horizon, including reused chance nodes.
+    // A deeper revisit must not be rewarded just for simulating more turns.
+    // Near the finish all paths roll out to the same terminal board date.
+    if (tree.opt.rollToEnd || distance <= tree.horizon || tree.remaining - tree.horizon < tree.opt.finish)
+      adjustment = tree.opt.objective.adjustment(*tree.source.game, leaf->game);
+  }
 
   void step(Node* next, Action a, uint64_t draw) {
     // Conditional draws in one turn cannot shift the next turn's stream.
     std::mt19937_64 transition(draw);
     if (tree.source.step) tree.source.step(next->game, next->fans, a, transition);
     else next->game.applyTrainingAndNextTurn(transition, a);
-    leaf = next;
-    ++distance;
+    arrive(next);
   }
 
   void advance(Edge& edge) {
@@ -178,10 +188,9 @@ struct Simulation {
       return;
     }
     if (int(edge.outcomes.size()) >= limit) {
-      leaf = *std::min_element(edge.outcomes.begin(), edge.outcomes.end(), [](Node* a, Node* b) {
+      arrive(*std::min_element(edge.outcomes.begin(), edge.outcomes.end(), [](Node* a, Node* b) {
         return a->visits < b->visits;
-      });
-      ++distance;
+      }));
       return;
     }
     tree.nodes.push_back({leaf->game, leaf->fans});
@@ -191,11 +200,11 @@ struct Simulation {
   void descend(Edge& first) {
     advance(first);
     while (!leaf->edges.empty() && distance < tree.opt.depth)
-      advance(leaf->select(tree.opt.cpuct));
+      advance(leaf->select(tree.opt.cpuct, adjustment));
   }
   bool extend() {
     if (leaf->game.isEnd()) return false;
-    const bool finish = tree.remaining - distance < tree.opt.finish;
+    const bool finish = tree.opt.rollToEnd || tree.remaining - distance < tree.opt.finish;
     if (!finish && (tree.screening || distance >= tree.horizon)) return false;
     // Rollout decisions are not tree visits. Keep one scratch board per
     // active simulation and never back up into a temporary edge.
@@ -207,7 +216,10 @@ struct Simulation {
   }
   void backup() {
     const bool terminal = leaf->game.isEnd();
-    const double score = terminal ? leaf->game.finalScore() : leaf->value;
+    // The offline model assumes every career can finish. A missed fan goal
+    // invalidates even a high-scoring leaf before the last simulated turn.
+    const double score = (terminal ? leaf->game.finalScore() : leaf->value)
+                         + adjustment - leaf->game.fanPenalty;
     for (auto* edge : path) edge->add(score, terminal ? 0. : leaf->sigma);
     ++tree.result.simulations;
     tree.result.maxDepth = std::max(tree.result.maxDepth, distance);

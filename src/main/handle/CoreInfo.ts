@@ -1,6 +1,9 @@
 import log from 'electron-log';
 import { resolveEventRule } from 'constant/events';
 import { extractUafData, uafTarget } from 'constant/uaf';
+import { uafStoryDetail } from 'constant/uafEventData';
+import { uafEventBonus } from 'constant/uafEventForecast';
+import { uafMenuOutcomes } from 'constant/uafRaceEvents';
 import {
   COMMAND_TO_MASTER_BONUS,
   SPECIALTY_RATE_PLUS_FIVE_EFFECT_IDS,
@@ -8,10 +11,12 @@ import {
 import { BrowserWindow } from 'electron';
 import {
   type ArcData,
+  type CharInfo,
   COMMAND_TARGET_TYPE_MAP,
   CharStats,
   type CharaEffect,
   type EventOption,
+  type GameEvent,
   GameStats,
   NoteStat,
   type PartnerStat,
@@ -23,6 +28,8 @@ import {
 import { isUMASingleModelResponse } from 'types/ingame/UMASingleModelResponse';
 import { UMDB } from './Data';
 import { fetchStoryDetail } from './StoryDetail';
+import { observeUafPanel, rememberUafEvents } from './UafEventRewards';
+import { buildUafEventState } from './MonteCarloState';
 import {
   capturePartnerStoryProgress,
   resolvePartnerStoryStep,
@@ -36,6 +43,10 @@ const PERF_TYPE_TO_NOTE_KEY: Record<number, keyof NoteStat> = {
   5: 'me',
 };
 
+// Some partial event packets omit both the scenario ID and sport_data_set.
+// Only carry UAF forward for a positively identified, unchanged career.
+const uafRuns = new WeakMap<BrowserWindow, string>();
+
 const formatColorHtml = (input: string) => {
   return input
     .replace(/<color=([^>]+)>/g, '<span style="color:$1">')
@@ -48,7 +59,7 @@ const resolveScenarioType = (
   if (
     data?.sport_data_set != null ||
     data?.sport_data_set_load != null ||
-    (data?.chara_info as { scenario_id?: number })?.scenario_id === 7
+    Number((data?.chara_info as { scenario_id?: number })?.scenario_id) === 7
   ) {
     return 'uaf';
   }
@@ -284,7 +295,11 @@ const normalizeSingleModeData = (data: Record<string, any>) => {
 export async function extractCoreInfo(
   decodedData: unknown,
   _mainWindow: BrowserWindow,
+  packetType?: 'request' | 'response',
+  baseUrl?: string,
+  viewerHeader?: string,
 ) {
+  observeUafPanel(_mainWindow, decodedData, packetType, baseUrl, viewerHeader);
   if (!isUMASingleModelResponse(decodedData)) {
     return;
   }
@@ -308,9 +323,28 @@ export async function extractCoreInfo(
   // Event display has its own lifecycle. Calculation/result packets must not
   // clear it; only an explicit event state or the next home state may do so.
   const eventStateIncluded = eventArrayIncluded || homeStateIncluded;
-  const scenarioType = resolveScenarioType(
+  let scenarioType = resolveScenarioType(
     normalizedData as Record<string, unknown>,
   );
+  const runKey =
+    chara.single_mode_chara_id || chara.start_time
+      ? JSON.stringify([
+          decoded.data_headers?.viewer_id,
+          chara.single_mode_chara_id,
+          chara.start_time,
+          chara.card_id,
+        ])
+      : null;
+  if (
+    scenarioType === 'unknown' &&
+    !chara.scenario_id &&
+    runKey &&
+    uafRuns.get(_mainWindow) === runKey
+  ) {
+    scenarioType = 'uaf';
+  }
+  if (scenarioType === 'uaf' && runKey) uafRuns.set(_mainWindow, runKey);
+  else uafRuns.delete(_mainWindow);
   const home = normalizedData.home_info ?? rawData.home_info;
   const stats: CharStats = {
     speed: { value: chara.speed, max: chara.max_speed },
@@ -543,27 +577,42 @@ export async function extractCoreInfo(
     normalizedData?.unchecked_event_array ??
     rawData.unchecked_event_array ??
     [];
-  const gameEvents = rawEvents.flatMap((ev: any) => {
+  const isUaf = scenarioType === 'uaf';
+  const gameEvents: GameEvent[] = rawEvents.flatMap((ev: any) => {
     const storyId = ev.story_id;
     const choiceArray = ev.event_contents_info?.choice_array || [];
+    const source = Number(ev.event_contents_info?.support_card_id ?? 0);
+    const matches =
+      isUaf && source
+        ? supportCards.filter((card) => card.support_card_id === source)
+        : [];
+    const support = matches.length === 1 ? matches[0] : undefined;
 
     log.info('story_id:', storyId);
     log.info('choice_array:');
     choiceArray.forEach((choice: any) => {
       log.info('  -', choice);
     });
-    const rule = resolveEventRule(storyId);
+    const rule = isUaf ? null : resolveEventRule(storyId);
     const options: EventOption[] = choiceArray.map(
       (choice: any, position: number) => {
         const idx = choice.select_index;
         const matched = rule?.options?.[position]?.[idx];
         return {
           ...(matched ?? {
-            desp: '事件选项',
+            desp: isUaf ? `选项${position + 1}` : '事件选项',
             detail: '',
             type: 'unknown',
           }),
           selectIndex: Number.isFinite(Number(idx)) ? Number(idx) : undefined,
+          ...(isUaf
+            ? {
+                choiceNumber:
+                  choice.gain_select_id_index > 0
+                    ? choice.gain_select_id_index
+                    : position + 1,
+              }
+            : {}),
         };
       },
     );
@@ -572,25 +621,70 @@ export async function extractCoreInfo(
     return [
       {
         eventId: storyId,
+        ...(isUaf
+          ? {
+              uafEventId: Number(ev.event_id ?? 0),
+              uafPlayTiming: Number(ev.play_timing ?? 0),
+              uafSupportCardId: source,
+              uafSupportBonus: support
+                ? uafEventBonus(
+                    source,
+                    support.limit_break_count,
+                    support.exp,
+                    support.level,
+                  )
+                : undefined,
+            }
+          : {}),
         eventName: rule?.name ?? storyName ?? `事件 ${storyId}`,
         options,
       },
     ];
   });
+  const firstChoice =
+    isUaf && gameEvents.find((event) => event.options.length > 1);
+  if (firstChoice) {
+    try {
+      const board = buildUafEventState(decodedData);
+      if (board) firstChoice.uafBoard = board;
+    } catch (error) {
+      // A partial board must not suppress the available local event details.
+      log.info('UAF event board unavailable', error);
+    }
+  }
   const uniqueStoryIds = Array.from(
     new Set(gameEvents.map((event) => event.eventId)),
   );
-  const detailResults = await Promise.all(
-    uniqueStoryIds.map((storyId) => fetchStoryDetail(storyId)),
-  );
+  const detailResults = isUaf
+    ? gameEvents.map((event) =>
+        uafStoryDetail(event.eventId, uafMenuOutcomes(event)),
+      )
+    : await Promise.all(
+        uniqueStoryIds.map((storyId) => fetchStoryDetail(storyId)),
+      );
   const eventDetails: Record<number, StoryDetail> = {};
   detailResults.forEach((detail) => {
     if (detail) {
       eventDetails[detail.storyId] = detail;
     }
   });
-  _mainWindow.webContents.send('core-info-update', {
+  const info: CharInfo = {
     scenarioType,
+    ...(isUaf && supportCards.length
+      ? {
+          uafDeckKey: JSON.stringify(
+            supportCards
+              .map((card) => [
+                card.position,
+                card.support_card_id,
+                card.limit_break_count,
+                card.exp,
+                card.level,
+              ])
+              .sort(([a], [b]) => Number(a) - Number(b)),
+          ),
+        }
+      : {}),
     gameStats,
     stats,
     charaEffects,
@@ -611,5 +705,12 @@ export async function extractCoreInfo(
     uafData: scenarioType === 'uaf' ? uafData : undefined,
     noteStat: scenarioType === 'idolCup' ? noteStat : undefined,
     songStats: scenarioType === 'idolCup' ? songStats : undefined,
-  });
+  };
+  rememberUafEvents(
+    _mainWindow,
+    info,
+    decoded.data_headers?.viewer_id,
+    chara.single_mode_chara_id,
+  );
+  _mainWindow.webContents.send('core-info-update', info);
 }

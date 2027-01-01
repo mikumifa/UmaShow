@@ -833,6 +833,8 @@ function PresetsTab(props: PresetsTabProps) {
         </div>
 
         <EventChoiceSelector
+          key={isUaf ? 'uaf' : 'standard'}
+          isUaf={isUaf}
           stories={stories}
           fixedEventChoices={fixedEventChoices}
           setFixedEventChoices={setFixedEventChoices}

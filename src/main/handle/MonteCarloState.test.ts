@@ -3,6 +3,7 @@ import path from 'path';
 import type { BrowserWindow } from 'electron';
 import {
   buildMonteCarloState,
+  buildUafEventState,
   captureMonteCarloPacket,
   getLatestMonteCarloState,
 } from './MonteCarloState';
@@ -846,6 +847,24 @@ describe('MonteCarloState', () => {
     expect(grades()[30]).toBe(2);
     chara.fans = 4500;
     expect(grades()[30]).toBe(1);
+  });
+
+  it('keeps event boards out of training and tracks prior finishes and repeated packets', () => {
+    const packet = makeUafPacket(93777);
+    Object.assign(packet.data, {
+      race_history: [1,6,7].map((result_rank, i) => ({program_id: 305, turn: i+12, result_rank})),
+      unchecked_event_array: [
+        {event_id: 10012, story_id: 501001518},
+        {event_id: 207200, story_id: 400007456},
+      ],
+    });
+    expect(buildMonteCarloState(packet)).toBeNull();
+    const event = buildUafEventState(packet);
+    expect(event).toMatchObject({uaf_lastRaceRank:7, uaf_raceLosses:2,
+      uaf_otherEventMask:4, uaf_scenarioEvents:1});
+    expect(buildUafEventState(packet)).toEqual(event);
+    expect(buildMonteCarloState(makeUafPacket(93778))).toMatchObject({
+      uaf_lastRaceRank:-1, uaf_raceLosses:0, uaf_otherEventMask:0, uaf_scenarioEvents:0});
   });
 
   it('refreshes a same-turn consultation, enforces locks and suspends stale UAF advice', () => {
