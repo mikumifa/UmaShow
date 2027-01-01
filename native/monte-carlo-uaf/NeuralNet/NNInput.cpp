@@ -744,7 +744,9 @@ void Game::getNNInputV3(float* buf, const SearchParam& param) const
     x += 6;
   }
   x[0] = skillPt * .00025f;
-  x[1] = hintPt * .001f;
+  // Reserved. Simulated hint equivalents cannot be recovered from a live
+  // snapshot. The whole-career PT rate already includes hint discounts.
+  x[1] = 0.f;
   x[2] = skillScore * .001f;
   x[3] = ptScoreRate * .5f;
   x[4] = getSkillScore() * .0001f;

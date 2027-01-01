@@ -974,6 +974,16 @@ const buildTrainingState = (
   if (effectIds.has(6)) failureRateBias = 2;
   else if (effectIds.has(10)) failureRateBias = -2;
 
+  const uniqueLevel = isUaf
+    ? numberValue(
+        asArray(chara.skill_array)
+          .map(asObject)
+          .find((row) => {
+            const id = numberValue(row?.skill_id);
+            return id >= 100000 && id < 200000;
+          })?.level,
+      )
+    : 0;
   return {
     scenarioId: scenarioId || 9,
     umaId: numberValue(chara.card_id),
@@ -988,10 +998,13 @@ const buildTrainingState = (
     fiveStatusLimit,
     skillPt: numberValue(chara.skill_point),
     skillScore: 0,
-    ptScoreRate: 2,
+    ptScoreRate: isUaf ? 2.2 : 2,
+    ...(uniqueLevel >= 1 &&
+      uniqueLevel <= 6 && { uaf_uniqueLevel: uniqueLevel }),
     failureRateBias,
     isQieZhe: effectIds.has(7),
     isAiJiao: effectIds.has(8),
+    ...(isUaf && { isCharmingToStaff: effectIds.has(9) }),
     isPositiveThinking: effectIds.has(25),
     isRefreshMind: effectIds.has(32),
     zhongMaBlueCount: resolveBlueFactors(

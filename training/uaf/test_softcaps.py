@@ -91,3 +91,20 @@ class SoftCaps(unittest.TestCase):
         np.testing.assert_array_equal(loss[0], 0)
         self.assertGreater(loss[1].sum(), 0)
         np.testing.assert_array_equal(metrics[:, 0] + loss.sum(1), np.full(3, metrics[0, 0]))
+
+    def test_skill_balance_and_score_under_caps(self):
+        self.env.reset(3, 135, decks=self.paired())
+        for _ in range(78):
+            x = self.env.observe()
+            pt, reserved, owned, rate, score = x[:, 2279:2284].T
+            np.testing.assert_array_equal(reserved, 0)
+            self.assertTrue(np.all(np.isclose(rate * 2, 2.2) | np.isclose(rate * 2, 2.42)))
+            np.testing.assert_allclose(score * 10000, pt * 4000 * rate * 2 + owned * 1000,
+                                       rtol=1e-6, atol=.002)
+            np.testing.assert_allclose(x[:, 239], score * 2, atol=1e-6)
+            np.testing.assert_allclose(x[:, 240], rate * 2 - 2, atol=1e-6)
+            metrics = self.env.step(np.full(3, 50, np.int32))
+            if np.all(metrics[:, 0] > 0):
+                np.testing.assert_array_equal(metrics[:, 2], np.full(3, metrics[0, 2]))
+                return
+        self.fail("Missing terminal reward")

@@ -94,7 +94,8 @@ json analyze(const json& request)
   const int depth = std::clamp(options.value("maxDepth", 2), 1, TOTAL_TURN);
   const auto seed = request.value("seed", std::uint64_t(std::random_device{}()));
   game.eventStrength = std::clamp(options.value<int>("eventStrength", game.eventStrength), 0, 1000);
-  game.ptScoreRate = std::clamp(options.value<float>("scorePtRate", game.ptScoreRate), 0.f, 20.f);
+  if (options.contains("scorePtRate"))
+    game.setPtScoring(std::clamp(options.at("scorePtRate").get<double>(), 0., 20.), game.isQieZhe);
 
   if (options.contains("uafTargets")) game.setTargets(options.at("uafTargets"));
   else {

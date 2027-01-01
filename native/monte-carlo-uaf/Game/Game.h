@@ -49,10 +49,17 @@ struct Game
   int16_t skillScore;//已买技能的分数
   int learnedSkillCounts[3] = {-1, -1, -1}; // Speed, acceleration, recovery. -1 means unknown.
 
-  float ptScoreRate;//每pt多少分
+  double basePtScoreRate = GameConstants::ScorePtRate;
+  double ptScoreRate = GameConstants::ScorePtRate;
+  bool isQieZhe = false;
+  void setPtScoring(double base, bool discount) {
+    basePtScoreRate = base;
+    isQieZhe = discount;
+    ptScoreRate = base * (discount ? GameConstants::DiscountMultiplier : 1.);
+  }
   int16_t failureRateBias;//失败率改变量。练习上手=-2，练习下手=2
-  //bool isQieZhe;//切者  合并到ptScoreRate了
   bool isAiJiao;//爱娇
+  bool isCharmingToStaff = false; // Effect 9, director and reporter bond.
   bool isPositiveThinking;//ポジティブ思考，友人第三段出行选上的buff，可以防一次掉心情
 
   int16_t zhongMaBlueCount[5];//种马的蓝因子个数，假设只有3星

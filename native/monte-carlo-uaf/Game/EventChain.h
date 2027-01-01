@@ -13,6 +13,21 @@ struct EventEffect {
   double probability;
   std::vector<int> add, remove;
 
+  // Offline starts have no packet. Use the compiled snapshot of the same
+  // forecasts, with the bond paid to the actual slot, even in copied games.
+  struct Forecast {
+    int card, left, stats[6], vital, cap, mood, bond, effect;
+    double probability;
+  };
+
+  EventEffect(const Forecast& row, int slot)
+    : vital(row.vital), cap(row.cap), mood(row.mood), rank(0), hint(0), skill(0),
+      outing(0), progress(0), fans(0), stops(false), probability(row.probability) {
+    std::copy_n(row.stats, 6, gains);
+    bonds[slot] = row.bond;
+    if (row.effect) add.push_back(row.effect);
+  }
+
   explicit EventEffect(const json& input) {
     auto number = [](const json& value, int low, int high) {
       if (!value.is_number_integer() || value < low || value > high)
@@ -73,9 +88,10 @@ struct EventEffect {
     }
     auto set = [&](int id, bool active) {
       if (id == 8) game.isAiJiao = active;
+      if (id == 9) game.isCharmingToStaff = active;
       if (id == 25) game.isPositiveThinking = active;
       if (id == 6 || id == 10) game.failureRateBias = active ? (id == 6 ? 2 : -2) : 0;
-      if (id == 7) game.ptScoreRate = active ? 2.2f : 2.f;
+      if (id == 7) game.setPtScoring(game.basePtScoreRate, active);
     };
     for (int id : remove) set(id, false);
     for (int id : add) set(id, true);

@@ -131,13 +131,16 @@ struct TurnValues {
         if (p.isHint || g.uaf_buffNum[2] > 0) {
           ++numHints;
           const auto& bonus = p.cardParam.hintBonus;
-          double draw = bonus[5] * g.ptScoreRate;
+          double draw = 0.; // Hint discounts are included in the PT rate.
           for (int i = 0; i < 5; ++i) draw += stat(i, bonus[i]);
           hints += draw * (g.uaf_buffNum[2] > 0 ? 2 : 1) +
             early * 12 * std::clamp(need - base, 0, base - 2);
         }
       } else {
-        const int bonus = 2 + (bond >= 40) + (bond >= 60) + (bond >= 80);
+        const int evaluated = bond + (g.isCharmingToStaff ? 4 : 2);
+        const int bonus = p.personType == PersonType_lianghuaNonCard
+          ? 2 + (bond >= 40) + (bond >= 60) + (bond >= 80)
+          : 2 + (evaluated >= 40) + (evaluated >= 70) + (evaluated >= 90);
         value += p.personType == PersonType_jizhe ? stat(train, bonus) : bonus * g.ptScoreRate;
         if (p.personType == PersonType_lishizhang && g.turn <= 53 && bond < 60)
           value += 20;
@@ -194,7 +197,6 @@ struct TurnValues {
     double value = motivate + vital(int(recovery[stage] * g.lianghua_vitalBonus)) +
       stat(0, int(speed[stage] * g.lianghua_statusBonus));
     if (stage == 1) value += stat(4, int(10 * g.lianghua_statusBonus));
-    if (stage == 4) value += 64 * g.ptScoreRate;
     for (int c = 0; c < 3; ++c) {
       int added = 0;
       for (int rank : g.uaf_trainingLevel[c]) {

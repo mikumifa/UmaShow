@@ -7,7 +7,7 @@ namespace uaf_tree {
 // The network and the terminal evaluator already price skill points and
 // stats. Value only the extra utility of gains after the observed board.
 struct Objective {
-  double pt = 2., power = 1., guts = 1.;
+  double pt = GameConstants::ScorePtRate, power = 1., guts = 1.;
 
   static Objective read(const json& request) {
     if (!request.contains("objective")) return {};
@@ -26,10 +26,10 @@ struct Objective {
   }
 
   double adjustment(const Game& root, const Game& board) const {
-    if (pt == 2. && power == 1. && guts == 1.) return 0.;
+    if (pt == GameConstants::ScorePtRate && power == 1. && guts == 1.) return 0.;
     // Preserve the existing discount multiplier for 切者. Hints and
     // inherited skill values stay in the base score at their original rate.
-    return (pt / 2. - 1.) * root.ptScoreRate * (board.skillPt - root.skillPt)
+    return (pt / GameConstants::ScorePtRate - 1.) * root.ptScoreRate * (board.skillPt - root.skillPt)
          + (power - 1.) * (board.statusScore(2) - root.statusScore(2))
          + (guts - 1.) * (board.statusScore(3) - root.statusScore(3));
   }

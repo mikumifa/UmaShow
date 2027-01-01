@@ -58,6 +58,51 @@ void linksAndCamp()
   CHECK(game.trainVitalChange[TRA_speed] == -18);
 }
 
+void summerCampStories()
+{
+  auto game = board();
+  std::mt19937_64 rng(711);
+  // Isolate the fixed stories from the draws on the first day after camp.
+  game.events.extraSeen = true;
+  game.events.fixedTurns.set(40);
+  game.events.fixedTurns.set(64);
+  game.turn = 37;
+  game.checkEventAfterTrain(rng);
+  for (auto stat : game.fiveStatus) CHECK(stat == 100);
+  game.checkEventAfterTrain(rng);
+  CHECK(game.turn == 39);
+  for (int i = 0; i < 5; ++i)
+    CHECK(game.fiveStatus[i] == (i == TRA_power ? 110 : 100));
+  const auto before = game;
+  game.checkEventAfterTrain(rng);
+  CHECK(game.turn == 40);
+  int changed = 0;
+  for (int i = 0; i < 5; ++i) {
+    const int delta = game.fiveStatus[i] - before.fiveStatus[i];
+    CHECK(delta == 0 || delta == 5);
+    if (delta) ++changed;
+  }
+  CHECK(changed == 3 && game.skillPt == 0);
+
+  game.turn = 62;
+  std::fill_n(game.fiveStatus, 5, 1400);
+  game.checkEventAfterTrain(rng);
+  for (auto stat : game.fiveStatus) CHECK(stat == 1400);
+  game.checkEventAfterTrain(rng);
+  CHECK(game.turn == 64 && game.skillPt == 0);
+  // Above 1200, +5 gives two displayed points (four internal units).
+  const auto count = [&](int value) {
+    return std::count(game.fiveStatus, game.fiveStatus + 5, value);
+  };
+  CHECK(count(1404) == 3 && count(1400) == 2);
+
+  // Crossing from 1196 by five grants the minimum one point over 1200.
+  game.turn = 39;
+  std::fill_n(game.fiveStatus, 5, 1196);
+  game.checkFixedEvents(rng);
+  CHECK(count(1202) == 3 && count(1196) == 2);
+}
+
 void lockedTraining()
 {
   auto game = board();
@@ -196,8 +241,11 @@ void softCaps()
   const int before = game.finalScore();
   game.skillPt += 100;
   game.hintPt += 10;
-  game.ptScoreRate = 2;
   CHECK(game.finalScore() == before + 220);
+  game.setPtScoring(GameConstants::ScorePtRate, true);
+  CHECK(game.finalScore() == before + 242);
+  game.hintPt += 250;
+  CHECK(game.finalScore() == before + 242 && game.skillPt == 100);
   for (int bad : {-1, 500, 850, 1500}) {
     bool rejected = false;
     try { game.setTargets({0, bad, 0, 0, 0}); }
@@ -362,6 +410,8 @@ void terminalObjective()
   perfect.ptScoreRate = 2;
   for (auto& meet : perfect.uaf_winHistory)
     for (auto& ranks : meet) std::fill_n(ranks, 5, true);
+  for (auto& color : perfect.uaf_trainingLevel) std::fill_n(color, 5, 70);
+  const auto qualified = perfect;
   auto missed = perfect;
   missed.uaf_winHistory[4][0][0] = false;
   missed.uaf_haveLose = true;
@@ -372,13 +422,59 @@ void terminalObjective()
   missed.checkFixedEvents(b);
   for (int i = 0; i < 5; ++i)
     CHECK(perfect.fiveStatus[i] == missed.fiveStatus[i] + 25);
+  // URA final + reporter + UAF result + character ending.
+  CHECK(perfect.skillPt == 80 + 5 + 140 + 20);
+  CHECK(missed.skillPt == 80 + 5 + 90 + 20);
   CHECK(perfect.skillPt == missed.skillPt + 50);
-  CHECK(perfect.skillScore == missed.skillScore + 80);
+  CHECK(perfect.skillScore == missed.skillScore);
   CHECK(perfect.finalScore() > missed.finalScore());
+
+  // With the win record held at 75, every color needs 350 for the higher hint.
+  for (int color = 0; color < 3; ++color) {
+    auto below = qualified;
+    --below.uaf_trainingLevel[color][0];
+    std::mt19937_64 rng(4);
+    below.checkFixedEvents(rng);
+    CHECK(perfect.skillPt == below.skillPt);
+    CHECK(perfect.hintPt == below.hintPt + 40);
+    CHECK(perfect.finalScore() == below.finalScore());
+  }
   std::copy_n(missed.fiveStatus, 5, perfect.fiveStatus);
-  perfect.skillScore = missed.skillScore;
   perfect.skillPt = missed.skillPt;
   CHECK(perfect.finalScore() == missed.finalScore());
+}
+
+void lastPacketRewards()
+{
+  // Snapshot before the final reward queue, with 45% race bonus and a
+  // completed SSR friend chain. The last packet precedes skill purchases.
+  auto game = board();
+  game.turn = 77;
+  game.isRacing = true;
+  game.saihou = 45;
+  game.skillPt = 3448;
+  game.persons[7].friendship = 90;
+  game.lianghua_type = 1;
+  game.lianghua_personId = 0;
+  game.lianghua_statusBonus = 1.25;
+  game.lianghua_outgoingUsed = 5;
+  game.persons[0].friendOrGroupCardStage = 2;
+  for (auto& meet : game.uaf_winHistory)
+    for (auto& ranks : meet) std::fill_n(ranks, 5, true);
+  const int initial[] = {1713, 1223, 1258, 1464, 1031};
+  const int caps[] = {1713, 1500, 1526, 1561, 1307};
+  const int expected[] = {1713, 1261, 1296, 1502, 1147};
+  const auto internal = [](int value) { return value + std::max(0, value - 1200); };
+  for (int i = 0; i < 5; ++i) {
+    game.fiveStatus[i] = internal(initial[i]);
+    game.fiveStatusLimit[i] = internal(caps[i]);
+  }
+  std::mt19937_64 rng(8);
+  game.checkEventAfterTrain(rng);
+  CHECK(game.isEnd());
+  CHECK(game.skillPt == 3448 + 116 + 20 + 140 + 56 + 20);
+  for (int i = 0; i < 5; ++i)
+    CHECK(game.fiveStatus[i] == internal(expected[i]));
 }
 
 void nonTrainingPolicy()
@@ -450,6 +546,7 @@ int main()
   try {
     softCaps();
     linksAndCamp();
+    summerCampStories();
     lockedTraining();
     competition(11, true, 5);
     competition(12, false, 10);
@@ -461,6 +558,7 @@ int main()
     expiringResources();
     meetAndHeat();
     terminalObjective();
+    lastPacketRewards();
     nonTrainingPolicy();
     ryokaAndBonds();
   } catch (const std::exception& error) {

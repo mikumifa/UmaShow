@@ -46,10 +46,11 @@ void Game::newGame(mt19937_64& rand, bool enablePlayerPrint, int newUmaId, int u
   events = {};
   fill_n(learnedSkillCounts, 3, -1);
   skillScore = umaStars >= 3 ? 170 * (umaStars - 2) : 120 * (umaStars);//固有技能
-  ptScoreRate = GameConstants::ScorePtRate;
+  setPtScoring(GameConstants::ScorePtRate, false);
 
   failureRateBias = 0;
   isAiJiao = false;
+  isCharmingToStaff = false;
   isPositiveThinking = false;
 
   for (int i = 0; i < 5; i++)
@@ -611,8 +612,11 @@ void Game::addJiBan(int idx, int value)
   {
     if (isAiJiao)value += 2;
   }
-  else if (p.personType != PersonType_lishizhang && p.personType != PersonType_jizhe &&
-           p.personType != PersonType_lianghuaNonCard)
+  else if (p.personType == PersonType_lishizhang || p.personType == PersonType_jizhe)
+  {
+    if (isCharmingToStaff && value > 0) value += 2;
+  }
+  else if (p.personType != PersonType_lianghuaNonCard)
     return;
   // Clamp before narrowing to int8_t. A single event can give up to 100.
   p.friendship = clamp(p.friendship + value, 0, 100);
@@ -1044,19 +1048,23 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
         {
           assert(false);
         }
-        else if (personType == PersonType_lishizhang)//理事长
+        else if (personType == PersonType_lishizhang || personType == PersonType_jizhe)
         {
-          int jiban = persons[p].friendship;
-          int g = jiban < 40 ? 2 : jiban < 60 ? 3 : jiban < 80 ? 4 : 5;
-          skillPt += g;
-          addJiBan(p, 7);
-        }
-        else if (personType == PersonType_jizhe)//记者
-        {
-          int jiban = persons[p].friendship;
-          int g = jiban < 40 ? 2 : jiban < 60 ? 3 : jiban < 80 ? 4 : 5;
-          addStatus(action.train, g);
-          addJiBan(p, 9);
+          // single_mode_evaluation (9002/9003) uses the bond after the
+          // successful command, before the separate check_event reward.
+          addJiBan(p, 2);
+          const int bond = persons[p].friendship;
+          const int gain = bond < 40 ? 2 : bond < 70 ? 3 : bond < 90 ? 4 : 5;
+          if (personType == PersonType_lishizhang) // 400000009–012
+          {
+            skillPt += gain;
+            addJiBan(p, 5);
+          }
+          else // 400000031–034
+          {
+            addStatus(action.train, calculateRealStatusGain(fiveStatus[action.train], gain));
+            addJiBan(p, 7);
+          }
         }
         else if (personType == PersonType_lianghuaNonCard)//无卡友人
         {
@@ -1086,7 +1094,7 @@ bool Game::applyTraining(std::mt19937_64& rand, Action action)
         for (int draw = 0; draw < draws; ++draw)
         {
           if (card.hintBonus[5] > 0 && rand() % 6 != 0)
-            skillScore += int(round(card.hintBonus[5] * ptScoreRate));
+            hintPt += int(round(card.hintBonus[5]));
           else
             for (int i = 0; i < 5; i++)
               addStatus(i, statHints[card.cardType][i]);
@@ -1180,7 +1188,9 @@ bool Game::isLegal(Action action) const
 
 float Game::getSkillScore() const
 {
-  return ptScoreRate * (skillPt + hintPt) + skillScore;
+  // The observed whole-career rate already includes discounts. Keep hints
+  // out of both the spendable balance and the score, including on tree leaves.
+  return float(ptScoreRate * skillPt + skillScore);
 }
 
 void Game::setTargets(const json& values)
@@ -1237,7 +1247,7 @@ int Game::finalScore() const
   for (int i = 0; i < 5; i++)
     total += statusScore(i);
 
-  total += getSkillScore();
+  total += int(std::lround(getSkillScore()));
   // Meet rewards are already in the five stats and skill score.
   return total;
 }
@@ -1335,6 +1345,43 @@ void Game::uaf_runCompetition(int n)//第n次uaf大会
     addVital(15);
   }
 }
+namespace {
+void eventStat(Game& game, int stat, int value);
+
+bool applyOfflineStage(Game& game, int slot, int left, const std::mt19937_64& rng)
+{
+  static constexpr EventEffect::Forecast rows[] = {
+#include "../GameDatabase/SupportEvents.inc"
+  };
+  const int card = game.persons[slot].cardParam.cardID / 10;
+  const auto key = std::make_pair(card, left);
+  auto row = std::lower_bound(std::begin(rows), std::end(rows), key,
+    [](const auto& r, const auto& k) { return std::make_pair(r.card, r.left) < k; });
+  if (row == std::end(rows) || row->card != card || row->left != left) return false;
+  if (row->probability < 1.) {
+    // As in EventChain::applyStage, leave the rest of the rollout RNG paired.
+    auto copy = rng;
+    double draw = std::generate_canonical<double, 53>(copy);
+    while ((draw -= row->probability) >= 0. && row + 1 != std::end(rows) &&
+           row[1].card == card && row[1].left == left) ++row;
+  }
+  EventEffect(*row, slot).apply(game, slot);
+  return true;
+}
+
+void closeSummerCamp(Game& game, std::mt19937_64& rand)
+{
+  // 501xxx300 / 301. All ten distinct triples occurred in the game logs.
+  // Sample one triple uniformly, without rerolling capped attributes.
+  static constexpr int triples[][3] = {
+    {0,1,2}, {0,1,3}, {0,1,4}, {0,2,3}, {0,2,4},
+    {0,3,4}, {1,2,3}, {1,2,4}, {1,3,4}, {2,3,4}
+  };
+  std::uniform_int_distribution<int> draw(0, int(size(triples)) - 1);
+  for (int stat : triples[draw(rand)]) eventStat(game, stat, 5);
+}
+} // namespace
+
 void Game::checkFixedEvents(std::mt19937_64& rand)
 {
   //处理各种固定事件
@@ -1400,6 +1447,17 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
   {
     uaf_runCompetition(1);
     printEvents("uaf大会2结束");
+  }
+  else if (turn == 38)
+  {
+    // 501xxx104 opens packet day 40, before selecting that day's training.
+    // Project choice 1 (power), as in all 74 observed careers.
+    eventStat(*this, TRA_power, 10);
+  }
+  else if (turn == 39 || turn == 63)
+  {
+    // The two closing stories follow the actions on packet days 40 and 64.
+    closeSummerCamp(*this, rand);
   }
 
   else if (turn == 47)//第二年年底
@@ -1514,25 +1572,12 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
     assert(isRacing);
     runRace(10, 80);
 
-    //记者
-    if (persons[7].friendship >= 80)
-    {
-      addAllStatus(5);
-      skillPt += 20;
-    }
-    else if (persons[7].friendship >= 60)
-    {
-      addAllStatus(3);
-      skillPt += 10;
-    }
-    else if (persons[7].friendship >= 40)
-    {
-      skillPt += 10;
-    }
-    else
-    {
-      skillPt += 5;
-    }
+    // 400000091 uses the reporter's final evaluation.
+    const int reporter = persons[7].friendship;
+    skillPt += reporter < 40 ? 5 : reporter < 90 ? 10 : 20;
+    if (reporter >= 70)
+      for (int i = 0; i < 5; ++i)
+        addStatus(i, calculateRealStatusGain(fiveStatus[i], reporter < 90 ? 3 : 5));
 
     bool allWin = true;//每一场都15win
     bool allTotallyWin = true;//每一场都12win以上
@@ -1566,14 +1611,23 @@ void Game::checkFixedEvents(std::mt19937_64& rand)
       addAllStatus(20);
       skillPt += 70;
     }
-    // A single final skill hint, Lv3 for 75 wins, Lv1 otherwise.
-    skillScore += int(round((allWin ? 60 : 20) * ptScoreRate));
+    // Story 400007024 pays stats and PT from past meet results. The separate
+    // group 21030 hint uses current sport ranks, including URA training.
+    bool highHint = true;
+    for (const auto& color : uaf_trainingLevel)
+    {
+      int total = 0;
+      for (int rank : color) total += rank;
+      if (total < 350) highHint = false;
+    }
+    hintPt += highHint ? 60 : 20;
 
     //友人卡事件
     handleFriendFixedEvent();
 
-    addAllStatus(5);
-    skillPt += 30;
+    // 501xxx111 is separate from the meet, reporter and friend rewards.
+    for (int stat = 0; stat < 5; ++stat) eventStat(*this, stat, 5);
+    skillPt += 20;
 
     printEvents("ura3结束，游戏结算");
   }
@@ -1678,6 +1732,9 @@ Game::Draw Game::checkRandomEvents(std::mt19937_64& rand)
     events.extraSeen = true;
     for (int stat = 0; stat < 5; ++stat) eventStat(*this, stat, 5);
     skillPt += 30;
+    // Effect 7 accompanied 2 of 20 observed event-7000 results. Reuse the
+    // high bits so this estimate does not shift other paired event draws.
+    if ((extra >> 32) % 10 == 0) setPtScoring(basePtScoreRate, true);
   }
   if (fixedStoryDay(day) || events.fixedTurns[day - 1]) return Draw::None;
 
@@ -1718,7 +1775,9 @@ Game::Draw Game::checkRandomEvents(std::mt19937_64& rand)
     --remaining[card];
     if (chain && eventChain && eventChain->slot == card) {
       eventChain->advance(*this, rand);
-    } else if (chain && deckEvents && deckEvents->apply(*this, card, remaining[card], rand)) {
+    } else if (chain && (deckEvents
+        ? deckEvents->apply(*this, card, remaining[card], rand)
+        : applyOfflineStage(*this, card, remaining[card], rand))) {
       // Already awarded this stage. Never add a generic event on top.
     } else if (card == lianghua_personId) {
       // 809044001 is Ryoka's one-off event, not an outing or chain stage.
