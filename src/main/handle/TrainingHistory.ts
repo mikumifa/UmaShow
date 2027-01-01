@@ -29,6 +29,25 @@ const RECORD_PACKET_LOG_SUFFIX = '.jsonl';
 
 const liveRecordCache = new Map<string, TrainingHistoryRecord>();
 
+type ServerHistorySummary = TrainingHistorySummary & {
+  presetSnapshot?: { scenario_id?: number | string };
+};
+
+function isImportedUaf(summary?: ServerHistorySummary) {
+  return Number(summary?.presetSnapshot?.scenario_id) === 7;
+}
+
+function refreshAnalysis(record: TrainingHistoryRecord) {
+  const analysis = buildTrainingHistoryAnalysis(record);
+  // Server metadata, including the AI preset, cannot be rebuilt from packets.
+  record.summary = { ...record.summary, ...analysis.summary };
+  record.analysis = {
+    ...record.analysis,
+    ...analysis,
+    summary: record.summary,
+  };
+}
+
 function ensureTrainingHistoryDir() {
   if (!fs.existsSync(TRAINING_HISTORY_DIR)) {
     fs.mkdirSync(TRAINING_HISTORY_DIR, { recursive: true });
@@ -175,11 +194,7 @@ function readRecord(file: string): TrainingHistoryRecord | null {
       record.analysis?.version !== ANALYSIS_VERSION
       && Array.isArray(record.packets)
     ) {
-      record.analysis = buildTrainingHistoryAnalysis(record);
-      record.summary = {
-        ...record.analysis.summary,
-        updatedAt: record.updatedAt,
-      };
+      refreshAnalysis(record);
       fs.writeFileSync(file, JSON.stringify(record, jsonReplacer, 2), 'utf-8');
     }
     return applyFavorite(record);
@@ -330,11 +345,7 @@ function materializeRecord(id: string): TrainingHistoryRecord | null {
     fullPath: recordPath(id),
     packets,
   };
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt: record.updatedAt,
-  };
+  refreshAnalysis(record);
   writeRecord(record);
   writeRecordSummary(record);
   liveRecordCache.set(id, record);
@@ -361,7 +372,7 @@ function migrateAllLegacyRecords() {
 }
 
 function normalizeSingleModeData(data: Record<string, any>) {
-  const common = data.single_mode_load_common;
+  const common = data.single_mode_load_common ?? data.single_mode_start_common;
   if (!common || typeof common !== 'object') {
     return data;
   }
@@ -382,7 +393,14 @@ function normalizeSingleModeData(data: Record<string, any>) {
 
 function getPacketData(packet: TrainingHistoryPacket) {
   const payload = packet.payload as any;
-  if (!isUMASingleModelResponse(payload)) return null;
+  if (
+    !isUMASingleModelResponse(payload) &&
+    !(
+      typeof payload?.response_code === 'number' &&
+      payload.data?.single_mode_start_common?.chara_info
+    )
+  )
+    return null;
   return normalizeSingleModeData(payload.data as Record<string, any>);
 }
 
@@ -543,14 +561,11 @@ export function buildTrainingHistoryAnalysis(
 
   record.packets.forEach((packet, packetIndex) => {
     const payload = packet.payload as any;
-    if (isUMASingleModelResponse(payload)) {
-      viewerId = payload.data_headers.viewer_id ?? viewerId;
-    }
-
     const data = getPacketData(packet);
     const chara = data?.chara_info;
     if (!chara) return;
 
+    viewerId = payload.data_headers?.viewer_id ?? viewerId;
     singleModeCharaId = chara.single_mode_chara_id ?? singleModeCharaId;
     cardId = chara.card_id ?? cardId;
     rarity = chara.rarity ?? rarity;
@@ -658,11 +673,7 @@ export function buildTrainingHistoryAnalysis(
 }
 
 function recomputeRecord(record: TrainingHistoryRecord) {
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt: record.updatedAt,
-  };
+  refreshAnalysis(record);
   writeRecord(record);
   writeRecordSummary(record);
   liveRecordCache.set(record.id, record);
@@ -677,7 +688,7 @@ function trimRecords() {
     .filter((record): record is TrainingHistoryRecord => !!record)
     .map((record) => applyFavorite(record, favoriteIds))
     .filter((record): record is TrainingHistoryRecord => !!record)
-    .filter((record) => !record.favorite)
+    .filter((record) => !record.favorite && !isImportedUaf(record.summary))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
   records.slice(config.maxCachedRuns).forEach((record) => {
@@ -735,6 +746,14 @@ export function importRemoteTrainingHistory(
   }
 
   const existing = materializeRecord(id);
+  if (
+    !existing &&
+    [recordPath(id), recordMetaPath(id), recordPacketLogPath(id)].some((file) =>
+      fs.existsSync(file),
+    )
+  ) {
+    throw new Error('本地育成历史无法完整读取，已保留原文件并停止导入');
+  }
   const mergedPackets: TrainingHistoryPacket[] = [];
   const seen = new Set<string>();
   [...(existing?.packets || []), ...incomingPackets]
@@ -783,9 +802,11 @@ export function importRemoteTrainingHistory(
     favorite: getFavoriteIdSet().has(id),
     status: String(incomingMeta.status || existing?.status || ''),
     summary:
-      existing?.summary ||
-      (incomingMeta.summary as TrainingHistorySummary | undefined) ||
-      fallbackSummary,
+      existing &&
+      isImportedUaf(existing.summary) &&
+      !isImportedUaf(incomingMeta.summary)
+        ? existing.summary
+        : { ...fallbackSummary, ...existing?.summary, ...incomingMeta.summary },
     analysis:
       existing?.analysis ||
       (incomingMeta.analysis as TrainingHistoryAnalysis | undefined) || {
@@ -795,16 +816,12 @@ export function importRemoteTrainingHistory(
       },
     packets: mergedPackets,
   };
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt,
-  };
+  refreshAnalysis(record);
   writePacketsToJsonl(recordPacketLogPath(id), mergedPackets);
   writeRecordSummary(record);
   deleteMaterializedRecord(id);
   liveRecordCache.set(id, record);
-  trimRecords();
+  if (!isImportedUaf(record.summary)) trimRecords();
   return toClientRecord(record);
 }
 
@@ -873,11 +890,7 @@ export function handleTrainingHistoryInfo(
   packet.sequence = record.packets.length;
   record.updatedAt = now;
   record.packets.push(packet);
-  record.analysis = buildTrainingHistoryAnalysis(record);
-  record.summary = {
-    ...record.analysis.summary,
-    updatedAt: now,
-  };
+  refreshAnalysis(record);
 
   try {
     appendPacketToJsonl(recordPacketLogPath(id), packet);
@@ -953,7 +966,9 @@ export function handleTrainingHistoryList(ipcMain: IpcMain) {
       const record = readSummaryRecordById(id) ?? materializeRecord(id);
       if (!record) return null;
       record.favorite = favoriteIds.has(id);
-      liveRecordCache.set(id, record);
+      // A summary has no packets. Keep any complete in-memory record intact.
+      const cached = liveRecordCache.get(id);
+      if (cached) cached.favorite = record.favorite;
       trimRecords();
       return toClientRecord(record);
     },

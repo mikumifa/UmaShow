@@ -3,21 +3,23 @@ import {
   MonteCarloProvider,
   useMonteCarloRecommendation,
 } from 'renderer/components/MonteCarloProvider';
+import type { MonteCarloCapturedState } from 'types/monteCarlo';
 
 function Counter() {
   const { result, autoRefine } = useMonteCarloRecommendation();
   return <output>{autoRefine ? result?.actions?.[0]?.searches : 'off'}</output>;
 }
 
-test('mobile accumulates independent samples only while monitoring and resets on turn change', async () => {
+function mountMonitor(scenarioId: number, extra: Record<string, unknown> = {}) {
   const previous = window.electron;
   jest.useFakeTimers();
-  const state = {
+  const state: MonteCarloCapturedState = {
     sequence: 1,
-    scenarioId: 6,
+    capturedAt: Date.now(),
+    scenarioId,
     gameStage: 1,
     turn: 8,
-    state: { turn: 8 },
+    state: { turn: 8, ...extra },
   };
   let capture!: (value: typeof state) => void;
   const analyze = jest.fn(async () => ({
@@ -61,27 +63,68 @@ test('mobile accumulates independent samples only while monitoring and resets on
       await jest.advanceTimersByTimeAsync(ms);
     });
   const { container, rerender, unmount } = render(view(true));
+  const setActive = (active: boolean) => rerender(view(active));
+  const update = (next: { turn: number } & Record<string, unknown>) =>
+    act(async () =>
+      capture({ ...state, turn: next.turn, sequence: 2, state: next }),
+    );
+  const cleanup = () => {
+    unmount();
+    localStorage.removeItem('recommendation.settings.v2');
+    window.electron = previous;
+    jest.useRealTimers();
+  };
+  return { container, setActive, update, analyze, stop, tick, cleanup };
+}
+
+test('mobile accumulates independent samples only while monitoring and resets on turn change', async () => {
+  const { container, setActive, update, analyze, stop, tick, cleanup } =
+    mountMonitor(6);
   try {
     await tick(0);
     expect(container.textContent).toBe('256');
     await tick(500);
     expect(container.textContent).toBe('512');
-    rerender(view(false));
+    setActive(false);
     await tick(2000);
     expect(analyze).toHaveBeenCalledTimes(2);
     expect(stop).toHaveBeenCalled();
-    rerender(view(true));
+    setActive(true);
     await tick(500);
     expect(container.textContent).toBe('768');
-    await act(async () =>
-      capture({ ...state, turn: 9, sequence: 2, state: { turn: 9 } }),
-    );
+    await update({ turn: 9 });
     await tick(500);
     expect(container.textContent).toBe('256');
   } finally {
-    unmount();
-    localStorage.removeItem('recommendation.settings.v2');
-    window.electron = previous;
-    jest.useRealTimers();
+    cleanup();
+  }
+});
+
+test('UAF consultations discard old samples and restart refinement on the same turn', async () => {
+  const { container, update, analyze, stop, tick, cleanup } = mountMonitor(7, {
+    uaf_trainingColor: [1, 2, 1, 3, 2],
+    uaf_xiangtanRemain: 3,
+  });
+  try {
+    await tick(0);
+    expect(container.textContent).toBe('256');
+    await tick(500);
+    expect(container.textContent).toBe('512');
+    const changed = {
+      turn: 8,
+      uaf_trainingColor: [2, 2, 2, 3, 2],
+      uaf_xiangtanRemain: 2,
+    };
+    await update(changed);
+    expect(container.textContent).toBe('');
+    expect(stop).toHaveBeenCalled();
+    await tick(500);
+    expect(analyze).toHaveBeenLastCalledWith(changed, expect.any(Object));
+    expect(container.textContent).toBe('256');
+    await tick(500);
+    expect(container.textContent).toBe('512');
+    expect(analyze).toHaveBeenCalledTimes(4);
+  } finally {
+    cleanup();
   }
 });

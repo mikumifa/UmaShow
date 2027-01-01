@@ -205,6 +205,16 @@ lz4.exe -d -f master.mdb.lz4 master.mdb
 
 `meta` 中存在记录不代表文件一定已经落到 `files/dat`。如果 `ls` 显示文件不存在，直接使用 CDN 地址下载即可。
 
+## 更新 UAF 面板图标
+
+按第 2 步导出国服 Android 的 `meta` 后，在项目根目录运行以下命令。
+
+```powershell
+uv run python/sync_uaf_icons.py --meta .\meta
+```
+
+脚本从 `meta` 查询 `singlemodescenariosport_tex` 图集的哈希和大小，从 CDN 请求一次图集，按训练指令 ID 导出 15 个竞技图标、3 个热血图标和咨询图标。生成的 PNG 位于 `web-assets/icons/uaf`，随桌面端和移动端一起打包，面板离线也能显示。
+
 ## 常见问题
 
 ### CDN 返回 404

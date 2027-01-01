@@ -18,12 +18,8 @@ import {
 } from 'types/gameTypes';
 import { UMDB } from 'renderer/utils/umdb';
 import assetUrl from 'renderer/utils/assetUrl';
-import {
-  TrainingEventsSection,
-  VitalPanel,
-} from 'renderer/components/monitor/SharedSections';
+import { TrainingMonitor } from 'renderer/components/monitor/SharedSections';
 import { useMonteCarloRecommendation } from 'renderer/components/MonteCarloProvider';
-import PartnerBondCard from 'renderer/components/monitor/PartnerBondCard';
 import {
   RecommendationRankChip,
   rankRecommendationActions,
@@ -743,7 +739,7 @@ function ArcPotentialPanel({ arcData }: { arcData: ArcData }) {
                         </div>
                         <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-gray-200">
                           <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#71BCFF] to-[#3CA2FF]"
+                            className="h-full rounded-full bg-gradient-to-r from-[#71BCFF] to-[#3CA2FF]"
                             style={{ width: `${rate}%` }}
                           />
                         </div>
@@ -849,7 +845,9 @@ function ArcRivalPanel({ arcData }: { arcData: ArcData }) {
                 key={charge}
                 className="flex items-baseline justify-between gap-1"
               >
-                <dt className="whitespace-nowrap text-slate-600">{charge} 格</dt>
+                <dt className="whitespace-nowrap text-slate-600">
+                  {charge} 格
+                </dt>
                 <dd className="whitespace-nowrap font-bold tabular-nums text-slate-800">
                   {chargeCounts[charge]}
                   <span className="ml-0.5 font-normal text-slate-500">人</span>
@@ -864,55 +862,24 @@ function ArcRivalPanel({ arcData }: { arcData: ArcData }) {
 }
 
 export default function ArcPanel({ charInfo }: { charInfo: CharInfo }) {
-  const [showPartnerBonds, setShowPartnerBonds] = useState(() => {
-    try {
-      return localStorage.getItem('monitorDashboard.showPartnerBonds') !== 'false';
-    } catch {
-      return true;
-    }
-  });
-  const changePartnerBonds = (visible: boolean) => {
-    setShowPartnerBonds(visible);
-    try {
-      localStorage.setItem('monitorDashboard.showPartnerBonds', String(visible));
-    } catch {
-      // Keep the switch usable when storage is unavailable.
-    }
-  };
-  const vitalPanel = (
-    <VitalPanel
-      charInfo={charInfo}
-      showPartnerBonds={showPartnerBonds}
-      onPartnerBondsChange={changePartnerBonds}
-    />
-  );
-  const partnerBonds = showPartnerBonds ? (
-    <PartnerBondCard partnerStats={charInfo.partnerStats} />
-  ) : null;
-  const { arcData } = charInfo;
-  if (!arcData) {
-    return (
-      <>
-        {vitalPanel}
-        {partnerBonds}
+  return (
+    <TrainingMonitor charInfo={charInfo}>
+      {charInfo.arcData ? (
+        <ArcStatusBar
+          arcData={charInfo.arcData}
+          partnerStats={charInfo.partnerStats}
+        />
+      ) : (
         <section className="rounded-2xl border border-[#71BCFF] bg-gradient-to-r from-[#71BCFF]/20 to-[#3CA2FF]/20 p-5 text-center shadow-sm">
           <Globe2 className="mx-auto text-[#3CA2FF]" size={30} />
-          <h2 className="mt-2 text-section font-semibold text-slate-800">已识别凯旋门剧本</h2>
+          <h2 className="mt-2 text-section font-semibold text-slate-800">
+            已识别凯旋门剧本
+          </h2>
           <p className="mt-1 text-caption text-slate-500">
             等待下一份包含 arc_data_set 的游戏数据包。
           </p>
         </section>
-        <TrainingEventsSection charInfo={charInfo} />
-      </>
-    );
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {vitalPanel}
-      {partnerBonds}
-      <ArcStatusBar arcData={arcData} partnerStats={charInfo.partnerStats} />
-      <TrainingEventsSection charInfo={charInfo} compact />
-    </div>
+      )}
+    </TrainingMonitor>
   );
 }

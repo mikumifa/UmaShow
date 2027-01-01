@@ -1,6 +1,9 @@
 /* eslint-disable no-nested-ternary */
 import { AlertTriangle, TrendingUp } from 'lucide-react';
 import { type ComponentType } from 'react';
+import { uafTarget, type UafData } from '../../constant/uaf';
+import { getUafSportIconPath } from '../../constant/uafIcons';
+import { UafAdvice, type uafTrainingPreview } from './scenarios/uaf/UafStatus';
 import {
   TrainingCommand,
   COMMAND_NAME_MAP,
@@ -289,7 +292,8 @@ export function arcTrainingPreview(
   };
   const tagTrainingPartnerCount =
     command.trainingPartners.filter(isTagTrainingPartner).length;
-  const hasRainbowSupport = command.isEnable !== 0 && tagTrainingPartnerCount > 0;
+  const hasRainbowSupport =
+    command.isEnable !== 0 && tagTrainingPartnerCount > 0;
   const getArcGaugeState = (position: number) => {
     const arcCharaId = getArcCharaId(position);
     const arcRival = arcCharaId ? arcRivalByCharaId.get(arcCharaId) : undefined;
@@ -317,7 +321,12 @@ export function arcTrainingPreview(
       gain: preview - clampArcStarGauge(arcRival.rivalBoost),
     };
   };
-  return { getArcCharaId, getArcGaugeState, hasRainbowSupport, isTagTrainingPartner };
+  return {
+    getArcCharaId,
+    getArcGaugeState,
+    hasRainbowSupport,
+    isTagTrainingPartner,
+  };
 }
 
 export default function TrainingCard({
@@ -330,6 +339,9 @@ export default function TrainingCard({
   warningNoteTypes,
   liveSpecialtyRateBonus,
   arcData,
+  uafData,
+  uafPreview,
+  currentBoard = true,
 }: {
   command: TrainingCommand;
   partnerStats: PartnerStats;
@@ -340,6 +352,9 @@ export default function TrainingCard({
   warningNoteTypes?: NoteType[];
   liveSpecialtyRateBonus?: number;
   arcData?: ArcData;
+  uafData?: UafData;
+  uafPreview?: ReturnType<typeof uafTrainingPreview>;
+  currentBoard?: boolean;
 }) {
   const { settings, capturedState, result } = useMonteCarloRecommendation();
   const isDisabled = command.isEnable === 0;
@@ -347,20 +362,29 @@ export default function TrainingCard({
   const arcCommand = arcData?.commandInfo.find(
     (item) => item.commandId === command.commandId,
   );
+  const sport = uafTarget(command.commandId);
+  const uafCommand = uafData?.commandInfo.find(
+    (item) => item.commandId === command.commandId,
+  );
+  // UAF can add attributes not present in home_info (same-color links),
+  // as well as change the cost. Show the complete net outcome once.
+  const params = sport
+    ? [1, 2, 3, 4, 5, 30, 10].map((targetType) => ({
+        targetType,
+        value: [...command.params, ...(uafCommand?.params ?? [])]
+          .filter((p) => p.targetType === targetType)
+          .reduce((n, p) => n + p.value, 0),
+      }))
+    : command.params;
   const arcParamsByTarget = new Map(
     (arcCommand?.params ?? []).map((param) => [param.targetType, param.value]),
   );
 
-  const gains = command.params.filter(
-    (p) => p.value > 0 && p.targetType !== 10,
-  );
-  const costs = command.params.filter((p) => p.value < 0);
-  const recovery = command.params.filter(
-    (p) => p.targetType === 10 && p.value > 0,
-  );
+  const gains = params.filter((p) => p.value > 0 && p.targetType !== 10);
+  const costs = params.filter((p) => p.value < 0);
+  const recovery = params.filter((p) => p.targetType === 10 && p.value > 0);
   const fiveStatStrength =
-    getFiveStatStrength(command.params) +
-    getFiveStatStrength(arcCommand?.params ?? []);
+    getFiveStatStrength(params) + getFiveStatStrength(arcCommand?.params ?? []);
   const mainConfig = getStatConfig(COMMAND_TARGET_TYPE_MAP[command.commandId]);
 
   // live command info
@@ -431,12 +455,18 @@ export default function TrainingCard({
     );
   }, 0);
   const recommendationAvailable = Boolean(
-    settings.enabled &&
+    currentBoard &&
+      settings.enabled &&
       capturedState &&
       result?.ok &&
-      (capturedState.scenarioId === 6 || capturedState.scenarioId === 9),
+      !isDisabled &&
+      (sport
+        ? capturedState.scenarioId === 7
+        : capturedState.scenarioId === 6 || capturedState.scenarioId === 9),
   );
-  const trainIndex = UMA_AI_TRAIN_INDEX.get(command.commandId);
+  const trainIndex = sport
+    ? sport - 1
+    : UMA_AI_TRAIN_INDEX.get(command.commandId);
   const rankedRecommendations = recommendationAvailable
     ? rankRecommendationActions(result)
     : [];
@@ -447,6 +477,8 @@ export default function TrainingCard({
   if (isDisabled) {
     cardStateClass =
       'border-gray-300 bg-gray-100 grayscale cursor-not-allowed opacity-60';
+  } else if (sport && recommendation?.isBest) {
+    cardStateClass = 'border-amber-400 bg-amber-50 shadow-md';
   }
 
   const card = (
@@ -476,12 +508,22 @@ export default function TrainingCard({
       <div
         className={`h-20 rounded-t-lg flex items-center justify-center overflow-hidden relative ${mainConfig.bg} bg-opacity-10`}
       >
-        <mainConfig.icon
-          size={48}
-          className={`opacity-20 ${mainConfig.text}`}
-        />
-        <span className={`absolute bottom-1 text-body font-semibold ${mainConfig.text}`}>
-          {name}
+        {sport ? (
+          <img
+            src={getUafSportIconPath(command.commandId)}
+            alt={name}
+            className="mb-5 h-12 w-16 object-contain"
+          />
+        ) : (
+          <mainConfig.icon
+            size={48}
+            className={`opacity-20 ${mainConfig.text}`}
+          />
+        )}
+        <span
+          className={`absolute bottom-1 text-body font-semibold ${mainConfig.text}`}
+        >
+          {sport ? `${mainConfig.label} · ${name}` : name}
         </span>
         {mainStatKey && typeof mainStatValue === 'number' ? (
           <div className="absolute top-1 right-1">
@@ -518,7 +560,11 @@ export default function TrainingCard({
           {fiveStatStrength > 0 && (
             <div className="flex items-center justify-between rounded-md border border-sky-100 bg-sky-50/70 px-2 py-1 text-data">
               <div className="flex items-center gap-1 text-sky-700">
-                <span className="text-caption font-semibold">总</span>
+                <span className="text-caption font-semibold">
+                  {sport && recommendation?.action.xiangtanType
+                    ? '换色前总计'
+                    : '总'}
+                </span>
               </div>
               <span className="text-base font-bold text-sky-700 tabular-nums">
                 {formatSigned(fiveStatStrength)}
@@ -566,6 +612,15 @@ export default function TrainingCard({
                 </div>
               ) : null}
             </div>
+          ) : null}
+          {uafPreview && !isDisabled && (
+            <div className="flex flex-wrap items-center justify-between gap-1 rounded-md bg-slate-100 px-2 py-1 text-label font-semibold text-slate-700">
+              <span>{uafPreview.links} 连携</span>
+              <span>竞技 +{uafPreview.gain}</span>
+            </div>
+          )}
+          {sport && isDisabled ? (
+            <p className="text-caption">暂不可用</p>
           ) : null}
           {gains.map((p, idx) => {
             const conf = getStatConfig(p.targetType);
@@ -649,7 +704,9 @@ export default function TrainingCard({
                 className="flex items-center justify-between text-caption"
               >
                 <span className="text-gray-500">{conf.label}</span>
-                <span className="font-bold tabular-nums text-red-500">{p.value}</span>
+                <span className="font-bold tabular-nums text-red-500">
+                  {p.value}
+                </span>
               </div>
             );
           })}
@@ -802,7 +859,9 @@ export default function TrainingCard({
                     <div className="relative z-20 -mt-1 h-2 w-9 overflow-hidden rounded-[3px] border border-gray-600 bg-gray-700 box-border">
                       <div
                         className={`uma-progress-fill h-full ${progressColor}`}
-                        style={{ transform: `scaleX(${Math.max(0, Math.min(1, progress / 100))})` }}
+                        style={{
+                          transform: `scaleX(${Math.max(0, Math.min(1, progress / 100))})`,
+                        }}
                       />
 
                       <div className="pointer-events-none absolute inset-0 grid h-full w-full grid-cols-5">
@@ -847,6 +906,9 @@ export default function TrainingCard({
           })}
         </div>
       )}
+      {sport && recommendation ? (
+        <UafAdvice action={recommendation.action} stats={currentStats} />
+      ) : null}
       {recommendation ? (
         <RecommendationScoreFooter recommendation={recommendation} />
       ) : null}

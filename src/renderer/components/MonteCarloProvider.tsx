@@ -19,6 +19,7 @@ export type MonteCarloBridgeStatus = {
   available: boolean;
   executablePath: string;
   larcExecutablePath?: string;
+  uafExecutablePath?: string;
   dataPath: string;
   engines?: Record<number, boolean>;
 };
@@ -27,6 +28,11 @@ export type UmaAiOptions = Required<
   Pick<
     MonteCarloOptions,
     | 'modelPath'
+    | 'uafModelPath'
+    | 'uafSearchMode'
+    | 'uafTreeBudget'
+    | 'uafTreeCandidates'
+    | 'uafTreeDepth'
     | 'searchSingleMax'
     | 'threadNum'
     | 'radicalFactor'
@@ -97,6 +103,11 @@ export const DEFAULT_UMA_AI_SETTINGS: UmaAiSettings = {
   refinementParallelism: 1,
   options: {
     modelPath: '',
+    uafModelPath: '',
+    uafSearchMode: 'auto',
+    uafTreeBudget: 192,
+    uafTreeCandidates: 8,
+    uafTreeDepth: 8,
     searchSingleMax: 4096,
     threadNum: 8,
     radicalFactor: 3,
@@ -192,6 +203,9 @@ const mergeActionResults = (
 
   return {
     ...next,
+    ...(next.treeFinalist != null && {
+      treeFinalist: next.treeFinalist || Boolean(current.treeFinalist),
+    }),
     searches: current.searches + next.searches,
     scoreMean,
     scoreStdev: Math.sqrt(Math.max(0, scoreVariance)),
@@ -208,6 +222,9 @@ export const mergeRecommendationResults = (
     !current.ok ||
     !next.ok ||
     current.backend !== next.backend ||
+    current.scenarioId !== next.scenarioId ||
+    current.resolvedModelPath !== next.resolvedModelPath ||
+    current.options?.uafSearchMode !== next.options?.uafSearchMode ||
     !current.actions?.length ||
     !next.actions?.length
   ) {
@@ -224,6 +241,9 @@ export const mergeRecommendationResults = (
   });
   currentActions.forEach((action) => mergedActions.push(action));
   mergedActions.sort((left, right) => {
+    if (Boolean(left.treeFinalist) !== Boolean(right.treeFinalist)) {
+      return left.treeFinalist ? -1 : 1;
+    }
     if (next.backend === 'graph') {
       if (left.searches !== right.searches) {
         return right.searches - left.searches;
@@ -247,6 +267,15 @@ export const mergeRecommendationResults = (
     predictedScore: bestAction.scoreMean,
     actions,
     searchStats: {
+      ...(next.searchStats?.maxDepth != null && {
+        maxDepth: Math.max(
+          current.searchStats?.maxDepth ?? 0,
+          next.searchStats.maxDepth,
+        ),
+        terminal:
+          (current.searchStats?.terminal ?? 0) +
+          (next.searchStats?.terminal ?? 0),
+      }),
       simulations:
         (current.searchStats?.simulations ?? 0) +
         (next.searchStats?.simulations ?? 0),
@@ -320,6 +349,21 @@ export const normalizeUmaAiSettings = (
     ),
     options: {
       modelPath: typeof raw.modelPath === 'string' ? raw.modelPath.trim() : '',
+      uafModelPath:
+        typeof raw.uafModelPath === 'string' ? raw.uafModelPath.trim() : '',
+      uafSearchMode:
+        raw.uafSearchMode === 'tree' || raw.uafSearchMode === 'classic'
+          ? raw.uafSearchMode
+          : defaults.uafSearchMode,
+      uafTreeBudget: Math.round(
+        boundedNumber(raw.uafTreeBudget, defaults.uafTreeBudget, 64, 4096),
+      ),
+      uafTreeCandidates: Math.round(
+        boundedNumber(raw.uafTreeCandidates, defaults.uafTreeCandidates, 2, 16),
+      ),
+      uafTreeDepth: Math.round(
+        boundedNumber(raw.uafTreeDepth, defaults.uafTreeDepth, 1, 16),
+      ),
       searchSingleMax: Math.round(
         boundedNumber(raw.searchSingleMax, defaults.searchSingleMax, 16, 65536),
       ),
@@ -662,7 +706,10 @@ export function MonteCarloProvider({
         previous == null ||
         previous.scenarioId !== nextState.scenarioId ||
         previous.turn !== nextState.turn ||
-        previous.gameStage !== nextState.gameStage;
+        previous.gameStage !== nextState.gameStage ||
+        // A consultation changes the available actions without advancing the turn.
+        (nextState.scenarioId === 7 &&
+          JSON.stringify(previous.state) !== JSON.stringify(nextState.state));
       suspendedRef.current = false;
       setSuspended(false);
       lastSequenceRef.current = nextState.sequence;
@@ -675,6 +722,9 @@ export function MonteCarloProvider({
       capturedStateRef.current = nextState;
       lastRetryableStateRef.current = nextState;
       setCapturedState(nextState);
+      if (turnChanged && nextState.scenarioId === 7) {
+        pendingStateQueueRef.current = [];
+      }
       if (settingsRef.current.enabled) startAnalysis(nextState, turnChanged);
     },
     [startAnalysis, suspendAnalysis],
@@ -743,7 +793,7 @@ export function MonteCarloProvider({
       busyRef.current ||
       suspendedRef.current ||
       !settingsRef.current.enabled ||
-      state?.scenarioId !== 6 ||
+      (state?.scenarioId !== 6 && state?.scenarioId !== 7) ||
       !initialResult?.ok ||
       !initialResult.actions?.length
     ) {
@@ -874,7 +924,7 @@ export function MonteCarloProvider({
       busy ||
       refining ||
       !settings.enabled ||
-      capturedState?.scenarioId !== 6 ||
+      (capturedState?.scenarioId !== 6 && capturedState?.scenarioId !== 7) ||
       !result?.ok ||
       autoRefinedSequenceRef.current === capturedState.sequence
     ) {

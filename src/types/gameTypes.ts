@@ -1,3 +1,10 @@
+import {
+  UAF_COMMAND_IDS,
+  UAF_SPORT_NAMES,
+  uafTarget,
+  type UafData,
+} from '../constant/uaf';
+
 export interface CharStat {
   value: number; // 当前值
   max: number; // 最大值
@@ -42,7 +49,7 @@ export interface CharaEffect {
   text: string;
 }
 
-export type ScenarioType = 'idolCup' | 'venusCup' | 'arc' | 'unknown';
+export type ScenarioType = 'idolCup' | 'venusCup' | 'arc' | 'uaf' | 'unknown';
 
 // =============================
 // Training Command Types
@@ -329,6 +336,7 @@ export interface CharInfo {
   disabledSkillIds?: number[];
   venusData?: VenusData;
   arcData?: ArcData;
+  uafData?: UafData;
 }
 
 export interface RaceHorseInfo {
@@ -547,11 +555,21 @@ export function isEmptyField(field: any): boolean {
 }
 
 export function mergeCharInfo(prev: CharInfo, incoming: CharInfo): CharInfo {
+  if (
+    (incoming.scenarioType === 'uaf' || prev.scenarioType === 'uaf') &&
+    prev.gameStats.startTime != null &&
+    incoming.gameStats.startTime != null &&
+    prev.gameStats.startTime !== incoming.gameStats.startTime
+  ) {
+    return incoming;
+  }
   const incomingScenarioKnown =
     incoming.scenarioType != null && incoming.scenarioType !== 'unknown';
   const scenarioChanged =
-    incomingScenarioKnown &&
-    incoming.scenarioType !== prev.scenarioType;
+    incomingScenarioKnown && incoming.scenarioType !== prev.scenarioType;
+  const newUafBoard =
+    (prev.scenarioType === 'uaf' || incoming.scenarioType === 'uaf') &&
+    (scenarioChanged || incoming.gameStats.turn !== prev.gameStats.turn);
   const pickScenarioScopedValue = <T>(
     incomingValue: T | undefined,
     prevValue: T | undefined,
@@ -577,12 +595,14 @@ export function mergeCharInfo(prev: CharInfo, incoming: CharInfo): CharInfo {
       ? incoming.scenarioType
       : prev.scenarioType,
     stats: isEmptyField(incoming.stats) ? prev.stats : incoming.stats,
-    partnerStats: isEmptyField(incoming.partnerStats)
-      ? prev.partnerStats
-      : incoming.partnerStats,
-    commands: isEmptyField(incoming.commands)
-      ? prev.commands
-      : incoming.commands,
+    partnerStats:
+      !newUafBoard && isEmptyField(incoming.partnerStats)
+        ? prev.partnerStats
+        : incoming.partnerStats,
+    commands:
+      !newUafBoard && isEmptyField(incoming.commands)
+        ? prev.commands
+        : incoming.commands,
     gameEvents:
       incoming.eventStateIncluded || scenarioChanged
         ? incoming.gameEvents
@@ -597,6 +617,9 @@ export function mergeCharInfo(prev: CharInfo, incoming: CharInfo): CharInfo {
     ),
     venusData: pickScenarioScopedValue(incoming.venusData, prev.venusData),
     arcData: pickScenarioScopedValue(incoming.arcData, prev.arcData),
+    uafData: newUafBoard
+      ? incoming.uafData
+      : pickScenarioScopedValue(incoming.uafData, prev.uafData),
     songStats: pickScenarioScopedValue(incoming.songStats, prev.songStats),
     noteStat: pickScenarioScopedValue(incoming.noteStat, prev.noteStat),
     livePurchasedIds,
@@ -621,6 +644,7 @@ export enum TARGET_TYPE {
 }
 
 export const COMMAND_NAME_MAP: Record<number, string> = {
+  ...UAF_SPORT_NAMES,
   101: '速度训练',
   105: '耐力训练',
   102: '力量训练',
@@ -641,6 +665,7 @@ export const COMMAND_NAME_MAP: Record<number, string> = {
   390: '友人卡外出',
 };
 export const COMMAND_TARGET_TYPE_MAP: Record<number, TARGET_TYPE> = {
+  ...Object.fromEntries(UAF_COMMAND_IDS.map((id) => [id, uafTarget(id)])),
   101: TARGET_TYPE.SPEED,
   105: TARGET_TYPE.STAMINA,
   102: TARGET_TYPE.POWER,

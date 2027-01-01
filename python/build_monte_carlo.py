@@ -25,6 +25,10 @@ PROJECTS = {
         ROOT / "native" / "monte-carlo-larc",
         ROOT / "tmp" / "native" / "monte-carlo-larc-cmake",
     ),
+    "uaf": (
+        ROOT / "native" / "monte-carlo-uaf",
+        ROOT / "tmp" / "native" / "monte-carlo-uaf-cmake",
+    ),
 }
 
 CA_BUNDLE_ENVIRONMENT_VARIABLES = (
@@ -42,15 +46,14 @@ COMMON_CA_BUNDLES = (
 
 
 def parse_args() -> argparse.Namespace:
-    default_target = "all" if os.name == "nt" else "larc"
     parser = argparse.ArgumentParser(
         description="Build UmaShow recommendation components"
     )
     parser.add_argument(
         "--target",
-        choices=("all", "normal", "larc"),
-        default=default_target,
-        help=("component to build; defaults to all on Windows and larc on Linux"),
+        choices=("all", *PROJECTS),
+        default="all",
+        help="component to build; defaults to all supported components",
     )
     return parser.parse_args()
 
@@ -83,7 +86,7 @@ def onnxruntime_package() -> tuple[str, str, str]:
             f"v{ONNXRUNTIME_VERSION}/{archive}"
         )
         return package, archive, url
-    raise RuntimeError(f"当前系统不支持构建凯旋门推荐组件：{sys.platform}")
+    raise RuntimeError(f"当前系统不支持构建推荐组件：{sys.platform}")
 
 
 def runtime_files(root: Path) -> list[Path]:
@@ -241,16 +244,17 @@ def ensure_onnxruntime() -> Path:
 def main():
     args = parse_args()
     if args.target == "normal" and os.name != "nt":
-        raise RuntimeError("普通推荐组件目前只用于 Windows；Linux 请构建 --target larc")
-    selected_projects = (
-        list(PROJECTS.items())
-        if args.target == "all"
-        else [(args.target, PROJECTS[args.target])]
-    )
+        raise RuntimeError("普通推荐组件目前只用于 Windows；Linux 请构建 --target larc 或 uaf")
+    selected_projects = [
+        (name, project)
+        for name, project in PROJECTS.items()
+        if (args.target == "all" or args.target == name)
+        and (os.name == "nt" or name != "normal")
+    ]
     cmake = str(find_cmake())
     onnxruntime_root = (
         ensure_onnxruntime()
-        if any(name == "larc" for name, _ in selected_projects)
+        if any(name in {"larc", "uaf"} for name, _ in selected_projects)
         else None
     )
     for name, (source_dir, build_dir) in selected_projects:
@@ -268,7 +272,7 @@ def main():
             configure_command.extend(["-A", "x64"])
         elif os.name != "nt":
             configure_command.append("-DCMAKE_BUILD_TYPE=Release")
-        if name == "larc":
+        if name in {"larc", "uaf"}:
             assert onnxruntime_root is not None
             # CMake caches find_path/find_library results separately from the root.
             configure_command.append("-UUMASHOW_ONNXRUNTIME_*")

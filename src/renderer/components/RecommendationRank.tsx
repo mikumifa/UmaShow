@@ -42,6 +42,9 @@ export const rankRecommendationActions = (
     left: MonteCarloActionResult,
     right: MonteCarloActionResult,
   ) => {
+    if (Boolean(left.treeFinalist) !== Boolean(right.treeFinalist)) {
+      return left.treeFinalist ? -1 : 1;
+    }
     if (result.backend === 'graph' && left.searches !== right.searches) {
       return right.searches - left.searches;
     }
@@ -75,6 +78,7 @@ export const rankRecommendationActions = (
 };
 
 export const recommendationDeltaLabel = (action: MonteCarloActionResult) => {
+  if (action.treeFinalist === false) return '已淘汰';
   const delta = Math.max(0, Math.round(action.deltaFromBest));
   return delta === 0 ? '±0' : `-${delta}`;
 };

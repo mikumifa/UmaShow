@@ -182,6 +182,112 @@ const larcNpcTargets = Array.from({ length: 10 }, (_, index) => ({
 }));
 const larcArcTargets = [...larcSupportTargets, ...larcNpcTargets];
 
+const makeUafPacket = (runId: number, turn = 41) => {
+  const { chara_info: chara } = makePacket({ runId, turn }).data;
+  const commandIds = [2101, 2302, 2203, 2104, 2305];
+  return {
+    response_code: 1,
+    data: {
+      chara_info: {
+        ...chara,
+        scenario_id: 7,
+        max_speed: 1719,
+        max_stamina: 1500,
+        max_guts: 1500,
+        evaluation_info_array: [
+          ...chara.evaluation_info_array,
+          { target_id: 111, evaluation: 61 },
+        ],
+      },
+      home_info: {
+        command_info_array: [
+          { command_id: 401, command_type: 4, is_enable: 1 },
+          ...commandIds
+            .map((commandId, i) => ({
+              command_id: commandId,
+              command_type: 1,
+              is_enable: 1,
+              failure_rate: 2 + i,
+              training_partner_array: [[1, 102], [2], [3, 103], [4, 5], [6]][i],
+              tips_event_partner_array: i === 1 ? [2] : [],
+              params_inc_dec_info_array: [
+                { target_type: i + 1, value: 7 },
+                { target_type: 10, value: -15 },
+                { target_type: 30, value: 3 },
+              ],
+            }))
+            .reverse(),
+          { command_id: 801, command_type: 8, is_enable: 1 },
+        ],
+        disable_command_id_array: [] as number[],
+      },
+      sport_data_set: {
+        training_array: Array.from({ length: 15 }, (_, i) => ({
+          command_id: 2101 + Math.floor(i / 5) * 100 + (i % 5),
+          sport_rank: 17 + i,
+        })).reverse(),
+        item_id_array: [6, 6],
+        effected_stance_array: [
+          { stance_id: 303, remain_count: 1 },
+          { stance_id: 101, remain_count: 2 },
+        ],
+        competition_result_array: [
+          {
+            compe_type: 2,
+            win_command_id_array: [2305],
+            prize_command_id_array: [2201],
+            result_state: 2,
+          },
+          {
+            compe_type: 1,
+            win_command_id_array: [2101, 2204],
+            prize_command_id_array: [2301],
+            result_state: 2,
+          },
+        ],
+        command_info_array: commandIds.map((commandId, i) => ({
+          command_id: commandId,
+          params_inc_dec_info_array: [
+            { target_type: i + 1, value: 2 },
+            { target_type: 30, value: 1 },
+            { target_type: 10, value: -1 },
+          ],
+          gain_sport_rank_array: [{ command_id: commandId, gain_rank: 6 + i }],
+        })),
+      },
+    },
+  };
+};
+
+const makeMixedLimitBreakUafPacket = (runId: number) => {
+  const packet = makeUafPacket(runId);
+  const cards = packet.data.chara_info.support_card_array;
+  const limitBreaks = [0, 3, 1, 4, 2, 0];
+  // Packet order can differ from the deck slots used by evaluation and hints.
+  cards.forEach((card, i) => {
+    card.limit_break_count = limitBreaks[i];
+  });
+  cards.reverse();
+  return packet;
+};
+
+const makeUafSkillPacket = (runId: number) => {
+  const packet = makeMixedLimitBreakUafPacket(runId);
+  const chara = packet.data.chara_info;
+  // Ramonu's training bonus depends on the number of learned speed skills.
+  chara.support_card_array[0].support_card_id = 30134;
+  const withSkills = {
+    ...chara,
+    skill_array: [
+      { skill_id: 200371, level: 1 }, // Acceleration and speed
+      { skill_id: 901021, level: 1 }, // Recovery, speed in the second branch
+      { skill_id: 900281, level: 1 }, // Two speed effects, one skill
+      { skill_id: 200352, level: 1 },
+    ],
+  };
+  return { ...packet, data: { ...packet.data, chara_info: withSkills } };
+};
+
 const makeLArcPacket = ({
   runId,
   turn = 10,
@@ -622,77 +728,349 @@ describe('MonteCarloState', () => {
     ).toMatchObject({ larc_ssWinSinceLastSSS: 2 });
   });
 
-  it('produces state accepted by UmaShowMonteCarlo.exe', async () => {
-    if (process.platform !== 'win32') return;
-    const state = buildMonteCarloState(makePacket({ runId: 91004 }));
-    expect(state).not.toBeNull();
+  it('restores UAF colors, sport ranks, win history and live training gains', () => {
+    const packet = makeUafPacket(93001);
+    const { sport_data_set: sport, ...common } = packet.data;
+    const state = buildMonteCarloState({
+      data: { single_mode_load_common: common, sport_data_set: sport },
+    });
+    expect(state).toMatchObject({
+      scenarioId: 7,
+      umaId: 100101,
+      umaStar: 5,
+      turn: 40,
+      gameStage: 1,
+      fiveStatusLimit: [2238, 1800, 1800, 1800, 1400],
+      zhongMaBlueCount: [3, 0, 0, 0, 0],
+      isIll: true,
+      canRace: true,
+      lockedTrainingId: -1,
+      uaf_trainingColor: [1, 3, 2, 1, 3],
+      uaf_trainingLevel: Array.from({ length: 15 }, (_, i) => 17 + i),
+      uaf_xiangtanRemain: 2,
+      uaf_buffNum: [2, 0, 1],
+      uaf_buffActivated: [1, 2, 2],
+      uaf_winHistory: Array.from({ length: 75 }, (_, i) =>
+        [0, 8, 29].includes(i),
+      ),
+      uaf_trainLevelGain: [6, 7, 8, 9, 10],
+      uaf_rankGainIncreased: true,
+      lianghua_outgoingStage: 2,
+      lianghua_outgoingUsed: 2,
+      personDistribution: [
+        [0, 6, -1, -1, -1],
+        [1, -1, -1, -1, -1],
+        [2, 7, -1, -1, -1],
+        [3, 4, -1, -1, -1],
+        [5, -1, -1, -1, -1],
+      ],
+      failRate: [2, 3, 4, 5, 6],
+      trainVitalChange: [-16, -16, -16, -16, -16],
+    });
+    expect(state?.persons).toHaveLength(9);
+    expect(state?.persons).toMatchObject([
+      { personType: 1 },
+      { isHint: true },
+      {},
+      {},
+      {},
+      {},
+      { friendship: 40 },
+      { friendship: 55 },
+      { personType: 0 },
+    ]);
+    expect((state?.trainValue as number[][])[0]).toEqual([18, 0, 0, 0, 0, 4]);
+  });
 
-    const executable = path.join(
-      process.cwd(),
-      'assets',
-      'native',
-      'UmaShowMonteCarlo.exe',
+  it('keeps mixed UAF support limit breaks in deck order, including zero', () => {
+    const state = buildMonteCarloState(makeMixedLimitBreakUafPacket(93009));
+    expect(state).toMatchObject({
+      scenarioId: 7,
+      cardId: [301880, 301863, 301871, 301894, 301902, 301850],
+      lianghua_outgoingStage: 2,
+    });
+    const persons = state?.persons as Record<string, unknown>[];
+    expect(persons[0]).toMatchObject({ personType: 1, friendship: 30 });
+    expect(persons[1]).toMatchObject({ isHint: true, friendship: 40 });
+  });
+
+  it('counts distinct learned UAF speed, acceleration and recovery skills', () => {
+    const packet = makeUafSkillPacket(93010);
+    const chara = packet.data.chara_info;
+    Object.assign(chara, {
+      skill_array: [
+        ...chara.skill_array,
+        { skill_id: 200352, level: 2 }, // Repeated ID
+        { skill_id: 200372, level: 1 }, // Disabled lower skill
+        { skill_id: 200011, level: 1 }, // Passive stat
+        { skill_id: 200452, level: 1 }, // Lane movement
+        { skill_id: 200333, level: 1 }, // Negative speed
+        { skill_id: 200343, level: 1 }, // Negative acceleration
+        { skill_id: 200353, level: 1 }, // Negative recovery
+        { skill_id: 1400011, level: 1 }, // Excluded by master
+      ],
+      disable_skill_id_array: [200372],
+      skill_tips_array: [{ group_id: 20033, level: 3 }],
+    });
+    expect(buildMonteCarloState(packet)?.uaf_skillCounts).toEqual([3, 1, 2]);
+  });
+
+  it('distinguishes an omitted UAF skill list from a known empty one', () => {
+    const packet = makeUafPacket(93011);
+    expect(buildMonteCarloState(packet)).not.toHaveProperty('uaf_skillCounts');
+    Object.assign(packet.data.chara_info, { skill_array: [] });
+    expect(buildMonteCarloState(packet)?.uaf_skillCounts).toEqual([0, 0, 0]);
+  });
+
+  it('projects optional race grades by date, aptitude and current fan count', () => {
+    const packet = makeUafPacket(93008, 31);
+    const grades = () => buildMonteCarloState(packet)?.raceGrades as number[];
+    expect(grades()).toHaveLength(78);
+    expect(grades()[51]).toBe(1); // February Stakes, dirt mile
+    const chara = Object.assign(packet.data.chara_info, {
+      proper_ground_turf: 7,
+      proper_ground_dirt: 1,
+      proper_distance_short: 2,
+      proper_distance_mile: 6,
+      proper_distance_middle: 7,
+      proper_distance_long: 1,
+      fans: 1200,
+    });
+    const base = grades();
+    expect(base.slice(0, 13)).toEqual(Array(13).fill(0));
+    expect(base.slice(72)).toEqual(Array(6).fill(0));
+    expect(base[30]).toBe(4);
+    expect(base[41]).toBe(2); // Short G1 excluded, turf middle G2 remains.
+    expect(base[51]).toBe(2); // Dirt G1 excluded, turf mile G2 remains.
+    chara.fans = 1800;
+    expect(grades()[30]).toBe(2);
+    chara.fans = 4500;
+    expect(grades()[30]).toBe(1);
+  });
+
+  it('refreshes a same-turn consultation, enforces locks and suspends stale UAF advice', () => {
+    const mainWindow = {
+      isDestroyed: () => false,
+      webContents: { isDestroyed: () => false, send: jest.fn() },
+    } as unknown as BrowserWindow;
+    const packet = makeUafPacket(93002);
+    const first = captureMonteCarloPacket(packet, 'response', mainWindow);
+    const { home_info: home, sport_data_set: sport } = packet.data;
+    const speed = home.command_info_array.find(
+      (cmd) => cmd.command_id === 2101,
+    )!;
+    speed.command_id = 2201;
+    sport.command_info_array[0].command_id = 2201;
+    sport.command_info_array[0].gain_sport_rank_array[0].command_id = 2201;
+    sport.item_id_array.pop();
+    home.disable_command_id_array = [2302, 2201, 2104, 2305, 401, 801];
+    const updated = captureMonteCarloPacket(packet, 'response', mainWindow);
+    expect(updated?.sequence).toBeGreaterThan(first!.sequence);
+    expect(updated?.state).toMatchObject({
+      uaf_trainingColor: [2, 3, 2, 1, 3],
+      uaf_xiangtanRemain: 1,
+      enabledTrainings: [false, false, true, false, false],
+      lockedTrainingId: 2,
+      canRace: false,
+      isIll: false,
+    });
+    sport.training_array.pop();
+    expect(captureMonteCarloPacket(packet, 'response', mainWindow)).toBeNull();
+    expect(getLatestMonteCarloState()).toBeNull();
+    expect(mainWindow.webContents.send).toHaveBeenCalledWith(
+      'monte-carlo:state-captured',
+      null,
     );
-    const database = path.join(
-      process.cwd(),
-      'assets',
-      'data',
-      'monte_carlo.json',
+  });
+
+  it('keeps UAF competition wins and observed non-training bonuses within this run', () => {
+    const packet = makeUafPacket(93003, 36);
+    packet.data.chara_info.playing_state = 21;
+    expect(buildMonteCarloState(packet)).toBeNull();
+    const next = makeUafPacket(93003, 37);
+    next.data.sport_data_set.competition_result_array = [];
+    next.data.sport_data_set.command_info_array = [];
+    const state = buildMonteCarloState({
+      data: { ...next.data, command_result: { command_id: 701 } },
+    });
+    expect((state?.uaf_winHistory as boolean[])[29]).toBe(true);
+    expect(state?.uaf_rankGainIncreased).toBe(true);
+    expect(state?.uaf_trainLevelGain).toBeUndefined();
+    next.data.chara_info.single_mode_chara_id += 1;
+    expect(buildMonteCarloState(next)).toMatchObject({
+      uaf_winHistory: Array(75).fill(false),
+      uaf_rankGainIncreased: false,
+    });
+  });
+
+  it('maps non-card Ryoka and skips fixed races and pending UAF events', () => {
+    const packet = makeUafPacket(93004);
+    packet.data.chara_info.support_card_array[0].support_card_id = 30028;
+    const commands = packet.data.home_info.command_info_array;
+    const wis = commands.find((cmd) => cmd.command_id === 2305)!;
+    if ('training_partner_array' in wis) wis.training_partner_array.push(111);
+    const state = buildMonteCarloState(packet);
+    expect(state?.lianghua_outgoingStage).toBe(0);
+    expect((state?.persons as unknown[])[8]).toMatchObject({ friendship: 61 });
+    expect((state?.personDistribution as number[][])[4]).toEqual([
+      5, 8, -1, -1, -1,
+    ]);
+    expect(
+      buildMonteCarloState({
+        data: { ...packet.data, unchecked_event_array: [{ story_id: 1 }] },
+      }),
+    ).toBeNull();
+    commands.forEach((cmd) => {
+      if (cmd.command_type === 1) cmd.is_enable = 0;
+    });
+    expect(buildMonteCarloState(packet)).toBeNull();
+    [12, 74, 76, 78].forEach((turn) => {
+      expect(buildMonteCarloState(makeUafPacket(93004, turn))).toBeNull();
+    });
+  });
+
+  it('keeps the first Ryoka training across the intervening UAF event', () => {
+    const mainWindow = {
+      isDestroyed: () => false,
+      webContents: { isDestroyed: () => false, send: jest.fn() },
+    } as unknown as BrowserWindow;
+    const packet = makeUafPacket(93007, 5);
+    const { chara_info: chara, sport_data_set: sport, ...rest } = packet.data;
+    Object.assign(chara.evaluation_info_array[0], {
+      is_outing: 0,
+      story_step: 0,
+    });
+    const start = {
+      data: {
+        single_mode_start_common: { chara_info: chara, ...rest },
+        sport_data_set: sport,
+      },
+    };
+    expect(buildMonteCarloState(start)?.lianghua_outgoingStage).toBe(0);
+    captureMonteCarloPacket(
+      { current_turn: 5, command_id: 2101 },
+      'request',
+      mainWindow,
     );
-    const response = await new Promise<Record<string, unknown>>(
-      (resolve, reject) => {
-        const child = spawn(executable, [database], { windowsHide: true });
-        const timer = setTimeout(() => {
-          child.kill();
-          reject(new Error('native smoke test timed out'));
-        }, 20000);
-        let output = '';
-        child.stdout.setEncoding('utf8');
-        child.stdout.on('data', (chunk: string) => {
-          output += chunk;
-          const lines = output.split(/\r?\n/);
-          output = lines.pop() || '';
-          lines.forEach((line) => {
-            const marker = line.indexOf('UMASHOW_JSON:');
-            if (marker < 0) return;
-            const message = JSON.parse(
-              line.slice(marker + 'UMASHOW_JSON:'.length),
-            ) as Record<string, unknown>;
-            if (message.type === 'ready') {
-              child.stdin.write(
-                `${JSON.stringify({
-                  id: 'state-smoke',
-                  state,
-                  options: {
-                    searchSingleMax: 16,
-                    searchGroupSize: 16,
-                    threadNum: 1,
-                    maxDepth: 1,
-                  },
-                })}\n`,
-              );
-            } else if (message.id === 'state-smoke') {
+    expect(
+      buildMonteCarloState({
+        data: {
+          ...packet.data,
+          command_result: { command_id: 2101, result_state: 2 },
+          unchecked_event_array: [{ story_id: 123 }],
+        },
+      }),
+    ).toBeNull();
+    chara.turn = 6;
+    expect(buildMonteCarloState(packet)?.lianghua_outgoingStage).toBe(1);
+  });
+
+  it.each([
+    ['UmaShowMonteCarlo.exe', 'Mecha', () => makePacket({ runId: 91004 })],
+    ['UmaShowMonteCarloUAF.exe', 'builtin', () => makeUafPacket(93005)],
+    [
+      'UmaShowMonteCarloUAF.exe',
+      'onnx',
+      () => {
+        const packet = makeUafSkillPacket(93006);
+        packet.data.home_info.disable_command_id_array = [801];
+        packet.data.chara_info.chara_effect_id_array = [];
+        return packet;
+      },
+    ],
+  ] as const)(
+    'produces state accepted by %s (%s)',
+    async (exe, backend, makeStatePacket) => {
+      if (process.platform !== 'win32') return;
+      const state = buildMonteCarloState(makeStatePacket());
+      expect(state).not.toBeNull();
+
+      const executable = path.join(process.cwd(), 'assets', 'native', exe);
+      const database = path.join(
+        process.cwd(),
+        'assets',
+        'data',
+        'monte_carlo.json',
+      );
+      const response = await new Promise<Record<string, unknown>>(
+        (resolve, reject) => {
+          const child = spawn(executable, [database], { windowsHide: true });
+          const timer = setTimeout(() => {
+            child.kill();
+            reject(new Error('native smoke test timed out'));
+          }, 20000);
+          let output = '';
+          child.stdout.setEncoding('utf8');
+          child.stdout.on('data', (chunk: string) => {
+            output += chunk;
+            const lines = output.split(/\r?\n/);
+            output = lines.pop() || '';
+            lines.forEach((line) => {
+              const marker = line.indexOf('UMASHOW_JSON:');
+              if (marker < 0) return;
+              const message = JSON.parse(
+                line.slice(marker + 'UMASHOW_JSON:'.length),
+              ) as Record<string, unknown>;
+              if (message.type === 'ready') {
+                child.stdin.write(
+                  `${JSON.stringify({
+                    id: 'state-smoke',
+                    state,
+                    options: {
+                      searchSingleMax: 16,
+                      searchGroupSize: 16,
+                      threadNum: 2,
+                      maxDepth: 1,
+                    },
+                  })}\n`,
+                );
+              } else if (message.id === 'state-smoke') {
+                clearTimeout(timer);
+                child.kill();
+                resolve(message);
+              }
+            });
+          });
+          child.once('error', (error) => {
+            clearTimeout(timer);
+            reject(error);
+          });
+          child.once('exit', (code) => {
+            if (code && code !== 0) {
               clearTimeout(timer);
-              child.kill();
-              resolve(message);
+              reject(new Error(`native process exited with code ${code}`));
             }
           });
-        });
-        child.once('error', (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
-        child.once('exit', (code) => {
-          if (code && code !== 0) {
-            clearTimeout(timer);
-            reject(new Error(`native process exited with code ${code}`));
-          }
-        });
-      },
-    );
+        },
+      );
 
-    expect(response).toMatchObject({ ok: true, id: 'state-smoke' });
-  }, 30000);
+      expect(response).toMatchObject({ ok: true, id: 'state-smoke' });
+      if (backend === 'Mecha') return;
+      if (backend === 'onnx') {
+        expect(response).toMatchObject({
+          resolvedModelPath: path.join(
+            process.cwd(),
+            'assets',
+            'native',
+            'UAF-V1-residual-frozen128.onnx',
+          ),
+          options: { uafSearchMode: 'tree' },
+        });
+      }
+      expect(response).toMatchObject({
+        scenarioId: 7,
+        backend,
+        modelLoaded: backend === 'onnx',
+        actions: expect.arrayContaining([
+          expect.objectContaining({ id: 0, train: 0, failRate: 2 }),
+          expect.objectContaining({ xiangtanType: 1 }),
+        ]),
+      });
+      const actions = response.actions as { id: number }[];
+      expect(actions.some(({ id }) => id === 53)).toBe(state?.isIll);
+    },
+    30000,
+  );
 
   it('produces state accepted by UmaShowMonteCarloLArc.exe', async () => {
     if (process.platform !== 'win32') return;

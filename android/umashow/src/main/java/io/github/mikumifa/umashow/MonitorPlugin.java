@@ -28,6 +28,7 @@ public final class MonitorPlugin extends Plugin {
     private final AtomicInteger generation = new AtomicInteger();
     private File database;
     private static native String analyzeTurn(String database, String request);
+    private static native String analyzeUafTurn(String database, String request);
     private final java.util.concurrent.ExecutorService files = Executors.newSingleThreadExecutor();
 
     @Override
@@ -190,21 +191,29 @@ public final class MonitorPlugin extends Plugin {
                     call.reject("已取消");
                     return;
                 }
+                int scenario = call.getData().getJSONObject("state").getInt("scenarioId");
+                if (scenario != 6 && scenario != 7) {
+                    call.reject("当前剧本暂不支持推荐");
+                    return;
+                }
+                System.loadLibrary(scenario == 7 ? "uaf" : "larc");
                 if (database == null) {
-                    System.loadLibrary("larc");
                     File file = new File(getContext().getFilesDir(), "monte_carlo.json");
                     try (var stream = getContext().getAssets().open("public/data/monte_carlo.json")) {
                         Files.copy(stream, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
                     }
                     database = file;
                 }
-                String result = analyzeTurn(database.getPath(), call.getData().toString());
+                String request = call.getData().toString();
+                String result = scenario == 7
+                    ? analyzeUafTurn(database.getPath(), request)
+                    : analyzeTurn(database.getPath(), request);
                 if (turn == generation.get())
                     call.resolve(new JSObject(result));
                 else
                     call.reject("已取消");
             } catch (Exception | LinkageError e) {
-                call.reject("凯旋门计算失败 · " + e.getMessage());
+                call.reject("推荐计算失败 · " + e.getMessage());
             }
         });
     }

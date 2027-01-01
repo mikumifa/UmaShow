@@ -100,7 +100,7 @@ export default function UmaAiSettingsDialog({
 
   if (!open) return null;
 
-  const updateOption = <Key extends Exclude<keyof UmaAiOptions, 'modelPath'>>(
+  const updateOption = <Key extends keyof UmaAiOptions>(
     key: Key,
     value: UmaAiOptions[Key],
   ) => {
@@ -117,21 +117,17 @@ export default function UmaAiSettingsDialog({
       options: {
         ...DEFAULT_UMA_AI_SETTINGS.options,
         modelPath: current.options.modelPath,
+        uafModelPath: current.options.uafModelPath,
       },
     }));
   };
-  const selectModel = async () => {
+  const selectModel = async (key: 'modelPath' | 'uafModelPath') => {
     setModelSelectError('');
     try {
       const selected = (await window.electron.monteCarlo.selectModel()) as
         | string
         | null;
-      if (selected) {
-        setDraft((current) => ({
-          ...current,
-          options: { ...current.options, modelPath: selected },
-        }));
-      }
+      if (selected) updateOption(key, selected);
     } catch (reason) {
       setModelSelectError(
         reason instanceof Error ? reason.message : String(reason),
@@ -174,23 +170,29 @@ export default function UmaAiSettingsDialog({
         <div className="min-h-0 flex-1 overflow-y-auto px-5">
           <section className="flex flex-wrap items-center justify-between gap-4 py-5">
             <div>
-              <h3 className="text-section font-semibold text-slate-800">启用推荐</h3>
+              <h3 className="text-section font-semibold text-slate-800">
+                启用推荐
+              </h3>
               <p className="mt-1 max-w-prose text-data text-slate-500">
                 推荐结果会直接显示在现有育成界面中。
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <span
-                className={`text-caption font-medium ${
-                  status?.engines?.[6] ? 'text-slate-500' : 'text-rose-600'
-                }`}
-              >
-                {status?.engines?.[6] ? '计算组件可用' : '计算组件不可用'}
-              </span>
+              {[6, 7].map((id) => (
+                <span
+                  key={id}
+                  className={`text-caption font-medium ${
+                    status?.engines?.[id] ? 'text-slate-600' : 'text-rose-600'
+                  }`}
+                >
+                  {id === 6 ? '凯旋门' : 'UAF'}{' '}
+                  {status?.engines?.[id] ? '可用' : '不可用'}
+                </span>
+              ))}
               <button
                 type="button"
                 role="switch"
-                aria-label="启用凯旋门推荐"
+                aria-label="启用育成推荐"
                 aria-checked={draft.enabled}
                 onClick={() =>
                   setDraft((current) => ({
@@ -221,7 +223,7 @@ export default function UmaAiSettingsDialog({
               <div className="mb-4 grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
                 <NumberField
                   label="追加计算间隔 (ms)"
-                  description="凯旋门自动追加计算每轮之间的等待时间；0 表示不等待。"
+                  description="每轮追加计算前的等待时间，0 表示不等待。"
                   value={draft.refinementIntervalMs}
                   min={0}
                   max={10000}
@@ -250,7 +252,7 @@ export default function UmaAiSettingsDialog({
               {usingModel ? (
                 <details>
                   <summary className="cursor-pointer select-none text-label font-semibold text-slate-700">
-                    模型搜索参数
+                    凯旋门模型搜索参数
                     <span className="ml-2 font-normal text-slate-400">
                       通常保持默认即可
                     </span>
@@ -381,27 +383,90 @@ export default function UmaAiSettingsDialog({
                     />
                   </div>
                 </details>
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
-                  <NumberField
-                    label="每项模拟次数"
-                    description="每个候选行动的模拟次数；越高越稳定，也越耗时。"
-                    value={draft.options.searchSingleMax}
-                    min={16}
-                    max={65536}
-                    step={16}
-                    onChange={(value) => updateOption('searchSingleMax', value)}
-                  />
-                  <NumberField
-                    label="并行线程数"
-                    description="建议接近 CPU 物理核心数，过高可能影响游戏流畅度。"
-                    value={draft.options.threadNum}
-                    min={1}
-                    max={32}
-                    onChange={(value) => updateOption('threadNum', value)}
-                  />
-                </div>
-              )}
+              ) : null}
+              <details className="mt-4">
+                <summary className="cursor-pointer select-none text-label font-semibold text-slate-700">
+                  UAF 搜索设置
+                  <span className="ml-2 font-normal text-slate-400">
+                    {draft.options.uafSearchMode === 'auto' && '自动选择'}
+                    {draft.options.uafSearchMode === 'tree' && '多回合树搜索'}
+                    {draft.options.uafSearchMode === 'classic' && '经典模拟'}
+                  </span>
+                </summary>
+                <label className="mt-4 block text-label font-semibold text-slate-700">
+                  搜索方式
+                  <select
+                    className="mt-1.5 h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-data text-slate-800"
+                    value={draft.options.uafSearchMode}
+                    onChange={(event) =>
+                      updateOption(
+                        'uafSearchMode',
+                        event.target.value as UmaAiOptions['uafSearchMode'],
+                      )
+                    }
+                  >
+                    <option value="auto">
+                      自动 · 内置模型用多回合树搜索
+                    </option>
+                    <option value="tree">多回合树搜索（实验）</option>
+                    <option value="classic">经典模拟</option>
+                  </select>
+                </label>
+                {draft.options.uafSearchMode !== 'classic' && (
+                  <>
+                    <p className="mt-2 text-caption leading-relaxed text-slate-500">
+                      树搜索按预计育成终分逐轮筛选行动，不使用路线倾向。最后 4
+                      个可操作回合推演到结算。
+                    </p>
+                    <div className="mt-3 grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
+                      <NumberField
+                        label="树搜索预算"
+                        description="所有合法行动共享的模拟次数。"
+                        value={draft.options.uafTreeBudget}
+                        min={64}
+                        max={4096}
+                        step={16}
+                        onChange={(v) => updateOption('uafTreeBudget', v)}
+                      />
+                      <NumberField
+                        label="初筛保留数"
+                        description="优先保留模型看好和试算得分高的行动，并留出探索名额。"
+                        value={draft.options.uafTreeCandidates}
+                        min={2}
+                        max={16}
+                        onChange={(v) => updateOption('uafTreeCandidates', v)}
+                      />
+                      <NumberField
+                        label="树深上限"
+                        description="按局面调整推演步数，固定比赛不占步数。"
+                        value={draft.options.uafTreeDepth}
+                        min={1}
+                        max={16}
+                        onChange={(v) => updateOption('uafTreeDepth', v)}
+                      />
+                    </div>
+                  </>
+                )}
+              </details>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
+                <NumberField
+                  label="模拟预算"
+                  description="UAF 经典模拟由所有行动共享预算。完整模拟按单项上限计算。"
+                  value={draft.options.searchSingleMax}
+                  min={16}
+                  max={65536}
+                  step={16}
+                  onChange={(value) => updateOption('searchSingleMax', value)}
+                />
+                <NumberField
+                  label="并行线程数"
+                  description="建议接近 CPU 物理核心数，过高可能影响游戏流畅度。"
+                  value={draft.options.threadNum}
+                  min={1}
+                  max={32}
+                  onChange={(value) => updateOption('threadNum', value)}
+                />
+              </div>
             </section>
 
             <section className="border-t border-slate-200 py-5 md:border-l md:border-t-0 md:pl-5">
@@ -481,47 +546,58 @@ export default function UmaAiSettingsDialog({
                 ONNX 模型（可选）
               </h3>
               <p className="mt-1 max-w-prose text-data leading-relaxed text-slate-500">
-                选择 .onnx 使用 CPU；选择 .fp16.onnx 自动使用 GPU。
+                凯旋门的 .fp16.onnx 模型使用 GPU。UAF
+                默认使用内置残差模型。属性目标低于育成上限时使用完整模拟。
               </p>
             </div>
-            <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
-              <input
-                type="text"
-                readOnly
-                value={draft.options.modelPath}
-                placeholder="未选择模型文件"
-                title={draft.options.modelPath || '未选择模型文件'}
-                className="h-9 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-3 text-label text-slate-600 outline-none"
-              />
-              <button
-                type="button"
-                onClick={selectModel}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-label font-semibold text-slate-600 hover:bg-slate-50"
+            {(['modelPath', 'uafModelPath'] as const).map((key) => (
+              <div
+                key={key}
+                className="mt-2 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center"
               >
-                <FolderOpen size={14} /> 选择模型
-              </button>
-              {usingModel ? (
+                <label
+                  htmlFor={key}
+                  className="w-16 text-label font-semibold text-slate-700"
+                >
+                  {key === 'modelPath' ? '凯旋门' : 'UAF'}
+                </label>
+                <input
+                  id={key}
+                  type="text"
+                  readOnly
+                  value={draft.options[key]}
+                  placeholder={
+                    key === 'modelPath'
+                      ? '未选择模型文件'
+                      : '内置 UAF-V1-residual-frozen128'
+                  }
+                  title={draft.options[key]}
+                  className="h-9 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-3 text-label text-slate-600 outline-none"
+                />
                 <button
                   type="button"
-                  onClick={() =>
-                    setDraft((current) => ({
-                      ...current,
-                      options: { ...current.options, modelPath: '' },
-                    }))
-                  }
-                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-label font-semibold text-slate-500 hover:bg-slate-50 hover:text-rose-600"
+                  onClick={() => selectModel(key)}
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-label font-semibold text-slate-600 hover:bg-slate-50"
                 >
-                  <Trash2 size={14} /> 清除
+                  <FolderOpen size={14} /> 选择模型
                 </button>
-              ) : null}
-            </div>
+                {draft.options[key] ? (
+                  <button
+                    type="button"
+                    onClick={() => updateOption(key, '')}
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-label font-semibold text-slate-500 hover:bg-slate-50 hover:text-rose-600"
+                  >
+                    <Trash2 size={14} /> 清除
+                  </button>
+                ) : null}
+              </div>
+            ))}
             {modelSelectError ? (
               <p className="mt-2 text-label font-semibold text-rose-600">
                 {modelSelectError}
               </p>
             ) : null}
-            {result?.modelLoaded &&
-            result.modelPath === settings.options.modelPath ? (
+            {result?.modelLoaded ? (
               <p className="mt-2 text-label font-semibold leading-5 text-emerald-700">
                 推理设备：
                 {result.inferenceProvider === 'directml'
@@ -532,8 +608,7 @@ export default function UmaAiSettingsDialog({
                   : ' · FP32'}
               </p>
             ) : null}
-            {result?.fallbackReason &&
-            result.modelPath === settings.options.modelPath ? (
+            {result?.fallbackReason ? (
               <p className="mt-2 text-label font-semibold leading-5 text-amber-700">
                 {result.fallbackReason}
               </p>

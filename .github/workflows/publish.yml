@@ -94,6 +94,10 @@ jobs:
 
           $normalOutput = '' | & 'assets/native/UmaShowMonteCarlo.exe' $database | Out-String
           $larcOutput = '' | & 'assets/native/UmaShowMonteCarloLArc.exe' $database | Out-String
+          $uafOutput = '' | & 'assets/native/UmaShowMonteCarloUAF.exe' $database | Out-String
+          if ($uafOutput -notmatch '"type":"ready"') {
+            throw "UAF recommendation component failed Unicode path check: $uafOutput"
+          }
           if ($normalOutput -notmatch '"type":"ready"') {
             throw "Normal recommendation component failed Unicode path check: $normalOutput"
           }
@@ -103,6 +107,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Verify bundled UAF inference
+        run: npm test -- --runInBand src/main/handle/MonteCarloState.test.ts -t "produces state accepted by UmaShowMonteCarloUAF"
 
       - name: Publish release
         shell: pwsh

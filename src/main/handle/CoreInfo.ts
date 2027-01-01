@@ -1,5 +1,6 @@
 import log from 'electron-log';
 import { resolveEventRule } from 'constant/events';
+import { extractUafData, uafTarget } from 'constant/uaf';
 import {
   COMMAND_TO_MASTER_BONUS,
   SPECIALTY_RATE_PLUS_FIVE_EFFECT_IDS,
@@ -7,6 +8,7 @@ import {
 import { BrowserWindow } from 'electron';
 import {
   type ArcData,
+  COMMAND_TARGET_TYPE_MAP,
   CharStats,
   type CharaEffect,
   type EventOption,
@@ -43,6 +45,13 @@ const formatColorHtml = (input: string) => {
 const resolveScenarioType = (
   data: Record<string, unknown> | null | undefined,
 ): ScenarioType => {
+  if (
+    data?.sport_data_set != null ||
+    data?.sport_data_set_load != null ||
+    (data?.chara_info as { scenario_id?: number })?.scenario_id === 7
+  ) {
+    return 'uaf';
+  }
   if (
     data?.arc_data_set != null ||
     (data?.chara_info as { scenario_id?: number } | undefined)?.scenario_id ===
@@ -281,7 +290,9 @@ export async function extractCoreInfo(
   }
   const decoded = decodedData;
   const rawData = decoded.data;
-  const normalizedData = normalizeSingleModeData(rawData) as Partial<typeof rawData> & {
+  const normalizedData = normalizeSingleModeData(rawData) as Partial<
+    typeof rawData
+  > & {
     arc_data_set_load?: Record<string, unknown>;
   };
   const chara = normalizedData.chara_info;
@@ -290,8 +301,7 @@ export async function extractCoreInfo(
     Object.prototype.hasOwnProperty.call(
       normalizedData,
       'unchecked_event_array',
-    ) ||
-    Object.prototype.hasOwnProperty.call(rawData, 'unchecked_event_array');
+    ) || Object.prototype.hasOwnProperty.call(rawData, 'unchecked_event_array');
   const homeStateIncluded = Boolean(
     normalizedData.home_info ?? rawData.home_info,
   );
@@ -314,7 +324,12 @@ export async function extractCoreInfo(
   const freeData = normalizedData.free_data_set;
   const liveData = normalizedData.live_data_set;
   const venusData = extractVenusData(normalizedData.venus_data_set);
-  const arcData = extractArcData(normalizedData.arc_data_set ?? normalizedData.arc_data_set_load);
+  const arcData = extractArcData(
+    normalizedData.arc_data_set ?? normalizedData.arc_data_set_load,
+  );
+  const uafData = extractUafData(
+    normalizedData.sport_data_set ?? normalizedData.sport_data_set_load,
+  );
   const charaEffects: CharaEffect[] = (chara.chara_effect_id_array ?? [])
     .filter((id: unknown): id is number => typeof id === 'number')
     .map((id: number) => ({
@@ -428,6 +443,23 @@ export async function extractCoreInfo(
       value: p.value,
     })),
   }));
+  if (scenarioType === 'uaf') {
+    const disabled = new Set(home?.disable_command_id_array ?? []);
+    commands.forEach((cmd) => {
+      const target = COMMAND_TARGET_TYPE_MAP[cmd.commandId];
+      const originalId = cmd.commandId;
+      if (!uafTarget(cmd.commandId) && target >= 1 && target <= 5) {
+        const sport = uafData?.commandInfo.find(
+          (item) => uafTarget(item.commandId) === target,
+        );
+        if (sport) cmd.commandId = sport.commandId;
+      }
+      if (disabled.has(originalId) || disabled.has(cmd.commandId)) {
+        cmd.isEnable = 0;
+      }
+    });
+    commands.sort((a, b) => uafTarget(a.commandId) - uafTarget(b.commandId));
+  }
   // ---------- live add Stats ----------
   const liveCommands = (liveData?.command_info_array ?? []).map((cmd) => ({
     commandId: cmd.command_id,
@@ -490,6 +522,10 @@ export async function extractCoreInfo(
       result.charaId = arcCharaId;
       result.charaPath = getTrainingCharaIconPath(arcCharaId);
     }
+    if (scenarioType === 'uaf' && position === 111) {
+      result.charaId = 9044;
+      result.charaPath = getTrainingCharaIconPath(9044);
+    }
     if (position >= 1000) {
       result.charaId = position;
       result.charaPath = getTrainingCharaIconPath(position);
@@ -504,7 +540,9 @@ export async function extractCoreInfo(
   });
 
   const rawEvents =
-    normalizedData?.unchecked_event_array ?? rawData.unchecked_event_array ?? [];
+    normalizedData?.unchecked_event_array ??
+    rawData.unchecked_event_array ??
+    [];
   const gameEvents = rawEvents.flatMap((ev: any) => {
     const storyId = ev.story_id;
     const choiceArray = ev.event_contents_info?.choice_array || [];
@@ -570,6 +608,7 @@ export async function extractCoreInfo(
     disabledSkillIds,
     venusData: scenarioType === 'venusCup' ? venusData : undefined,
     arcData: scenarioType === 'arc' ? arcData : undefined,
+    uafData: scenarioType === 'uaf' ? uafData : undefined,
     noteStat: scenarioType === 'idolCup' ? noteStat : undefined,
     songStats: scenarioType === 'idolCup' ? songStats : undefined,
   });

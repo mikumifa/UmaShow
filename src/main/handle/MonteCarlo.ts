@@ -26,12 +26,14 @@ const assetsRoot = () =>
     ? path.join(process.resourcesPath, 'assets')
     : path.join(__dirname, '../../assets');
 
+const nativeExtension = process.platform === 'linux' ? '' : '.exe';
+const engineNames: Record<number, string> = {
+  6: `UmaShowMonteCarloLArc${nativeExtension}`,
+  7: `UmaShowMonteCarloUAF${nativeExtension}`,
+  9: 'UmaShowMonteCarlo.exe',
+};
 const executablePath = (scenarioId: number) =>
-  path.join(
-    assetsRoot(),
-    'native',
-    scenarioId === 6 ? 'UmaShowMonteCarloLArc.exe' : 'UmaShowMonteCarlo.exe',
-  );
+  path.join(assetsRoot(), 'native', engineNames[scenarioId]);
 
 const dataPath = () => path.join(assetsRoot(), 'data', 'monte_carlo.json');
 
@@ -156,7 +158,13 @@ class MonteCarloWorker {
       }, REQUEST_TIMEOUT_MS);
       this.pending.set(id, { resolve, reject, timer });
     });
-    const request: Record<string, unknown> = { id, state, options };
+    const { uafModelPath, ...engineOptions } = options;
+    if (this.scenarioId === 7) engineOptions.modelPath = uafModelPath || '';
+    const request: Record<string, unknown> = {
+      id,
+      state,
+      options: engineOptions,
+    };
     if (options.seed != null && options.seed !== 0) request.seed = options.seed;
     this.process.stdin.write(`${JSON.stringify(request)}\n`);
     return result;
@@ -239,12 +247,13 @@ class MonteCarloWorkerPool {
 
 const workers = new Map<number, MonteCarloWorkerPool>([
   [6, new MonteCarloWorkerPool(6, 4)],
+  [7, new MonteCarloWorkerPool(7, 4)],
   [9, new MonteCarloWorkerPool(9, 1)],
 ]);
 
 const scenarioIdFromState = (state: Record<string, unknown>) => {
   const scenarioId = Number(state.scenarioId);
-  if (scenarioId === 6 || scenarioId === 9) return scenarioId;
+  if (workers.has(scenarioId)) return scenarioId;
   throw new Error(`当前剧本暂不支持推荐：scenario_id=${scenarioId || 0}`);
 };
 
@@ -252,23 +261,26 @@ export default function handleMonteCarlo(ipcMain: IpcMain) {
   ipcMain.handle('monte-carlo:status', () => {
     const mechaExecutablePath = executablePath(9);
     const larcExecutablePath = executablePath(6);
+    const uafExecutablePath = executablePath(7);
     const databaseAvailable = fs.existsSync(dataPath());
-    const mechaAvailable = fs.existsSync(mechaExecutablePath);
-    const larcAvailable = fs.existsSync(larcExecutablePath);
+    const engines = Object.fromEntries(
+      [...workers.keys()].map((id) => [
+        id,
+        databaseAvailable && fs.existsSync(executablePath(id)),
+      ]),
+    );
     return {
-      available: databaseAvailable && (mechaAvailable || larcAvailable),
+      available: Object.values(engines).some(Boolean),
       executablePath: mechaExecutablePath,
       larcExecutablePath,
+      uafExecutablePath,
       dataPath: dataPath(),
-      engines: {
-        6: larcAvailable && databaseAvailable,
-        9: mechaAvailable && databaseAvailable,
-      },
+      engines,
     };
   });
   ipcMain.handle('monte-carlo:select-model', async () => {
     const selection = await dialog.showOpenDialog({
-      title: '选择凯旋门推荐模型',
+      title: '选择剧本推荐模型',
       properties: ['openFile'],
       filters: [
         { name: '推荐模型', extensions: ['onnx'] },
