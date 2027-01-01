@@ -1,5 +1,6 @@
 // Run UAFSupportTest [path/to/monte_carlo.json] from the repository root.
 #include "../Game/Game.h"
+#include "../Game/EventChain.h"
 #include "../GameDatabase/Load.h"
 #include <array>
 #include <cmath>
@@ -169,6 +170,111 @@ void ryoka()
   }
 }
 
+void npcTrainingEvents()
+{
+  std::mt19937_64 rng(43);
+  auto train = [&](int slot, int bond, int speed = 100, int cap = 2200, int failure = 0, bool staff = false) {
+    Game g{};
+    g.isCharmingToStaff = staff;
+    g.turn = 25;
+    g.maxVital = g.vital = 100;
+    g.motivation = 5;
+    for (auto& site : g.personDistribution) std::fill_n(site, 5, -1);
+    g.personDistribution[TRA_speed][0] = slot;
+    g.persons[slot].setNonCard(slot == 6 ? PersonType_lishizhang : PersonType_jizhe);
+    g.persons[slot].friendship = bond;
+    std::fill_n(g.fiveStatus, 5, speed);
+    std::fill_n(g.fiveStatusLimit, 5, cap);
+    g.failRate[TRA_speed] = failure;
+    CHECK(g.applyTraining(rng, {TRA_speed, XT_none}));
+    return g;
+  };
+  // The first +2 can cross a threshold. Later bond gains cannot change
+  // this event's tier, even when the final bond is capped.
+  const int cases[][2] = {{37,2},{38,3},{67,3},{68,4},{87,4},{88,5},{99,5}};
+  for (auto [bond, gain] : cases) {
+    const auto director = train(6, bond);
+    CHECK(director.skillPt == gain && director.fiveStatus[0] == 100);
+    CHECK(director.persons[6].friendship == std::min(100, bond + 7));
+    const auto reporter = train(7, bond);
+    CHECK(reporter.skillPt == 0 && reporter.fiveStatus[0] == 100 + gain);
+    CHECK(reporter.fiveStatus[1] == 100);
+    CHECK(reporter.persons[7].friendship == std::min(100, bond + 9));
+  }
+  CHECK(train(7, 0, 1199).fiveStatus[0] == 1202);
+  CHECK(train(7, 68, 1400, 1400).fiveStatus[0] == 1400);
+  CHECK(train(7, 27, 100, 2200, 0, true).persons[7].friendship == 40);
+  CHECK(train(6, 36, 100, 2200, 0, true).skillPt == 3);
+  for (int slot : {6, 7}) {
+    const auto failed = train(slot, 38, 100, 2200, 100);
+    CHECK(failed.persons[slot].friendship == 38 && failed.skillPt == 0);
+  }
+}
+
+void offlineChain()
+{
+  std::mt19937_64 rng(1);
+  Game g{};
+  int cards[] = {301784,301734,301614,301874,301724,301884};
+  int blue[5]{}, extra[6]{};
+  g.newGame(rng, false, 100101, 5, cards, blue, extra);
+  g.turn = 3;
+  g.events.chainRemaining = {0,0,2,0,0,0};
+  g.events.singleRemaining = {};
+  g.vital = 50;
+  g.motivation = 3;
+  const int initial = g.skillPt, bond = g.persons[2].friendship;
+  auto next = [&](Game& game) {
+    for (int i = 0; i < 100; ++i) {
+      Game copy = game;
+      if (copy.checkRandomEvents(rng) == Game::Draw::DeckChain) {
+        game = copy;
+        return;
+      }
+    }
+    throw std::runtime_error("Expected an offline support draw");
+  };
+  // 30161 stage two, including the actual slot's bond and energy.
+  next(g);
+  CHECK(g.events.chainRemaining[2] == 1 && g.skillPt == initial + 10);
+  CHECK(g.vital == 60 && g.motivation == 4 && g.persons[2].friendship == bond + 5);
+  next(g);
+  CHECK(g.events.chainRemaining[2] == 0 && g.skillPt == initial + 10);
+  // 30147 has only the last stage covered. The first two must not pay it.
+  g.persons[2].setCard(301474);
+  g.events.chainRemaining[2] = 3;
+  next(g);
+  next(g);
+  const int speed = g.fiveStatus[0], stamina = g.fiveStatus[1];
+  next(g);
+  CHECK(g.fiveStatus[0] == speed + 10 && g.fiveStatus[1] == stamina + 10);
+  CHECK(g.skillPt == initial + 10);
+}
+
+void finalReporterEvent()
+{
+  auto finish = [](int bond) {
+    std::mt19937_64 rng(44);
+    Game g{};
+    g.turn = 77;
+    g.isRacing = true;
+    g.persons[7].setNonCard(PersonType_jizhe);
+    g.persons[7].friendship = bond;
+    std::fill_n(g.fiveStatus, 5, 100);
+    std::fill_n(g.fiveStatusLimit, 5, 2200);
+    g.checkFixedEvents(rng);
+    return g;
+  };
+  const auto baseline = finish(0); // Includes the lowest tier's 5 PT.
+  const int cases[][3] = {{39,5,0},{40,10,0},{69,10,0},{70,10,3},{89,10,3},{90,20,5}};
+  for (auto [bond, pt, stat] : cases) {
+    const auto g = finish(bond);
+    CHECK(g.skillPt == baseline.skillPt - 5 + pt);
+    for (int i = 0; i < 5; ++i)
+      CHECK(g.fiveStatus[i] == baseline.fiveStatus[i] + stat);
+  }
+}
+
 void trainingLevel()
 {
   Game g{};
@@ -209,6 +315,20 @@ void learnedSkills()
   packet["personDistribution"][0][0] = 0;
   g.loadGameFromJson(packet);
   CHECK(g.learnedSkillCounts[0] == -1);
+  CHECK(near(g.ptScoreRate, 2.2) && g.getSkillScore() == 800 * 2.2 + 510);
+  packet["isQieZhe"] = true;
+  packet["uaf_uniqueLevel"] = 5;
+  g.loadGameFromJson(packet);
+  g.hintPt = 400;
+  CHECK(near(g.ptScoreRate, 2.42) && g.getSkillScore() == 1936 + 850);
+  EventEffect::Forecast cut{0,0,{},0,0,0,0,7,1.};
+  EventEffect again(cut, 0);
+  again.apply(g, 0);
+  CHECK(near(g.ptScoreRate, 2.42) && g.skillPt == 800);
+  again.add.clear();
+  again.remove = {7};
+  again.apply(g, 0);
+  CHECK(near(g.ptScoreRate, 2.2) && g.getSkillScore() == 1760 + 850);
   CHECK(effect(ramonu, g, 80).xunLian == ramonu.xunLianBasic + 20);
   for (int count : {0, 2, 9}) {
     packet["uaf_skillCounts"] = {count, 1, 3};
@@ -232,6 +352,9 @@ int main(int argc, char** argv)
 {
   try {
     loadUmaShowDatabase(argc > 1 ? std::filesystem::u8path(argv[1]) : "assets/data/monte_carlo.json");
+    npcTrainingEvents();
+    offlineChain();
+    finalReporterEvent();
     for (limitBreak = 0; limitBreak <= 4; ++limitBreak) {
       bondUniques();
       fixedUniques();

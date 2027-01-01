@@ -14,6 +14,10 @@ export type EventDetailData = {
   eventName: string;
   uafEventId?: number;
   panelNotice?: string;
+  recommendedChoice?: number;
+  needsInGameInspect?: boolean;
+  recommendationDisabled?: boolean;
+  rewardsDetected?: boolean;
   options: EventDetailOption[];
 };
 
@@ -360,25 +364,30 @@ export function buildEventDetailRows(
         option: `选项${i + 1}`,
         resultIndex: option.selectIndex,
         // Do not combine values across mutually exclusive outcomes.
-        gainList: details?.optionList[i]?.gainList ?? ['本地暂无收益资料'],
+        gainList: details?.optionList[i]?.gainList ?? ['暂无收益'],
         recommended: selected === i + 1,
       }));
-      let panelNotice: string | undefined;
-      if (localOptions.length > 1) {
-        const source = event.uafRewards
-          ? '已识别游戏内收益'
-          : '在游戏内点「i」查看收益';
-        panelNotice = source;
-        if (selected) panelNotice = `本地推演推荐第 ${selected} 项 · ${source}`;
-        else if (!recommendationEnabled)
-          panelNotice = `${source} · 启用育成推荐后可推演选项`;
-      }
+      const multiChoice = localOptions.length > 1;
+      const needsInGameInspect = multiChoice && !event.uafRewards;
+      const recommendationDisabled = multiChoice && !recommendationEnabled;
+      const rewardsDetected = multiChoice && Boolean(event.uafRewards);
+      const noticeParts: string[] = [];
+      if (selected) noticeParts.push(`推荐 #${selected}`);
+      if (needsInGameInspect) noticeParts.push('点「i」读收益');
+      if (recommendationDisabled) noticeParts.push('未开推荐');
+      const panelNotice = noticeParts.length
+        ? noticeParts.join(' · ')
+        : undefined;
       return [
         {
           eventId: event.eventId,
           uafEventId: event.uafEventId,
           eventName: event.eventName,
           panelNotice,
+          recommendedChoice: selected,
+          needsInGameInspect,
+          recommendationDisabled,
+          rewardsDetected,
           options,
         },
       ];
@@ -427,6 +436,9 @@ export function buildEventDetailRows(
 type EventDetailRowProps = {
   eventName: string;
   panelNotice?: string;
+  recommendedChoice?: number;
+  needsInGameInspect?: boolean;
+  recommendationDisabled?: boolean;
   options: EventDetailOption[];
 };
 
@@ -459,6 +471,9 @@ function EventGainEffectChip({ effect }: { effect: EventGainEffect }) {
 export default function EventDetailRow({
   eventName,
   panelNotice,
+  recommendedChoice,
+  needsInGameInspect,
+  recommendationDisabled,
   options,
 }: EventDetailRowProps) {
   if (!options.some((option) => shouldShowEventOptionLabel(option.option))) {
@@ -468,28 +483,50 @@ export default function EventDetailRow({
   const effectGroup = groupEventOptionEffects(options);
   if (!hasEventOptionEffects(effectGroup.options)) return null;
 
+  const hasStructuredBadges = Boolean(
+    recommendedChoice || needsInGameInspect || recommendationDisabled,
+  );
+
   return (
     <div className="w-full overflow-hidden rounded-xl border border-[#7DCB0C] bg-white shadow-sm">
-      <div className="border-b border-[#7DCB0C]/30 bg-[#7DCB0C]/10 px-4 py-2.5 text-data font-bold text-[#794016]">
-        {eventName}
-        {panelNotice && (
-          <span className="ml-3 inline-block text-caption font-medium text-slate-700">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#7DCB0C]/30 bg-[#7DCB0C]/10 px-4 py-2 text-data font-bold text-[#794016]">
+        <span>{eventName}</span>
+        {hasStructuredBadges ? (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {recommendedChoice ? (
+              <span className="inline-flex items-center rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">
+                推荐 #{recommendedChoice}
+              </span>
+            ) : null}
+            {needsInGameInspect ? (
+              <span className="inline-flex items-center rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">
+                点「i」读收益
+              </span>
+            ) : null}
+            {recommendationDisabled ? (
+              <span className="inline-flex items-center rounded-md bg-slate-200/80 px-2 py-0.5 text-xs font-medium text-slate-600">
+                未开推荐
+              </span>
+            ) : null}
+          </div>
+        ) : panelNotice ? (
+          <span className="ml-auto inline-block text-caption font-medium text-slate-700">
             {panelNotice}
           </span>
-        )}
+        ) : null}
       </div>
       {effectGroup.options.length > 0 ? (
         <div className="divide-y divide-slate-100">
           {effectGroup.options.map((option, optionIndex) => (
             <div
               key={optionIndex}
-              className={`flex min-w-0 flex-wrap items-center gap-1.5 px-4 py-3 ${option.recommended ? 'bg-lime-50' : 'bg-white'}`}
+              className={`flex min-w-0 flex-wrap items-center gap-1.5 px-4 py-2.5 ${option.recommended ? 'bg-lime-50/90' : 'bg-white'}`}
             >
               {shouldShowEventOptionLabel(option.option) ? (
-                <span className="mr-1 shrink-0 text-data font-bold text-[#794016]">
+                <span className="mr-1 inline-flex shrink-0 items-center gap-1.5 text-data font-bold text-[#794016]">
                   {option.option}
                   {option.recommended && (
-                    <span className="ml-1.5 text-caption text-green-800">
+                    <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                       推荐
                     </span>
                   )}

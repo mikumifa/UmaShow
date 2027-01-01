@@ -1,3 +1,4 @@
+import { type CSSProperties } from 'react';
 import { Bot, Trophy } from 'lucide-react';
 import {
   UAF_COMMAND_IDS,
@@ -21,9 +22,9 @@ import { useMonteCarloRecommendation } from '../../MonteCarloProvider';
 import './uaf.css';
 
 const disciplines = [
-  { name: '蓝', effect: '竞技等级提升越多，属性与技能点加成越高' },
-  { name: '红', effect: '同色连携越多，训练主属性加成越高' },
-  { name: '黄', effect: '提高启发出现率，一次训练最多获得两个启发' },
+  { name: '蓝', effect: '竞技等级越高，属性与技能点加成越高' },
+  { name: '红', effect: '同色连携越多，主属性加成越高' },
+  { name: '黄', effect: '提高启发出现率，单次最多两个启发' },
 ];
 const attributes = ['速', '耐', '力', '毅', '智'];
 const statKeys = ['speed', 'stamina', 'power', 'guts', 'wiz'] as const;
@@ -49,7 +50,7 @@ export function matchesUafBoard(
 }
 
 function qualificationSummary(qualified: number) {
-  if (qualified < 12) return `优胜还差 ${12 - qualified} 项`;
+  if (qualified < 12) return `优胜差 ${12 - qualified}`;
   return qualified === 15 ? '全项达标' : `全胜还差 ${15 - qualified} 项`;
 }
 
@@ -104,11 +105,13 @@ export function UafAdvice({
       0,
     );
   const rank = action.uafTrainLevelGain?.reduce((n, value) => n + value, 0);
+  const swapLabel = action.label.split(' · ')[0];
+  const cost = action.xiangtanType >= 7 ? 2 : 1;
   return (
     <div className="uaf-change">
       <img src={UAF_ADVICE_ICON_PATH} alt="" />
-      <b>{action.label.split(' · ')[0]}</b>
-      <span>用 {action.xiangtanType >= 7 ? 2 : 1} 次</span>
+      <b>{swapLabel}</b>
+      <span className="uaf-change-cost">用 {cost} 次</span>
       {total != null &&
         (compact ? (
           <strong>预计总 +{total}</strong>
@@ -171,17 +174,19 @@ export default function UafStatus({
       aria-label="UAF 竞技进度"
     >
       <div className="uaf-title">
-        <Trophy size={16} />
+        <Trophy size={15} />
         {meet ? (
           <>
             <b>{compact ? 'UAF' : meet.name}</b>
-            <span>
+            <span className="uaf-pill">
               {meet.turn === turn
                 ? '本回合结算'
-                : `还剩 ${meet.turn - turn + 1} 回合`}
+                : `剩 ${meet.turn - turn + 1} 回合`}
             </span>
-            <span>
-              Lv{meet.rank} 达标 <b>{qualified}/15</b>
+            <span
+              className={`uaf-pill ${qualified < 12 ? 'uaf-pill-warn' : 'uaf-pill-ok'}`}
+            >
+              Lv{meet.rank} <b>{qualified}/15</b>
             </span>
             {!compact && (
               <strong className={qualified < 12 ? 'uaf-warn' : 'uaf-ok'}>
@@ -190,14 +195,16 @@ export default function UafStatus({
             )}
           </>
         ) : (
-          <b>大会结束 · 共 {wins} 胜</b>
+          <b>大会结束 · {wins} 胜</b>
         )}
         <span className="uaf-stock">
           <img src={UAF_ADVICE_ICON_PATH} alt="" />
-          相谈 <b>{data.consultations}</b> 次
+          相谈 <b>{data.consultations}</b>
         </span>
-        {!compact && <span>训练 +{data.trainingBonus}%</span>}
-        {data.rankGainIncreased && <b className="uaf-ok">竞技 +3</b>}
+        {!compact && (
+          <span className="uaf-pill">训练 +{data.trainingBonus}%</span>
+        )}
+        {data.rankGainIncreased && <b className="uaf-pill uaf-pill-ok">竞技 +3</b>}
       </div>
       <div className="uaf-grid">
         {!compact && (
@@ -215,12 +222,19 @@ export default function UafStatus({
           const sum = ids.reduce((n, id) => n + (data.ranks[id] ?? 0), 0);
           const remaining = data.buffs[index];
           const next = Math.min(500, 50 * (Math.floor(sum / 50) + 1));
+          const progressPct =
+            sum >= 500 ? 100 : Math.round(((sum % 50) / 50) * 100);
           return (
-            <div key={name} className="uaf-row" data-color={color}>
+            <div
+              key={name}
+              className="uaf-row"
+              data-color={color}
+              style={{ '--heat-pct': `${progressPct}%` } as CSSProperties}
+            >
               <div className="uaf-heat" title={effect}>
                 <img src={getUafStanceIconPath(color)} alt="" />
                 <b>{name}</b>
-                {remaining > 0 && <strong>{remaining} 次</strong>}
+                {remaining > 0 && <strong>{remaining}次</strong>}
               </div>
               {!compact &&
                 ids.map((id) => {
@@ -241,7 +255,7 @@ export default function UafStatus({
                       data-active={
                         (onBoard && (!selected || gain > 0)) || undefined
                       }
-                      title={`${UAF_SPORT_NAMES[id]} · ${attributes[uafTarget(id) - 1]}${gap > 0 ? ` · 还差 ${gap} 级` : ''}`}
+                      title={`${UAF_SPORT_NAMES[id]} · ${attributes[uafTarget(id) - 1]}${gap > 0 ? ` · 差 ${gap}` : ''}`}
                     >
                       <img
                         src={getUafSportIconPath(id)}
@@ -262,34 +276,41 @@ export default function UafStatus({
                   </>
                 )}
               </div>
+              {compact && (
+                <span className="uaf-heat-bar" aria-hidden="true">
+                  <i style={{ width: `${progressPct}%` }} />
+                </span>
+              )}
             </div>
           );
         })}
       </div>
-      {!compact && (
+      {!compact && data.competitions.length > 0 && (
         <div className="uaf-caption">
-          <span>彩色格为本回合项目，绿色数字为竞技等级提升</span>
           {data.competitions.map((item) => (
-            <span key={item.type}>
-              {UAF_MEETS[item.type - 1]?.name} {item.wins.length} 胜
+            <span key={item.type} className="uaf-pill">
+              {UAF_MEETS[item.type - 1]?.name} <b>{item.wins.length}</b> 胜
             </span>
           ))}
         </div>
       )}
       {!compact && showAI && (action || error || busy) && (
         <div className="uaf-recommend" role="status">
-          <Bot size={17} />
+          <Bot size={16} />
           {error ||
             (busy && !refining
-              ? '正在计算推荐…'
+              ? '计算推荐中…'
               : action && (
                   <>
                     <b>推荐 · {action.label}</b>
-                    <span>预计 {Math.round(action.scoreMean)} 分</span>
+                    {result?.options?.uafSearchMode === 'policy' && (
+                      <span>模型直推</span>
+                    )}
+                    <span>{Math.round(action.scoreMean)} 分</span>
                     <UafAdvice action={action} stats={info.stats} />
                     {result?.searchStats?.maxDepth != null && (
                       <span
-                        title={`共推演 ${result.searchStats.simulations} 次，其中 ${result.searchStats.terminal ?? 0} 次到达终局`}
+                        title={`推演 ${result.searchStats.simulations} 次 · 终局 ${result.searchStats.terminal ?? 0} 次`}
                       >
                         最深 {result.searchStats.maxDepth} 回合
                       </span>

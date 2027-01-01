@@ -31,15 +31,17 @@ describe('event detail gain formatting', () => {
     );
     expect(first.options[0].gainList[0]).toContain('速度提升[5]');
     expect(first.options[0].gainList[1]).toContain('速度提升[15]');
-    expect(first.panelNotice).toContain('游戏内点「i」');
+    expect(first.panelNotice).toContain('点「i」读收益');
+    expect(first.needsInGameInspect).toBe(true);
     expect(first.options[0].recommended).toBe(false);
-    expect(second.panelNotice).toContain('推荐第 1 项');
+    expect(second.panelNotice).toContain('推荐 #1');
+    expect(second.recommendedChoice).toBe(1);
     expect(second.options[0].recommended).toBe(true);
     const [missing] = buildEventDetailRows(
       [{ ...event, eventId: 999161001 }],
       {},
     );
-    expect(missing.options[0].gainList).toEqual(['本地暂无收益资料']);
+    expect(missing.options[0].gainList).toEqual(['暂无收益']);
     const [updated] = buildEventDetailRows(
       [
         {
@@ -53,7 +55,8 @@ describe('event detail gain formatting', () => {
       {},
     );
     expect(updated.options[0].gainList).toEqual(['体力提升[31]']);
-    expect(updated.panelNotice).toContain('已识别');
+    expect(updated.rewardsDetected).toBe(true);
+    expect(updated.needsInGameInspect).toBe(false);
   });
 
   it('aggregates numeric variants with the same result structure', () => {

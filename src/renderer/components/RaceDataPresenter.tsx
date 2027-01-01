@@ -51,7 +51,7 @@ import AssetIcon from './trainingHistory/AssetIcon';
 import { UMDB } from '../utils/umdb';
 import { UI_FONT_FAMILY } from '../utils/typography';
 
-const unknownCharaTag = 'Unknown Chara / Mob';
+const unknownCharaTag = '未知角色 / 路人';
 const supportedRaceDataVersion = 100000002;
 
 // 类型定义保持不变
@@ -452,6 +452,27 @@ type RaceDataPresenterState = {
   diffGraphUseDistanceAsXAxis: boolean;
 };
 
+function defaultWinnerFrameOrder(raceData: RaceSimulateData) {
+  const winnerIndex = raceData.horseResult.findIndex(
+    (result) => (result.finishOrder ?? Number.MAX_SAFE_INTEGER) === 0,
+  );
+  if (winnerIndex >= 0) return winnerIndex;
+  return raceData.horseResult.length > 0 ? 0 : undefined;
+}
+
+function finishRankBadgeClass(finishOrder: number) {
+  if (finishOrder === 1) {
+    return 'bg-amber-100 text-amber-900 ring-1 ring-amber-300/80';
+  }
+  if (finishOrder === 2) {
+    return 'bg-slate-200 text-slate-800 ring-1 ring-slate-300';
+  }
+  if (finishOrder === 3) {
+    return 'bg-orange-100 text-orange-900 ring-1 ring-orange-200';
+  }
+  return 'bg-slate-100 text-slate-600';
+}
+
 class RaceDataPresenter extends React.PureComponent<
   RaceDataPresenterProps,
   RaceDataPresenterState
@@ -535,7 +556,7 @@ class RaceDataPresenter extends React.PureComponent<
     super(props);
     this.state = {
       activeTab: 'summary',
-      selectedCharaFrameOrder: undefined,
+      selectedCharaFrameOrder: defaultWinnerFrameOrder(props.raceData),
       showSkills: true,
       showTargetedSkills: true,
       showBlocks: true,
@@ -543,6 +564,53 @@ class RaceDataPresenter extends React.PureComponent<
       showOtherRaceEvents: true,
       diffGraphUseDistanceAsXAxis: true,
     };
+  }
+
+  componentDidUpdate(prevProps: RaceDataPresenterProps) {
+    if (prevProps.raceData !== this.props.raceData) {
+      this.setState({
+        selectedCharaFrameOrder: defaultWinnerFrameOrder(this.props.raceData),
+      });
+    }
+  }
+
+  renderAxisModeSwitch() {
+    return (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="group"
+          aria-label="横轴单位"
+          className="inline-flex rounded-xl bg-slate-200/70 p-1"
+        >
+          <button
+            type="button"
+            aria-pressed={this.state.diffGraphUseDistanceAsXAxis}
+            onClick={() => this.setState({ diffGraphUseDistanceAsXAxis: true })}
+            className={`rounded-lg px-3 py-1 text-caption font-semibold transition-colors ${
+              this.state.diffGraphUseDistanceAsXAxis
+                ? 'bg-white text-emerald-800 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            按基准距离 (m)
+          </button>
+          <button
+            type="button"
+            aria-pressed={!this.state.diffGraphUseDistanceAsXAxis}
+            onClick={() =>
+              this.setState({ diffGraphUseDistanceAsXAxis: false })
+            }
+            className={`rounded-lg px-3 py-1 text-caption font-semibold transition-colors ${
+              !this.state.diffGraphUseDistanceAsXAxis
+                ? 'bg-white text-emerald-800 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            按时间 (s)
+          </button>
+        </div>
+      </div>
+    );
   }
 
   renderStatCell(
@@ -560,13 +628,13 @@ class RaceDataPresenter extends React.PureComponent<
 
     return (
       <div
-        className="cursor-help py-1 text-center"
+        className="cursor-help py-0.5 text-right tabular-nums"
         title={tooltipLines.join('\n')}
       >
-        <div className="font-mono tabular-nums text-base font-semibold text-gray-900">
+        <div className="font-mono text-data font-semibold text-slate-900">
           {rawValue}
         </div>
-        <div className="text-caption font-medium text-blue-600">
+        <div className="text-caption font-medium text-emerald-700">
           {formatStatValue(adjustedStats.adjusted[statKey])}
         </div>
       </div>
@@ -618,7 +686,10 @@ class RaceDataPresenter extends React.PureComponent<
 
   displayNames = memoize((raceHorseInfo: any[], raceData: RaceSimulateData) => {
     const nameFromRaceHorseInfo: Record<number, string> = {};
-    if (raceHorseInfo && raceHorseInfo.length === raceData.horseResult.length) {
+    if (
+      Array.isArray(raceHorseInfo) &&
+      raceHorseInfo.length === raceData.horseResult.length
+    ) {
       raceHorseInfo.forEach((d: any, index: number) => {
         const trainedCharaData = fromRaceHorseData(d, UMDB.skills);
         const frameOrder = this.resolveFrameOrder(d, index);
@@ -651,6 +722,7 @@ class RaceDataPresenter extends React.PureComponent<
 
   telemetryIconPathByFrameOrder = memoize((raceHorseInfo: any[]) => {
     const iconPathByFrameOrder: Record<number, string | undefined> = {};
+    if (!Array.isArray(raceHorseInfo)) return iconPathByFrameOrder;
 
     raceHorseInfo.forEach((data: any, index: number) => {
       const frameOrder = this.resolveFrameOrder(data, index);
@@ -691,7 +763,18 @@ class RaceDataPresenter extends React.PureComponent<
   renderGraphs() {
     const raceHorseInfo = this.props.raceHorseInfo;
     const raceData = this.props.raceData;
-    const frameOrder = this.state.selectedCharaFrameOrder!;
+    const frameOrder = this.state.selectedCharaFrameOrder;
+    if (
+      frameOrder == null ||
+      !raceData.frame?.length ||
+      !raceData.horseResult?.[frameOrder]
+    ) {
+      return (
+        <div className="uma-task-card py-12 text-center text-data text-slate-500">
+          当前比赛暂无可用的单马帧数据
+        </div>
+      );
+    }
     const displayNames = this.displayNames(raceHorseInfo, raceData);
 
     const skillPlotLines = filterCharaSkills(raceData, frameOrder).map(
@@ -721,7 +804,7 @@ class RaceDataPresenter extends React.PureComponent<
       (event) =>
         ({
           xAxis: event.frameTime,
-          name: `${this.props.umdb.skillName(event.param[1])} by ${displayNames[event.param[0]]}`,
+          name: `${this.props.umdb.skillName(event.param[1])}（来自 ${displayNames[event.param[0]]}）`,
           label: { show: true, position: 'insideStartBottom' },
           lineStyle: { color: 'rgba(255, 0, 0, 0.6)' },
           emphasis: {
@@ -773,9 +856,9 @@ class RaceDataPresenter extends React.PureComponent<
     ): MarkArea2DDataItemOption {
       return [
         {
-          name: `Blocked by ${displayNames[blockedByIndex]}`,
+          name: `阻挡 · ${displayNames[blockedByIndex]}`,
           xAxis: from,
-          itemStyle: { color: 'rgba(255, 0, 0, 0.1)' },
+          itemStyle: { color: 'rgba(225, 29, 72, 0.1)' },
         },
         { xAxis: to },
       ];
@@ -787,9 +870,9 @@ class RaceDataPresenter extends React.PureComponent<
     ): MarkArea2DDataItemOption {
       return [
         {
-          name: `Temptation ${RaceSimulateHorseFrameData_TemptationMode[mode] ?? mode}`,
+          name: `焦躁 ${RaceSimulateHorseFrameData_TemptationMode[mode] ?? mode}`,
           xAxis: from,
-          itemStyle: { color: 'rgba(255, 255, 0, 0.1)' },
+          itemStyle: { color: 'rgba(245, 158, 11, 0.14)' },
         },
         { xAxis: to },
       ];
@@ -882,15 +965,15 @@ class RaceDataPresenter extends React.PureComponent<
     const plotLines: MarkLine1DDataItemOption[] = [
       {
         xAxis: raceData.horseResult[frameOrder!].finishTimeRaw,
-        name: 'Goal in',
-        lineStyle: { color: '#666', type: [8, 3, 1, 3] },
+        name: '完赛',
+        lineStyle: { color: '#dc2626', type: [8, 3, 1, 3] },
       },
     ];
     if (lastSpurtStartDistance > 0) {
       plotLines.push({
         xAxis: lastSpurtStartTime,
-        name: 'Last Spurt',
-        lineStyle: { color: '#666', type: [8, 3] },
+        name: '终盘冲刺',
+        lineStyle: { color: '#0f766e', type: [8, 3] },
       });
     }
 
@@ -899,8 +982,9 @@ class RaceDataPresenter extends React.PureComponent<
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       xAxis: [
         {
-          name: 'Time',
+          name: '时间 (s)',
           nameLocation: 'middle',
+          nameGap: 26,
           type: 'value',
           min: 'dataMin',
           max: 'dataMax',
@@ -917,7 +1001,7 @@ class RaceDataPresenter extends React.PureComponent<
       legend: { show: true },
       series: [
         {
-          name: 'Speed',
+          name: '速度',
           data: raceData.frame.map((frame) => [
             frame.time,
             frame.horseFrame[frameOrder!].speed,
@@ -946,7 +1030,7 @@ class RaceDataPresenter extends React.PureComponent<
           },
         },
         {
-          name: 'HP',
+          name: '体力',
           data: raceData.frame.map((frame) => [
             frame.time,
             frame.horseFrame[frameOrder!].hp,
@@ -957,7 +1041,7 @@ class RaceDataPresenter extends React.PureComponent<
         {
           xAxisIndex: 1,
           yAxisIndex: 1,
-          name: 'ΔSpeed',
+          name: '速度变化',
           data: deltaSpeed,
           type: 'line',
           smooth: true,
@@ -965,7 +1049,7 @@ class RaceDataPresenter extends React.PureComponent<
         {
           xAxisIndex: 1,
           yAxisIndex: 1,
-          name: 'ΔHP',
+          name: '体力变化',
           data: deltaHp,
           type: 'line',
           smooth: true,
@@ -976,8 +1060,7 @@ class RaceDataPresenter extends React.PureComponent<
     };
 
     return (
-      <div className="mt-4 bg-white p-4 rounded shadow border border-gray-200">
-        <div className="mb-5">{this.renderCourseProfile()}</div>
+      <div className="uma-task-card p-4">
         <EChartsReactCore
           echarts={echarts}
           option={{
@@ -985,7 +1068,7 @@ class RaceDataPresenter extends React.PureComponent<
             textStyle: { fontFamily: UI_FONT_FAMILY },
             animation: false,
           }}
-          style={{ height: '700px' }}
+          style={{ height: '660px' }}
         />
       </div>
     );
@@ -1017,59 +1100,64 @@ class RaceDataPresenter extends React.PureComponent<
     });
 
     if (data.length === 0)
-      return <div className="p-4 text-gray-500">No events recorded.</div>;
+      return (
+        <div className="uma-task-card py-12 text-center text-data text-slate-500">
+          本场无特殊比赛事件
+        </div>
+      );
 
-    // Remove FoldCard, just return div
     return (
-      <div className="overflow-x-auto rounded-lg border border-gray-200 mt-4">
-        <table className="min-w-full tabular-nums divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th
-                scope="col"
-                className="px-6 py-3 text-left text-caption font-medium text-gray-500 uppercase tracking-normal"
-              >
-                Time
-              </th>
-              <th
-                scope="col"
-                className="px-6 py-3 text-left text-caption font-medium text-gray-500 uppercase tracking-normal"
-              >
-                Type
-              </th>
-              <th
-                scope="col"
-                className="px-6 py-3 text-left text-caption font-medium text-gray-500 uppercase tracking-normal"
-              >
-                Charas
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {data.map((row) => (
-              <tr key={row.time} className="hover:bg-gray-50">
-                <td className="px-6 py-4 whitespace-nowrap text-data text-gray-500">
-                  {row.time}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-data text-gray-900">
-                  {row.type}
-                </td>
-                <td className="px-6 py-4 text-data text-gray-500">
-                  {row.charas.map((c, idx) => (
-                    <div key={idx}>{c.displayName}</div>
-                  ))}
-                </td>
+      <div className="uma-task-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200/80 tabular-nums">
+            <thead className="bg-slate-50/90 text-caption text-slate-500">
+              <tr>
+                <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                  时间 (s)
+                </th>
+                <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                  事件类型
+                </th>
+                <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                  涉及马娘
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {data.map((row) => (
+                <tr key={row.time} className="hover:bg-slate-50/80">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-label font-semibold text-slate-700">
+                    {row.time.toFixed(2)}s
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-label">
+                    <span className="inline-flex rounded-md border border-teal-200/80 bg-teal-50 px-2 py-0.5 text-caption font-semibold text-teal-800">
+                      {row.type}
+                    </span>
+                  </td>
+                  <td className="space-y-1 px-4 py-3 text-label text-slate-700">
+                    {row.charas.map((c, idx) => (
+                      <div key={idx}>{c.displayName}</div>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }
 
   renderCharaList() {
-    if (!this.props.raceHorseInfo || this.props.raceHorseInfo.length === 0) {
-      return undefined;
+    if (
+      !Array.isArray(this.props.raceHorseInfo) ||
+      this.props.raceHorseInfo.length === 0
+    ) {
+      return (
+        <div className="uma-task-card py-12 text-center text-data text-slate-500">
+          当前记录缺少出赛马娘明细
+        </div>
+      );
     }
 
     const raceInstanceId = this.props.raceMetaInfo?.race_instance_id;
@@ -1136,186 +1224,205 @@ class RaceDataPresenter extends React.PureComponent<
       })
       .sort((a, b) => a.finishOrder - b.finishOrder);
 
-    // Remove FoldCard, just return the table wrapper
     return (
-      <div className="mt-4">
-        <div className="mb-3 rounded-lg border border-blue-100 bg-blue-50/70 px-4 py-3 text-caption text-gray-700">
-          当前赛道门槛属性：
-          <span className="font-medium">{speedCourseText}</span>
+      <div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-caption text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1">
+              <span className="text-slate-500">赛道门槛属性</span>
+              <strong className="font-semibold text-slate-900">
+                {speedCourseText}
+              </strong>
+            </span>
+            <span className="rounded-lg bg-slate-100 px-2 py-1 text-slate-500">
+              属性下行为折算实效，悬停看计算明细
+            </span>
+          </div>
+          <span className="tabular-nums text-slate-500">
+            共 {rows.length} 匹出赛
+          </span>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-gray-200 shadow-sm">
-          <table className="min-w-full tabular-nums divide-y divide-gray-200 text-data">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-3 py-3 text-left font-medium text-gray-500 uppercase">
-                  名次
-                </th>
-                <th className="px-3 py-3 text-left font-medium text-gray-500 uppercase">
-                  马号
-                </th>
-                <th className="px-3 py-3 text-left font-medium text-gray-500 uppercase">
-                  角色
-                </th>
-                <th className="px-3 py-3 text-left font-medium text-gray-500 uppercase">
-                  训练者
-                </th>
-                <th className="px-3 py-3 text-left font-medium text-gray-500 uppercase">
-                  Time
-                </th>
-                <th className="px-2 py-3 text-left font-medium text-gray-500 uppercase">
-                  剩余HP
-                </th>
-                <th className="px-3 py-3 text-left font-medium text-gray-500 uppercase">
-                  状态
-                </th>
-                <th className="px-3 py-3 text-left font-medium text-gray-500 uppercase">
-                  人气
-                </th>
-                <th className="px-2 py-3 text-left font-medium text-gray-500 uppercase">
-                  评分
-                </th>
-                <th className="px-2 py-3 text-left font-medium text-gray-500 uppercase">
-                  速
-                </th>
-                <th className="px-2 py-3 text-left font-medium text-gray-500 uppercase">
-                  耐
-                </th>
-                <th className="px-2 py-3 text-left font-medium text-gray-500 uppercase">
-                  力
-                </th>
-                <th className="px-2 py-3 text-left font-medium text-gray-500 uppercase">
-                  根
-                </th>
-                <th className="px-2 py-3 text-left font-medium text-gray-500 uppercase">
-                  智
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {rows.map((row, idx) => (
-                <tr key={idx} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-3 py-2 font-medium text-gray-900">
-                    {row.finishOrder}
-                  </td>
-                  <td className="px-3 py-2 text-gray-500">{row.frameOrder}</td>
-                  <td className="px-3 py-2 text-gray-900">
-                    {row.chara ? (
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="h-10 w-10 flex-none">
-                          {row.iconPath ? (
-                            <AssetIcon
-                              path={row.iconPath}
-                              alt={row.chara.name}
-                              className="h-full w-full object-contain"
-                            />
-                          ) : (
-                            <div className="h-full w-full rounded-full bg-gray-200" />
+        <div className="uma-task-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200/80 text-label tabular-nums">
+              <thead className="bg-slate-50/90 text-caption text-slate-500">
+                <tr>
+                  <th className="px-3 py-2.5 text-left font-medium">名次</th>
+                  <th className="px-2.5 py-2.5 text-center font-medium">
+                    马号
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium">角色</th>
+                  <th className="px-3 py-2.5 text-left font-medium">训练员</th>
+                  <th className="px-3 py-2.5 text-right font-medium">
+                    完赛时间
+                  </th>
+                  <th className="px-2.5 py-2.5 text-right font-medium">
+                    剩余体力
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium">
+                    跑法 / 干劲
+                  </th>
+                  <th className="px-2.5 py-2.5 text-left font-medium">人气</th>
+                  <th className="px-2.5 py-2.5 text-right font-medium">评分</th>
+                  <th className="px-2.5 py-2.5 text-right font-medium text-sky-700">
+                    速
+                  </th>
+                  <th className="px-2.5 py-2.5 text-right font-medium text-rose-700">
+                    耐
+                  </th>
+                  <th className="px-2.5 py-2.5 text-right font-medium text-amber-700">
+                    力
+                  </th>
+                  <th className="px-2.5 py-2.5 text-right font-medium text-pink-700">
+                    根
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-medium text-emerald-700">
+                    智
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {rows.map((row, idx) => {
+                  const rankBadgeClass = finishRankBadgeClass(row.finishOrder);
+                  return (
+                    <tr
+                      key={idx}
+                      className="transition-colors hover:bg-slate-50/80"
+                    >
+                      <td className="px-3 py-2">
+                        <span
+                          className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-caption font-bold ${rankBadgeClass}`}
+                        >
+                          {row.finishOrder}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-2 text-center font-medium text-slate-500">
+                        {row.frameOrder}
+                      </td>
+                      <td className="px-3 py-2 text-slate-900">
+                        {row.chara ? (
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex h-10 w-10 flex-none items-center justify-center">
+                              {row.iconPath ? (
+                                <AssetIcon
+                                  path={row.iconPath}
+                                  alt={row.chara.name ?? ''}
+                                  className="h-full w-full object-contain"
+                                />
+                              ) : (
+                                <div className="h-8 w-8 rounded-full bg-slate-200" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold text-slate-900">
+                                {row.chara.name}
+                              </div>
+                              <div className="truncate text-caption text-slate-500">
+                                {
+                                  this.props.umdb.cards[row.trainedChara.cardId]
+                                    ?.name
+                                }
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="italic text-slate-400">
+                            {unknownCharaTag}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-slate-600">
+                        {row.trainedChara.viewerId
+                          ? row.trainedChara.viewerName
+                          : '-'}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <div className="font-mono font-semibold text-slate-800">
+                          {UMDatabaseUtils.formatTime(
+                            row.horseResultData.finishTime!,
                           )}
                         </div>
-                        <div className="min-w-0">
-                          <div className="truncate font-medium">
-                            {row.chara.name}
-                          </div>
-                          <div className="truncate text-caption text-gray-500">
-                            {
-                              this.props.umdb.cards[row.trainedChara.cardId]
-                                ?.name
-                            }
-                          </div>
+                        <div className="font-mono text-caption text-slate-400">
+                          {UMDatabaseUtils.formatTime(
+                            row.horseResultData.finishTimeRaw!,
+                          )}
                         </div>
-                      </div>
-                    ) : (
-                      <span className="text-gray-400 italic">
-                        {unknownCharaTag}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-gray-600">
-                    {row.trainedChara.viewerId
-                      ? row.trainedChara.viewerName
-                      : '-'}
-                  </td>
-                  <td className="px-3 py-2 text-gray-600">
-                    <div className="font-mono tabular-nums">
-                      {UMDatabaseUtils.formatTime(
-                        row.horseResultData.finishTime!,
-                      )}
-                    </div>
-                    <div className="text-caption text-gray-400 font-mono tabular-nums">
-                      {UMDatabaseUtils.formatTime(
-                        row.horseResultData.finishTimeRaw!,
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-2 py-2 text-center text-gray-600 font-mono tabular-nums">
-                    {Math.round(row.finalHp)}
-                  </td>
-                  <td className="px-3 py-2 text-gray-600">
-                    <div>
-                      {runningStyleLabel(
-                        row.horseResultData,
-                        row.activatedSkills,
-                      )}
-                    </div>
-                    <div className="text-caption text-gray-500">
-                      {UMDatabaseUtils.motivationLabels[row.motivation]}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-gray-600">
-                    <span className="font-medium mr-1">{row.popularity}</span>
-                    <span className="text-caption text-gray-400">
-                      {row.popularityMarks
-                        .map(UMDatabaseUtils.getPopularityMark)
-                        .join(', ')}
-                    </span>
-                  </td>
-                  <td className="px-2 py-2 text-center text-gray-600">
-                    {row.trainedChara.rankScore}
-                  </td>
-                  <td className="px-2 py-2 text-gray-600">
-                    {this.renderStatCell(
-                      row.trainedChara.speed,
-                      row.adjustedStats,
-                      'speed',
-                      `赛道加成 ${(row.adjustedStats.speedCourseBonus * 100).toFixed(0)}% / 场地修正 ${row.adjustedStats.speedGroundAdjustment}`,
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-gray-600">
-                    {this.renderStatCell(
-                      row.trainedChara.stamina,
-                      row.adjustedStats,
-                      'stamina',
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-gray-600">
-                    {this.renderStatCell(
-                      row.trainedChara.pow,
-                      row.adjustedStats,
-                      'pow',
-                      `场 ${row.adjustedStats.powerGroundAdjustment}`,
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-gray-600">
-                    {this.renderStatCell(
-                      row.trainedChara.guts,
-                      row.adjustedStats,
-                      'guts',
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-gray-600">
-                    {this.renderStatCell(
-                      row.trainedChara.wiz,
-                      row.adjustedStats,
-                      'wiz',
-                      `跑法 x${formatStatValue(
-                        row.adjustedStats.runningStyleCoefficient,
-                      )}`,
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-mono font-medium text-slate-700">
+                        {Math.round(row.finalHp)}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-caption font-medium text-slate-700">
+                            {runningStyleLabel(
+                              row.horseResultData,
+                              row.activatedSkills,
+                            )}
+                          </span>
+                          <span className="text-caption text-slate-500">
+                            {UMDatabaseUtils.motivationLabels[row.motivation]}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-2.5 py-2 text-slate-600">
+                        <span className="mr-1 font-semibold text-slate-800">
+                          {row.popularity}
+                        </span>
+                        <span className="text-caption text-slate-400">
+                          {row.popularityMarks
+                            .map(UMDatabaseUtils.getPopularityMark)
+                            .join(' ')}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-mono font-medium text-slate-700">
+                        {row.trainedChara.rankScore}
+                      </td>
+                      <td className="px-2.5 py-2">
+                        {this.renderStatCell(
+                          row.trainedChara.speed,
+                          row.adjustedStats,
+                          'speed',
+                          `赛道加成 ${(row.adjustedStats.speedCourseBonus * 100).toFixed(0)}% / 场地修正 ${row.adjustedStats.speedGroundAdjustment}`,
+                        )}
+                      </td>
+                      <td className="px-2.5 py-2">
+                        {this.renderStatCell(
+                          row.trainedChara.stamina,
+                          row.adjustedStats,
+                          'stamina',
+                        )}
+                      </td>
+                      <td className="px-2.5 py-2">
+                        {this.renderStatCell(
+                          row.trainedChara.pow,
+                          row.adjustedStats,
+                          'pow',
+                          `场 ${row.adjustedStats.powerGroundAdjustment}`,
+                        )}
+                      </td>
+                      <td className="px-2.5 py-2">
+                        {this.renderStatCell(
+                          row.trainedChara.guts,
+                          row.adjustedStats,
+                          'guts',
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {this.renderStatCell(
+                          row.trainedChara.wiz,
+                          row.adjustedStats,
+                          'wiz',
+                          `跑法 x${formatStatValue(
+                            row.adjustedStats.runningStyleCoefficient,
+                          )}`,
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     );
@@ -1349,39 +1456,26 @@ class RaceDataPresenter extends React.PureComponent<
 
     const options: ECOption = {
       xAxis: {
-        name: this.state.diffGraphUseDistanceAsXAxis ? 'Base Distance' : 'Time',
+        name: this.state.diffGraphUseDistanceAsXAxis
+          ? '基准距离 (m)'
+          : '时间 (s)',
         nameLocation: 'middle',
+        nameGap: 26,
         type: 'value',
         min: 'dataMin',
         max: 'dataMax',
       },
-      yAxis: { type: 'value' },
+      yAxis: { type: 'value', name: '相对距离差 (m)' },
       legend: { show: true, type: 'scroll' },
       series: _.values(series),
       tooltip: { trigger: 'axis' },
       dataZoom: { type: 'slider' },
     };
 
-    // Remove FoldCard
     return (
-      <div className="mt-4">
-        <div className="flex items-center mb-2">
-          <label className="inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              className="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
-              checked={this.state.diffGraphUseDistanceAsXAxis}
-              onChange={(e) =>
-                this.setState({ diffGraphUseDistanceAsXAxis: e.target.checked })
-              }
-            />
-            <span className="ml-2 text-data text-gray-700">
-              Use Base Distance as X Axis
-            </span>
-          </label>
-        </div>
-        <div className="w-full bg-white p-4 rounded shadow border border-gray-200">
-          <div className="mb-5">{this.renderCourseProfile()}</div>
+      <div>
+        {this.renderAxisModeSwitch()}
+        <div className="uma-task-card w-full p-4">
           <EChartsReactCore
             echarts={echarts}
             option={{
@@ -1389,7 +1483,7 @@ class RaceDataPresenter extends React.PureComponent<
               textStyle: { fontFamily: UI_FONT_FAMILY },
               animation: false,
             }}
-            style={{ height: '400px' }}
+            style={{ height: '440px' }}
           />
         </div>
       </div>
@@ -1424,13 +1518,16 @@ class RaceDataPresenter extends React.PureComponent<
 
     const options: ECOption = {
       xAxis: {
-        name: this.state.diffGraphUseDistanceAsXAxis ? 'Base Distance' : 'Time',
+        name: this.state.diffGraphUseDistanceAsXAxis
+          ? '基准距离 (m)'
+          : '时间 (s)',
         nameLocation: 'middle',
+        nameGap: 26,
         type: 'value',
         min: 'dataMin',
         max: 'dataMax',
       },
-      yAxis: { type: 'value', name: 'Speed', scale: true },
+      yAxis: { type: 'value', name: '速度 (m/s)', scale: true },
       legend: { show: true, type: 'scroll' },
       series: _.values(series),
       tooltip: {
@@ -1441,24 +1538,9 @@ class RaceDataPresenter extends React.PureComponent<
     };
 
     return (
-      <div className="mt-4">
-        <div className="flex items-center mb-2">
-          <label className="inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              className="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
-              checked={this.state.diffGraphUseDistanceAsXAxis}
-              onChange={(e) =>
-                this.setState({ diffGraphUseDistanceAsXAxis: e.target.checked })
-              }
-            />
-            <span className="ml-2 text-data text-gray-700">
-              Use Base Distance as X Axis
-            </span>
-          </label>
-        </div>
-        <div className="bg-white p-4 rounded shadow border border-gray-200">
-          <div className="mb-5">{this.renderCourseProfile()}</div>
+      <div>
+        {this.renderAxisModeSwitch()}
+        <div className="uma-task-card p-4">
           <EChartsReactCore
             echarts={echarts}
             option={{
@@ -1466,7 +1548,7 @@ class RaceDataPresenter extends React.PureComponent<
               textStyle: { fontFamily: UI_FONT_FAMILY },
               animation: false,
             }}
-            style={{ height: '400px' }}
+            style={{ height: '440px' }}
           />
         </div>
       </div>
@@ -1501,13 +1583,16 @@ class RaceDataPresenter extends React.PureComponent<
 
     const options: ECOption = {
       xAxis: {
-        name: this.state.diffGraphUseDistanceAsXAxis ? 'Base Distance' : 'Time',
+        name: this.state.diffGraphUseDistanceAsXAxis
+          ? '基准距离 (m)'
+          : '时间 (s)',
         nameLocation: 'middle',
+        nameGap: 26,
         type: 'value',
         min: 'dataMin',
         max: 'dataMax',
       },
-      yAxis: { type: 'value', name: 'HP' },
+      yAxis: { type: 'value', name: '体力 (HP)' },
       legend: { show: true, type: 'scroll' },
       series: _.values(series),
       tooltip: {
@@ -1518,24 +1603,9 @@ class RaceDataPresenter extends React.PureComponent<
     };
 
     return (
-      <div className="mt-4">
-        <div className="flex items-center mb-2">
-          <label className="inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              className="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
-              checked={this.state.diffGraphUseDistanceAsXAxis}
-              onChange={(e) =>
-                this.setState({ diffGraphUseDistanceAsXAxis: e.target.checked })
-              }
-            />
-            <span className="ml-2 text-data text-gray-700">
-              Use Base Distance as X Axis
-            </span>
-          </label>
-        </div>
-        <div className="bg-white p-4 rounded shadow border border-gray-200">
-          <div className="mb-5">{this.renderCourseProfile()}</div>
+      <div>
+        {this.renderAxisModeSwitch()}
+        <div className="uma-task-card p-4">
           <EChartsReactCore
             echarts={echarts}
             option={{
@@ -1543,7 +1613,7 @@ class RaceDataPresenter extends React.PureComponent<
               textStyle: { fontFamily: UI_FONT_FAMILY },
               animation: false,
             }}
-            style={{ height: '400px' }}
+            style={{ height: '440px' }}
           />
         </div>
       </div>
@@ -1551,31 +1621,38 @@ class RaceDataPresenter extends React.PureComponent<
   }
 
   renderDetailAnalysis() {
-    return (
-      <div className="mt-4 space-y-4">
-        {this.renderCourseProfile()}
+    const toggleItems = [
+      { label: '自身技能', key: 'showSkills' as const },
+      { label: '受击技能', key: 'showTargetedSkills' as const },
+      { label: '前方阻挡', key: 'showBlocks' as const },
+      { label: '焦躁状态', key: 'showTemptationMode' as const },
+      { label: '赛道事件', key: 'showOtherRaceEvents' as const },
+    ];
 
-        <div className="bg-white p-6 rounded-lg shadow-md border border-gray-200">
-          <h3 className="text-section font-semibold text-gray-900 mb-4">
-            Detailed Analysis Controls
-          </h3>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-data font-medium text-gray-700 mb-1">
-                Select Chara to View Detail
+    return (
+      <div className="space-y-4">
+        <div className="uma-task-card p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+              <label
+                htmlFor="detail-analysis-chara"
+                className="shrink-0 text-label font-semibold text-slate-700"
+              >
+                目标马娘
               </label>
               <select
-                className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-data rounded-md border"
+                id="detail-analysis-chara"
+                className="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-label font-medium text-slate-800 focus:border-emerald-400 focus:bg-white lg:max-w-md"
                 onChange={(e) =>
                   this.setState({
                     selectedCharaFrameOrder: e.target.value
-                      ? parseInt(e.target.value)
+                      ? parseInt(e.target.value, 10)
                       : undefined,
                   })
                 }
                 value={this.state.selectedCharaFrameOrder ?? ''}
               >
-                <option value="">-</option>
+                <option value="">请选择马娘</option>
                 {Object.entries(
                   this.displayNames(
                     this.props.raceHorseInfo,
@@ -1589,33 +1666,29 @@ class RaceDataPresenter extends React.PureComponent<
               </select>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[
-                { label: 'Show Skills', key: 'showSkills' },
-                { label: 'Show Targeted Skills', key: 'showTargetedSkills' },
-                { label: 'Show Blocks', key: 'showBlocks' },
-                { label: 'Show Temptation Mode', key: 'showTemptationMode' },
-                {
-                  label: `Show Other Events (${Array.from(otherRaceEventLabels.values()).slice(0, 2).join(', ')}...)`,
-                  key: 'showOtherRaceEvents',
-                },
-              ].map((item) => (
-                <label key={item.key} className="inline-flex items-center">
-                  <input
-                    type="checkbox"
-                    className="rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 h-4 w-4"
-                    // @ts-ignore
-                    checked={this.state[item.key]}
-                    onChange={(e) =>
-                      // @ts-ignore
-                      this.setState({ [item.key]: e.target.checked })
+            <div className="flex flex-wrap items-center gap-1.5">
+              {toggleItems.map((item) => {
+                const active = this.state[item.key];
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      this.setState({
+                        [item.key]: !active,
+                      } as Pick<RaceDataPresenterState, typeof item.key>)
                     }
-                  />
-                  <span className="ml-2 text-data text-gray-600">
+                    className={`rounded-lg border px-2.5 py-1 text-caption font-semibold transition-colors ${
+                      active
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                        : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                    }`}
+                  >
                     {item.label}
-                  </span>
-                </label>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1623,8 +1696,8 @@ class RaceDataPresenter extends React.PureComponent<
         {this.state.selectedCharaFrameOrder !== undefined ? (
           this.renderGraphs()
         ) : (
-          <div className="text-center py-8 text-gray-500 bg-gray-50 rounded border border-dashed border-gray-300">
-            Please select a character above to view detailed graphs.
+          <div className="uma-task-card py-12 text-center text-data text-slate-500">
+            请在上方选择一匹马娘查看详细曲线
           </div>
         )}
       </div>
@@ -1634,31 +1707,30 @@ class RaceDataPresenter extends React.PureComponent<
   renderTabs() {
     const tabs: { id: TabType; label: string }[] = [
       { id: 'summary', label: '出赛表' },
-      { id: 'diff', label: 'Distance Diff' },
-      { id: 'speed', label: 'Speed' },
-      { id: 'hp', label: 'HP' },
-      { id: 'events', label: 'Race Events' },
-      { id: 'detail_analysis', label: 'Detailed Analysis' },
+      { id: 'diff', label: '距离差' },
+      { id: 'speed', label: '速度曲线' },
+      { id: 'hp', label: '体力曲线' },
+      { id: 'events', label: '比赛事件' },
+      { id: 'detail_analysis', label: '单马分析' },
     ];
 
     return (
-      <div className="border-b border-gray-200">
+      <div className="border-b border-slate-200/80 pb-2.5">
         <nav
-          className="-mb-px flex space-x-8 overflow-x-auto"
-          aria-label="Tabs"
+          className="inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-slate-200/65 p-1"
+          aria-label="比赛详情标签"
         >
           {tabs.map((tab) => (
             <button
               key={tab.id}
+              type="button"
+              aria-pressed={this.state.activeTab === tab.id}
               onClick={() => this.setState({ activeTab: tab.id })}
-              className={`
-                whitespace-nowrap py-4 px-1 border-b-2 font-medium text-data transition-colors duration-150
-                ${
-                  this.state.activeTab === tab.id
-                    ? 'border-indigo-500 text-indigo-600'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                }
-              `}
+              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-label font-semibold transition-colors ${
+                this.state.activeTab === tab.id
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               {tab.label}
             </button>
@@ -1669,42 +1741,22 @@ class RaceDataPresenter extends React.PureComponent<
   }
 
   render() {
+    const raceVersion = this.props.raceData.header?.version ?? 0;
     return (
-      <div className="space-y-6">
-        {this.props.raceData.header!.version! > supportedRaceDataVersion && (
-          <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4">
-            <div className="flex">
-              <div className="flex-shrink-0">
-                <svg
-                  className="h-5 w-5 text-yellow-400"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              </div>
-              <div className="ml-3">
-                <p className="text-data text-yellow-700">
-                  RaceData version {this.props.raceData.header!.version!} higher
-                  than supported version {supportedRaceDataVersion}, use at your
-                  own risk!
-                </p>
-              </div>
-            </div>
+      <div className="space-y-4">
+        {raceVersion > supportedRaceDataVersion && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-label text-amber-900">
+            当前 RaceData 版本（{raceVersion}
+            ）高于已适配版本（{supportedRaceDataVersion}
+            ），部分数据解析可能不完整。
           </div>
         )}
-
-        {this.renderCourseProfile()}
 
         {this.props.showLegacyPage ? (
           <>
             {this.renderTabs()}
 
-            <div className="min-h-[500px]">
+            <div className="min-h-[480px]">
               {this.state.activeTab === 'summary' && this.renderCharaList()}
               {this.state.activeTab === 'diff' &&
                 this.renderGlobalRaceDistanceDiffGraph()}

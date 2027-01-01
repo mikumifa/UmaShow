@@ -26,7 +26,7 @@ Model::Model(const std::filesystem::path& path) : runtime(std::make_unique<Runti
       shape.size() == 2 && shape[0] == -1 ? shape[1] : 0;
   };
   const auto channels = session.GetInputCount() == 1 ? tensorWidth(session.GetInputTypeInfo(0)) : 0;
-  if ((channels != NNINPUT_CHANNELS_V1 && channels != NNINPUT_CHANNELS_V2) ||
+  if ((channels != NNINPUT_CHANNELS_V1 && channels != NNINPUT_CHANNELS_V2 && channels != NNINPUT_CHANNELS_V3) ||
       session.GetOutputCount() != 1 || tensorWidth(session.GetOutputTypeInfo(0)) != NNOUTPUT_CHANNELS_V1)
     throw std::runtime_error("模型与 UmaAi UAF 输入输出不兼容");
   width = static_cast<int>(channels);

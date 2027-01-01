@@ -664,7 +664,7 @@ void Game::getNNInputV2(float* buf, const SearchParam& param) const
       row[7] = 0.05f * (effect.xunLian - card.xunLianBasic);
       row[8] = 0.02f * (effect.ganJing - card.ganJingBasic);
     }
-    const int limit = fiveStatusTarget[t] > 0 ? fiveStatusTarget[t] : fiveStatusLimit[t];
+    const int limit = fiveStatusLimit[t];
     const auto& score = GameConstants::FiveStatusFinalScore;
     const int last = int(size(score)) - 1;
     const int from = clamp<int>(min<int>(fiveStatus[t], limit), 0, last);
@@ -724,4 +724,38 @@ void Game::getNNInputV2(float* buf, const SearchParam& param) const
       row[19] = Action::XiangtanNumCost[xt] * 0.5f;
     }
   }
+}
+
+void Game::getNNInputV3(float* buf, const SearchParam& param) const
+{
+  // Keep the teacher prefix independent of preferences. The V3 head also
+  // sees the discount already incurred, even far beyond the last bracket.
+  getNNInputV2(buf, param);
+  float* x = buf + NNINPUT_CHANNELS_V2;
+  for (int i = 0; i < 5; ++i) {
+    const int raw = fiveStatus[i], target = fiveStatusTarget[i];
+    const float shown = float(displayedStat(raw));
+    x[0] = target != 0;
+    x[1] = target * .001f;
+    x[2] = shown * .001f;
+    x[3] = target ? (target - shown) * .002f : 0.f;
+    x[4] = float(retainedGain(i, raw, 20));
+    x[5] = float((statUtility(raw, 0) - statUtility(raw, target)) / 2000.);
+    x += 6;
+  }
+  x[0] = skillPt * .00025f;
+  // Reserved. Simulated hint equivalents cannot be recovered from a live
+  // snapshot. The whole-career PT rate already includes hint discounts.
+  x[1] = 0.f;
+  x[2] = skillScore * .001f;
+  x[3] = ptScoreRate * .5f;
+  x[4] = getSkillScore() * .0001f;
+  x[5] = x[6] = 0.f;
+  for (int i = 0; i < 6; ++i) {
+    x[5] += events.chainRemaining[i] / 18.f;
+    x[6] += events.singleRemaining[i] / 12.f;
+  }
+  x[7] = events.scenarioEvents * .5f;
+  x[8] = events.friendDeclined;
+  x[9] = events.extraSeen;
 }

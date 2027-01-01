@@ -54,6 +54,10 @@ target_include_directories(UmaShowMonteCarloUAF PRIVATE
   "${UMAAI_EXTERNAL}" "${UMASHOW_ONNXRUNTIME_INCLUDE_DIR}")
 target_link_libraries(UmaShowMonteCarloUAF PRIVATE
   Threads::Threads "${UMASHOW_ONNXRUNTIME_LIBRARY}")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+  target_link_libraries(UmaShowMonteCarloUAF PRIVATE stdc++fs)
+  target_link_libraries(UAFSupportTest PRIVATE stdc++fs)
+endif()
 
 if(MSVC)
   target_compile_options(UAFGameTest PRIVATE /utf-8 /Zc:__cplusplus)

@@ -11,14 +11,15 @@ import {
   ArrowLeft,
   CheckSquare,
   ChevronDown,
+  ChevronRight,
   Clock,
+  Code2,
   Database,
   FolderOpen,
   Heart,
   RotateCcw,
   Sparkles,
   Square,
-  Settings,
   Trash2,
 } from 'lucide-react';
 import {
@@ -27,7 +28,6 @@ import {
   TARGET_TYPE,
   TrainingHistoryConfig,
   TrainingHistoryRecord,
-  TrainingHistoryTrainingEstimate,
   TrainingHistoryTurnDelta,
   TrainingHistoryTurnEntry,
   TrainingHistoryTurnSnapshot,
@@ -127,7 +127,10 @@ function storyName(storyId?: number) {
   if (UMDB.stories.length !== storyNameMapSourceLength) {
     storyNameMapSourceLength = UMDB.stories.length;
     storyNameMap = new Map(
-      UMDB.stories.map((item: any) => [Number(item.id), String(item.name || '')]),
+      UMDB.stories.map((item: any) => [
+        Number(item.id),
+        String(item.name || ''),
+      ]),
     );
   }
   return storyNameMap.get(storyId) || `事件 ${storyId}`;
@@ -136,7 +139,7 @@ function storyName(storyId?: number) {
 function commandLabel(commandResult: any) {
   const commandId = commandResult?.command_id;
   if (commandId == null) return '未知操作';
-  return COMMAND_NAME_MAP[commandId] ?? `Command ${commandId}`;
+  return COMMAND_NAME_MAP[commandId] ?? `指令 ${commandId}`;
 }
 
 function commandResultLabel(resultState: number | undefined) {
@@ -157,7 +160,7 @@ function deltaTone(value: number) {
 }
 
 function effectName(effectId: number) {
-  return UMDB.charaEffectTexts[effectId] ?? `effect_id=${effectId}`;
+  return UMDB.charaEffectTexts[effectId] ?? `状态 ${effectId}`;
 }
 
 function trainingPeriodShortLabel(
@@ -272,7 +275,7 @@ function aggregateTrainingStats(record: TrainingHistoryRecord) {
       }
       row.count += 1;
 
-      const delta = entry.delta;
+      const { delta } = entry;
       if (!delta) return;
       row.speed += delta.speed;
       row.stamina += delta.stamina;
@@ -354,7 +357,7 @@ function aggregateEventStats(record: TrainingHistoryRecord) {
       if (!row) return;
       row.count += 1;
 
-      const delta = entry.delta;
+      const { delta } = entry;
       if (!delta) return;
       row.speed += delta.speed;
       row.stamina += delta.stamina;
@@ -608,6 +611,32 @@ function DeltaText({ delta }: { delta?: TrainingHistoryTurnDelta | null }) {
   );
 }
 
+function vitalFillClass(vitalPercent: number) {
+  if (vitalPercent >= 55) return 'bg-emerald-500';
+  if (vitalPercent >= 30) return 'bg-amber-500';
+  return 'bg-rose-500';
+}
+
+function moodBadgeClass(motivation: number) {
+  if (motivation >= 5) return 'border-rose-200 bg-rose-50 text-rose-700';
+  if (motivation === 4) return 'border-amber-200 bg-amber-50 text-amber-700';
+  if (motivation === 3) return 'border-yellow-200 bg-yellow-50 text-yellow-800';
+  return 'border-sky-200 bg-sky-50 text-sky-700';
+}
+
+function monthNavHoverClass(key: string) {
+  if (key.startsWith('junior')) {
+    return 'hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800';
+  }
+  if (key.startsWith('classic')) {
+    return 'hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800';
+  }
+  if (key.startsWith('senior')) {
+    return 'hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800';
+  }
+  return 'hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800';
+}
+
 function TurnSnapshotCard({
   snapshot,
 }: {
@@ -619,13 +648,50 @@ function TurnSnapshotCard({
     isTrackedVenusFragment(item.spiritNum),
   );
   const stats = [
-    ['速度', snapshot.speed],
-    ['耐力', snapshot.stamina],
-    ['力量', snapshot.power],
-    ['根性', snapshot.guts],
-    ['智力', snapshot.wiz],
-    ['PT', snapshot.skillPoint],
+    [
+      '速',
+      snapshot.speed,
+      'bg-sky-500',
+      'text-sky-800 bg-sky-50/80 border-sky-200/70',
+    ],
+    [
+      '耐',
+      snapshot.stamina,
+      'bg-rose-500',
+      'text-rose-800 bg-rose-50/80 border-rose-200/70',
+    ],
+    [
+      '力',
+      snapshot.power,
+      'bg-amber-500',
+      'text-amber-800 bg-amber-50/80 border-amber-200/70',
+    ],
+    [
+      '根',
+      snapshot.guts,
+      'bg-pink-500',
+      'text-pink-800 bg-pink-50/80 border-pink-200/70',
+    ],
+    [
+      '智',
+      snapshot.wiz,
+      'bg-emerald-500',
+      'text-emerald-800 bg-emerald-50/80 border-emerald-200/70',
+    ],
+    [
+      'PT',
+      snapshot.skillPoint,
+      'bg-indigo-500',
+      'text-indigo-800 bg-indigo-50/80 border-indigo-200/70',
+    ],
   ] as const;
+  const vitalMax = Math.max(1, snapshot.maxVital || 100);
+  const vitalPercent = Math.min(
+    100,
+    Math.max(0, Math.round((snapshot.vital / vitalMax) * 100)),
+  );
+  const vitalFill = vitalFillClass(vitalPercent);
+  const moodBadge = moodBadgeClass(snapshot.motivation);
   const goddessLevels = [...venusGoddessLevels].sort(
     (left, right) => left.charaId - right.charaId,
   );
@@ -634,41 +700,53 @@ function TurnSnapshotCard({
   );
 
   return (
-    <div className="mb-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-700">
-        {stats.map(([label, value]) => (
+    <div className="mb-3 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2.5 tabular-nums">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {stats.map(([label, value, dot, tone]) => (
           <span
             key={label}
-            className="rounded bg-white px-2 py-1 font-medium text-gray-800"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold ${tone}`}
           >
-            {label} {value}
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full ${dot}`}
+            />
+            <span className="font-normal opacity-80">{label}</span>
+            <span className="text-slate-900">{value}</span>
           </span>
         ))}
-        <span className="rounded bg-white px-2 py-1">
-          心情 {motivationLabels[snapshot.motivation] ?? snapshot.motivation}
+        <span
+          className={`inline-flex items-center rounded-md border px-2 py-0.5 font-semibold ${moodBadge}`}
+        >
+          {motivationLabels[snapshot.motivation] ??
+            `干劲 ${snapshot.motivation}`}
         </span>
-        <span className="rounded bg-white px-2 py-1">
-          体力 {snapshot.vital}/{snapshot.maxVital}
-        </span>
-        {snapshot.effectIds.length === 0 ? (
-          <span className="rounded bg-white px-2 py-1 text-gray-400">
-            无状态
-          </span>
-        ) : (
-          snapshot.effectIds.map((effectId) => (
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-white px-2 py-0.5 text-slate-700">
+          <span className="text-slate-500">体力</span>
+          <span className="h-1.5 w-10 overflow-hidden rounded-full bg-slate-200">
             <span
-              key={effectId}
-              className="rounded border border-rose-200 bg-rose-50 px-2 py-1 text-rose-700"
-            >
-              {effectName(effectId)}
-            </span>
-          ))
-        )}
+              className={`block h-full rounded-full ${vitalFill}`}
+              style={{ width: `${vitalPercent}%` }}
+            />
+          </span>
+          <strong className="font-semibold text-slate-900">
+            {snapshot.vital}
+          </strong>
+          <span className="text-slate-400">/{snapshot.maxVital}</span>
+        </span>
+        {snapshot.effectIds.map((effectId) => (
+          <span
+            key={effectId}
+            className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-700"
+          >
+            {effectName(effectId)}
+          </span>
+        ))}
       </div>
       {(goddessLevels.length > 0 || spiritItems.length > 0) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-700">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-700">
           {goddessLevels.length > 0 && (
-            <span className="rounded bg-amber-50 px-2 py-1 text-amber-700">
+            <span className="rounded-md border border-amber-200/70 bg-amber-50/90 px-2 py-0.5 text-amber-800">
               女神{' '}
               {goddessLevels
                 .map(
@@ -679,7 +757,7 @@ function TurnSnapshotCard({
             </span>
           )}
           {spiritItems.length > 0 && (
-            <span className="inline-flex flex-wrap items-center gap-1 rounded bg-fuchsia-50 px-2 py-1 text-fuchsia-700">
+            <span className="inline-flex flex-wrap items-center gap-1 rounded-md border border-fuchsia-200/70 bg-fuchsia-50/90 px-2 py-0.5 text-fuchsia-800">
               <span>碎片</span>
               {spiritItems.map((item) => (
                 <VenusFragmentIcon
@@ -698,33 +776,33 @@ function TurnSnapshotCard({
         className="group mt-2"
         onToggle={(event) => setSkillsOpen(event.currentTarget.open)}
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50">
-          <span className="flex items-center gap-2">
-            <Sparkles size={14} />
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300">
+          <span className="flex items-center gap-1.5">
+            <Sparkles size={13} className="text-amber-500" />
             技能与提示
-            <span className="text-gray-400">
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
               {snapshot.skills.length} / {snapshot.skillTips.length}
             </span>
           </span>
           <ChevronDown
             size={14}
-            className="text-gray-400 transition-transform group-open:rotate-180"
+            className="text-slate-400 transition-transform group-open:rotate-180"
           />
         </summary>
         {skillsOpen ? (
           <div className="mt-2 grid gap-2 md:grid-cols-2">
-            <div className="rounded bg-white p-2">
-              <div className="mb-1 text-xs font-semibold text-gray-500">
+            <div className="rounded-lg border border-slate-200/70 bg-white p-2.5">
+              <div className="mb-1.5 text-xs font-semibold text-slate-500">
                 已有技能
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {snapshot.skills.length === 0 ? (
-                  <span className="text-xs text-gray-400">无</span>
+                  <span className="text-xs text-slate-400">无</span>
                 ) : (
                   snapshot.skills.map((skill) => (
                     <span
                       key={`${skill.skillId}-${skill.level}`}
-                      className="rounded bg-sky-50 px-2 py-1 text-xs text-sky-700"
+                      className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800"
                     >
                       {UMDB.skillName(skill.skillId)} Lv.{skill.level}
                     </span>
@@ -732,21 +810,21 @@ function TurnSnapshotCard({
                 )}
               </div>
             </div>
-            <div className="rounded bg-white p-2">
-              <div className="mb-1 text-xs font-semibold text-gray-500">
+            <div className="rounded-lg border border-slate-200/70 bg-white p-2.5">
+              <div className="mb-1.5 text-xs font-semibold text-slate-500">
                 技能提示
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {snapshot.skillTips.length === 0 ? (
-                  <span className="text-xs text-gray-400">无</span>
+                  <span className="text-xs text-slate-400">无</span>
                 ) : (
                   snapshot.skillTips.map((tip, index) => (
                     <span
                       key={`${tip.groupId}-${tip.rarity}-${tip.level}-${index}`}
-                      className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-700"
+                      className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800"
                     >
-                      {UMDB.skillTipName(tip.groupId, tip.rarity)} / R
-                      {tip.rarity} / Lv.{tip.level}
+                      {UMDB.skillTipName(tip.groupId, tip.rarity)} · Lv.
+                      {tip.level}
                     </span>
                   ))
                 )}
@@ -764,21 +842,33 @@ function TrainingEntryCard({ entry }: { entry: TrainingHistoryTurnEntry }) {
   if (entry.type === 'delta') {
     return (
       <details
-        className="rounded-md border border-gray-200 bg-gray-50 p-3"
+        className="group rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5"
         onToggle={(event) => setOpen(event.currentTarget.open)}
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
-          <div className="min-w-0 truncate whitespace-nowrap text-sm font-semibold text-gray-800">
-            {entry.title}：<DeltaText delta={entry.delta} />
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+            <span className="shrink-0 rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+              变动
+            </span>
+            <span className="shrink-0 text-label font-semibold text-slate-800">
+              {entry.title}
+            </span>
+            <span className="min-w-0 truncate">
+              <DeltaText delta={entry.delta} />
+            </span>
           </div>
-          <div className="shrink-0 text-xs text-gray-500">
-            #{entry.packetIndex + 1}
+          <div className="flex shrink-0 items-center gap-1.5 text-caption tabular-nums text-slate-400">
+            <span>#{entry.packetIndex + 1}</span>
+            <ChevronDown
+              size={14}
+              className="transition-transform group-open:rotate-180"
+            />
           </div>
         </summary>
         {open ? (
-          <div className="mt-3 space-y-2">
+          <div className="mt-2.5 space-y-2 border-t border-slate-200/60 pt-2">
             <DeltaSummary delta={entry.delta} />
-            <div className="text-xs text-gray-500">
+            <div className="text-caption tabular-nums text-slate-500">
               {formatDate(entry.receivedAt)}
             </div>
           </div>
@@ -792,28 +882,56 @@ function TrainingEntryCard({ entry }: { entry: TrainingHistoryTurnEntry }) {
     const resultState = commandResult?.result_state;
     return (
       <details
-        className="rounded-md border border-blue-100 bg-blue-50 p-3"
+        className="group rounded-xl border border-sky-200/75 bg-sky-50/55 px-3 py-2.5"
         onToggle={(event) => setOpen(event.currentTarget.open)}
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
-          <div className="min-w-0 truncate whitespace-nowrap text-sm font-semibold text-blue-800">
-            {commandLabel(commandResult)} / {commandResultLabel(resultState)} /{' '}
-            <DeltaText delta={entry.delta} />
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+            <span className="shrink-0 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800">
+              指令
+            </span>
+            <span className="shrink-0 text-label font-semibold text-slate-900">
+              {commandLabel(commandResult)}
+            </span>
+            <span
+              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                resultState === 1
+                  ? 'bg-rose-100 text-rose-700'
+                  : 'bg-emerald-100/90 text-emerald-800'
+              }`}
+            >
+              {commandResultLabel(resultState)}
+            </span>
+            <span className="min-w-0 truncate">
+              <DeltaText delta={entry.delta} />
+            </span>
           </div>
-          <div className="shrink-0 text-xs text-blue-500">
-            #{entry.packetIndex + 1}
+          <div className="flex shrink-0 items-center gap-1.5 text-caption tabular-nums text-sky-600/80">
+            <span>#{entry.packetIndex + 1}</span>
+            <ChevronDown
+              size={14}
+              className="transition-transform group-open:rotate-180"
+            />
           </div>
         </summary>
         {open ? (
-          <div className="mt-3 space-y-2 text-xs text-blue-900">
+          <div className="mt-2.5 space-y-2 border-t border-sky-200/60 pt-2 text-xs text-slate-800">
             <DeltaSummary delta={entry.delta} />
             <TrainingEstimateCard estimate={entry.trainingEstimate} />
-            <div className="text-blue-700/80">
-              {formatDate(entry.receivedAt)}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-slate-500">
+              <span className="tabular-nums">
+                {formatDate(entry.receivedAt)}
+              </span>
             </div>
-            <pre className="overflow-x-auto rounded bg-white/70 p-2 text-caption leading-5 text-blue-950">
-              {JSON.stringify(commandResult, null, 2)}
-            </pre>
+            <details className="rounded-lg border border-slate-200/70 bg-white/80 px-2.5 py-1.5">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-caption font-medium text-slate-500 hover:text-slate-800">
+                <Code2 size={12} aria-hidden="true" />
+                原始数据
+              </summary>
+              <pre className="mt-1.5 overflow-x-auto rounded bg-slate-50 p-2 text-caption leading-5 text-slate-700">
+                {JSON.stringify(commandResult, null, 2)}
+              </pre>
+            </details>
           </div>
         ) : null}
       </details>
@@ -824,31 +942,50 @@ function TrainingEntryCard({ entry }: { entry: TrainingHistoryTurnEntry }) {
 
   return (
     <details
-      className="rounded-md border border-amber-100 bg-amber-50 p-3"
+      className="group rounded-xl border border-amber-200/75 bg-amber-50/55 px-3 py-2.5"
       onToggle={(eventElement) => setOpen(eventElement.currentTarget.open)}
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
-        <div className="min-w-0 truncate whitespace-nowrap text-sm font-semibold text-amber-900">
-          <span>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+          <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+            事件
+          </span>
+          <span className="shrink-0 truncate text-label font-semibold text-amber-950">
             {storyName(entry.storyId)}
-            {entry.uafEvent && ` / ${decisionSummary(entry)}`} /{' '}
+          </span>
+          {entry.uafEvent && (
+            <span className="shrink-0 rounded-md bg-white/90 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200/70">
+              {decisionSummary(entry)}
+            </span>
+          )}
+          <span className="min-w-0 truncate">
             <DeltaText delta={entry.delta} />
           </span>
         </div>
-        <div className="shrink-0 text-xs text-amber-600">
-          #{entry.packetIndex + 1}
+        <div className="flex shrink-0 items-center gap-1.5 text-caption tabular-nums text-amber-700/80">
+          <span>#{entry.packetIndex + 1}</span>
+          <ChevronDown
+            size={14}
+            className="transition-transform group-open:rotate-180"
+          />
         </div>
       </summary>
       {open ? (
-        <div className="mt-3 space-y-2 text-xs text-amber-900">
+        <div className="mt-2.5 space-y-2 border-t border-amber-200/60 pt-2 text-xs text-slate-800">
           <UafEventDecisionCard entry={entry} storyName={storyName} />
           <DeltaSummary delta={entry.delta} />
-          <div className="text-amber-700/80">
+          <div className="text-caption tabular-nums text-slate-500">
             {formatDate(entry.receivedAt)}
           </div>
-          <pre className="overflow-x-auto rounded bg-white/70 p-2 text-caption leading-5 text-amber-950">
-            {JSON.stringify(event, null, 2)}
-          </pre>
+          <details className="rounded-lg border border-amber-200/70 bg-white/80 px-2.5 py-1.5">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-caption font-medium text-slate-500 hover:text-slate-800">
+              <Code2 size={12} aria-hidden="true" />
+              原始数据
+            </summary>
+            <pre className="mt-1.5 overflow-x-auto rounded bg-slate-50 p-2 text-caption leading-5 text-slate-700">
+              {JSON.stringify(event, null, 2)}
+            </pre>
+          </details>
         </div>
       ) : null}
     </details>
@@ -1200,39 +1337,39 @@ export default function TrainingHistory() {
       >
         <div className="space-y-4">
           {previewRecord && (
-            <div className="flex items-center gap-3 rounded-md border border-gray-200 bg-white p-4">
+            <div className="uma-task-card flex items-center gap-3.5 p-4">
               {horseIconPath && (
                 <AssetIcon
                   path={horseIconPath}
                   alt={horseName}
-                  className="h-16 w-16 object-contain"
+                  className="h-16 w-16 flex-none object-contain"
                 />
               )}
               <div className="min-w-0">
-                <div className="truncate text-lg font-semibold text-gray-900">
+                <div className="truncate text-lg font-bold text-slate-900">
                   {horseName}
                 </div>
-                <div className="mt-1 text-sm text-gray-500">
+                <div className="mt-1 text-caption tabular-nums text-slate-500">
                   {previewRecord.summary.packetCount} 个包 ·{' '}
                   {previewRecord.summary.turnCount} 回合
                 </div>
               </div>
             </div>
           )}
-          <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-4">
+          <div className="uma-task-card p-4">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <div className="text-sm font-medium text-sky-900">
+              <div className="text-data font-medium text-slate-800">
                 {selectedLoading
                   ? '正在读取完整养成记录…'
                   : '这局记录已经不存在或读取失败'}
               </div>
-              <div className="shrink-0 text-xs font-semibold text-sky-700">
+              <div className="shrink-0 text-caption font-semibold text-emerald-700">
                 {selectedLoading ? '读取中…' : '未找到'}
               </div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-sky-100">
+            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="uma-progress-fill h-full rounded-full bg-sky-500"
+                className="uma-progress-fill h-full rounded-full bg-emerald-600"
                 style={{ transform: `scaleX(${selectedLoading ? 2 / 3 : 1})` }}
               />
             </div>
@@ -1270,14 +1407,16 @@ export default function TrainingHistory() {
               />
               收藏
             </button>
-            {document.documentElement.dataset.umashow !== 'true' && <button
-              type="button"
-              onClick={() => openRecordFolder(selected)}
-              className={raceHeaderButtonClass}
-            >
-              <FolderOpen size={16} />
-              打开文件夹
-            </button>}
+            {document.documentElement.dataset.umashow !== 'true' && (
+              <button
+                type="button"
+                onClick={() => openRecordFolder(selected)}
+                className={raceHeaderButtonClass}
+              >
+                <FolderOpen size={16} />
+                打开文件夹
+              </button>
+            )}
             <button
               type="button"
               onClick={() => recalculateRecords([selected.id])}
@@ -1293,27 +1432,54 @@ export default function TrainingHistory() {
           </>
         }
       >
-        <div className="mb-4 flex items-center gap-3 rounded-md border border-gray-200 bg-white p-4">
-          {horseIconPath && (
-            <AssetIcon
-              path={horseIconPath}
-              alt={horseName}
-              className="h-16 w-16 object-contain"
-            />
-          )}
-          <div className="min-w-0">
-            <div className="truncate text-lg font-semibold text-gray-900">
-              {horseName}
-            </div>
-            <div className="mt-1 text-sm text-gray-500">
-              {selected.summary.turnCount} 回合 ·{' '}
-              {formatDate(selected.updatedAt)}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 uma-task-card p-4">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {horseIconPath && (
+              <AssetIcon
+                path={horseIconPath}
+                alt={horseName}
+                className="h-16 w-16 flex-none object-contain"
+              />
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="truncate text-lg font-bold text-slate-900">
+                  {horseName}
+                </h2>
+                {selected.favorite && (
+                  <Heart
+                    size={15}
+                    className="shrink-0 text-rose-500"
+                    fill="currentColor"
+                  />
+                )}
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-caption tabular-nums">
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                  {selected.summary.turnCount} 回合
+                </span>
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600">
+                  休息 {selectedTrainingSummary.restCount} 次
+                </span>
+                <span className="rounded-md bg-sky-50 px-2 py-0.5 text-sky-700">
+                  外出 {selectedTrainingSummary.outingCount} 次
+                </span>
+                <span className="inline-flex items-center gap-1 text-slate-500">
+                  <Clock size={12} aria-hidden="true" />
+                  {formatDate(selected.updatedAt)}
+                </span>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="mb-4 rounded-md border border-gray-200 bg-white p-3">
-          <div className="mb-2 text-xs font-semibold text-gray-500">支援卡</div>
+        <div className="mb-4 uma-task-card p-3.5 sm:p-4">
+          <div className="mb-2.5 flex items-center justify-between">
+            <h3 className="text-data font-semibold text-slate-800">支援卡</h3>
+            <span className="text-caption tabular-nums text-slate-500">
+              {selected.summary.supportCards.length} 张
+            </span>
+          </div>
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {selected.summary.supportCards.map((card) => (
               <SupportCardDetail
@@ -1327,55 +1493,71 @@ export default function TrainingHistory() {
         </div>
 
         {selectedGlobalStats.length > 0 && (
-          <div className="mb-4 rounded-md border border-gray-200 bg-white p-3">
-            <div className="mb-2 text-xs font-semibold text-gray-500">
-              全局统计
-            </div>
-            <div className="mb-3 flex flex-wrap gap-2 text-xs">
-              <span className="rounded bg-slate-100 px-2 py-1 text-slate-700">
-                休息 {selectedTrainingSummary.restCount} 次
-              </span>
-              <span className="rounded bg-sky-100 px-2 py-1 text-sky-700">
-                外出 {selectedTrainingSummary.outingCount} 次
-              </span>
+          <div className="mb-4 uma-task-card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-4 py-3">
+              <h3 className="text-data font-semibold text-slate-800">
+                全局统计
+              </h3>
+              <div className="flex flex-wrap gap-1.5 text-caption tabular-nums">
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                  休息 {selectedTrainingSummary.restCount} 次
+                </span>
+                <span className="rounded-md bg-sky-50 px-2 py-0.5 font-medium text-sky-700">
+                  外出 {selectedTrainingSummary.outingCount} 次
+                </span>
+              </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead className="border-b border-gray-200 text-xs text-gray-500">
+              <table className="min-w-full text-label tabular-nums">
+                <thead className="border-b border-slate-200/80 bg-slate-50/90 text-caption text-slate-500">
                   <tr>
-                    <th className="px-2 py-2 text-left font-medium">分类</th>
-                    <th className="px-2 py-2 text-left font-medium">名称</th>
-                    <th className="px-2 py-2 text-right font-medium">次数</th>
-                    <th className="px-2 py-2 text-right font-medium">速</th>
-                    <th className="px-2 py-2 text-right font-medium">耐</th>
-                    <th className="px-2 py-2 text-right font-medium">力</th>
-                    <th className="px-2 py-2 text-right font-medium">根</th>
-                    <th className="px-2 py-2 text-right font-medium">智</th>
-                    <th className="px-2 py-2 text-right font-medium">PT</th>
-                    <th className="px-2 py-2 text-right font-medium">体</th>
+                    <th className="px-3 py-2.5 text-left font-medium">分类</th>
+                    <th className="px-3 py-2.5 text-left font-medium">名称</th>
+                    <th className="px-2.5 py-2.5 text-right font-medium">
+                      次数
+                    </th>
+                    <th className="px-2.5 py-2.5 text-right font-medium text-sky-700">
+                      速
+                    </th>
+                    <th className="px-2.5 py-2.5 text-right font-medium text-rose-700">
+                      耐
+                    </th>
+                    <th className="px-2.5 py-2.5 text-right font-medium text-amber-700">
+                      力
+                    </th>
+                    <th className="px-2.5 py-2.5 text-right font-medium text-pink-700">
+                      根
+                    </th>
+                    <th className="px-2.5 py-2.5 text-right font-medium text-emerald-700">
+                      智
+                    </th>
+                    <th className="px-2.5 py-2.5 text-right font-medium text-indigo-700">
+                      PT
+                    </th>
+                    <th className="px-3 py-2.5 text-right font-medium">体</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100">
                   {selectedGlobalStats.map((row) => (
-                    <tr key={row.key} className="hover:bg-gray-50">
-                      <td className="px-2 py-2">
+                    <tr key={row.key} className="hover:bg-slate-50/80">
+                      <td className="px-3 py-2">
                         <span
-                          className={`rounded px-2 py-1 text-xs font-medium ${
+                          className={`rounded-md px-2 py-0.5 text-caption font-semibold ${
                             row.category === '训练'
-                              ? 'bg-blue-50 text-blue-700'
-                              : 'bg-amber-50 text-amber-700'
+                              ? 'bg-sky-50 text-sky-700'
+                              : 'bg-amber-50 text-amber-800'
                           }`}
                         >
                           {row.category}
                         </span>
                       </td>
                       <td
-                        className="max-w-[320px] truncate px-2 py-2 font-medium text-gray-800"
+                        className="max-w-[300px] truncate px-3 py-2 font-medium text-slate-800"
                         title={row.label}
                       >
                         {row.label}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono text-gray-700">
+                      <td className="px-2.5 py-2 text-right text-slate-700">
                         {row.count}
                       </td>
                       {[
@@ -1389,7 +1571,7 @@ export default function TrainingHistory() {
                       ].map((value, index) => (
                         <td
                           key={`${row.key}-${index}`}
-                          className={`px-2 py-2 text-right font-mono ${deltaTone(value)}`}
+                          className={`px-2.5 py-2 text-right font-medium ${deltaTone(value)}`}
                         >
                           {formatSignedValue(value)}
                         </td>
@@ -1397,19 +1579,19 @@ export default function TrainingHistory() {
                     </tr>
                   ))}
                   {selectedGlobalSummaryRow && (
-                    <tr className="bg-slate-50 font-medium">
-                      <td className="px-2 py-2">
-                        <span className="rounded bg-slate-200 px-2 py-1 text-xs font-medium text-slate-700">
+                    <tr className="border-t border-slate-200 bg-slate-50/90 font-semibold">
+                      <td className="px-3 py-2.5">
+                        <span className="rounded-md bg-slate-200 px-2 py-0.5 text-caption font-semibold text-slate-800">
                           {selectedGlobalSummaryRow.category}
                         </span>
                       </td>
                       <td
-                        className="max-w-[320px] truncate px-2 py-2 font-semibold text-slate-900"
+                        className="max-w-[300px] truncate px-3 py-2.5 font-semibold text-slate-900"
                         title={selectedGlobalSummaryRow.label}
                       >
                         {selectedGlobalSummaryRow.label}
                       </td>
-                      <td className="px-2 py-2 text-right font-mono text-slate-700">
+                      <td className="px-2.5 py-2.5 text-right text-slate-800">
                         {selectedGlobalSummaryRow.count}
                       </td>
                       {[
@@ -1423,7 +1605,7 @@ export default function TrainingHistory() {
                       ].map((value, index) => (
                         <td
                           key={`summary-${index}`}
-                          className={`px-2 py-2 text-right font-mono ${deltaTone(value)}`}
+                          className={`px-2.5 py-2.5 text-right ${deltaTone(value)}`}
                         >
                           {formatSignedValue(value)}
                         </td>
@@ -1437,25 +1619,29 @@ export default function TrainingHistory() {
         )}
 
         {selectedMonthNav.anchors.length > 0 && (
-          <div className="mb-4 rounded-md border border-gray-200 bg-white p-3">
-            <div className="mb-2 text-xs font-semibold text-gray-500">
-              月份导航
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {selectedMonthNav.anchors.map((anchor) => (
-                <button
-                  key={anchor.key}
-                  type="button"
-                  className="rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-white"
-                  onClick={() =>
-                    document
-                      .getElementById(anchor.anchorId)
-                      ?.scrollIntoView({ behavior: motionScrollBehavior(), block: 'start' })
-                  }
-                >
-                  {anchor.label}
-                </button>
-              ))}
+          <div className="sticky top-0 z-20 mb-4 rounded-2xl border border-slate-200/90 bg-white px-3 py-2 shadow-sm">
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:thin]">
+              <span className="shrink-0 text-caption font-semibold text-slate-500">
+                跳转
+              </span>
+              {selectedMonthNav.anchors.map((anchor) => {
+                const periodTone = monthNavHoverClass(anchor.key);
+                return (
+                  <button
+                    key={anchor.key}
+                    type="button"
+                    className={`shrink-0 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-1 text-caption font-medium text-slate-700 transition-colors ${periodTone}`}
+                    onClick={() =>
+                      document.getElementById(anchor.anchorId)?.scrollIntoView({
+                        behavior: motionScrollBehavior(),
+                        block: 'start',
+                      })
+                    }
+                  >
+                    {anchor.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1470,21 +1656,21 @@ export default function TrainingHistory() {
               <div
                 key={turn.turn}
                 id={anchorId}
-                className="rounded-lg border border-gray-200 bg-white p-4"
+                className="scroll-mt-14 uma-task-card p-3.5 sm:p-4"
               >
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-gray-800">
+                <div className="mb-2.5 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="text-data font-semibold text-slate-900">
                       {turnInfo.timeLabel}
-                    </div>
+                    </span>
                     {eventLabel !== turnInfo.timeLabel && (
-                      <div className="mt-1 truncate text-xs text-gray-500">
+                      <span className="truncate rounded-md bg-amber-50 px-2 py-0.5 text-caption font-medium text-amber-800">
                         {eventLabel}
-                      </div>
+                      </span>
                     )}
                   </div>
-                  <div className="shrink-0 text-xs text-gray-400">
-                    {turn.entries.length} 条记录
+                  <div className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-caption font-medium tabular-nums text-slate-500">
+                    {turn.entries.length} 条
                   </div>
                 </div>
                 <TurnSnapshotCard snapshot={turn.snapshot} />
@@ -1537,51 +1723,59 @@ export default function TrainingHistory() {
             className={raceHeaderButtonClass}
             disabled={recalculating}
           >
-            <RotateCcw size={16} />
-            {recalculating ? '计算中' : '重算全部'}
+            <RotateCcw
+              size={15}
+              className={recalculating ? 'animate-spin' : undefined}
+            />
+            {recalculating ? '计算中…' : '重算全部'}
           </button>
-          <Settings size={16} className="text-gray-400" />
-          <input
-            value={draftMax}
-            onChange={(event) => setDraftMax(event.target.value)}
-            className="w-20 rounded-md border border-gray-200 bg-white px-2 py-1 text-sm text-gray-700"
-            type="number"
-            min={1}
-          />
-          <button
-            type="button"
-            onClick={saveConfig}
-            className={raceHeaderButtonClass}
-          >
-            保存
-          </button>
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white/80 px-2 py-0.5 text-caption text-slate-600">
+            <span>上限</span>
+            <input
+              aria-label="缓存上限"
+              value={draftMax}
+              onChange={(event) => setDraftMax(event.target.value)}
+              className="w-12 bg-transparent text-right font-semibold tabular-nums text-slate-800 outline-none"
+              type="number"
+              min={1}
+            />
+            <button
+              type="button"
+              onClick={saveConfig}
+              className="!min-h-0 rounded px-1.5 py-0.5 font-semibold text-emerald-700 hover:bg-emerald-50"
+            >
+              保存
+            </button>
+          </div>
         </div>
       }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         {isLoading && (
-          <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-4">
+          <div className="uma-task-card p-4">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <div className="text-sm font-medium text-sky-900">
+              <div className="text-data font-medium text-slate-800">
                 {loadingLabel}
               </div>
-              <div className="shrink-0 text-xs font-semibold text-sky-700">
+              <div className="shrink-0 text-caption font-semibold tabular-nums text-emerald-700">
                 {Math.max(0, Math.min(100, Math.round(loadingProgress)))}%
               </div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-sky-100">
+            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="uma-progress-fill h-full rounded-full bg-sky-500"
-                style={{ transform: `scaleX(${Math.max(0, Math.min(1, loadingProgress / 100))})` }}
+                className="uma-progress-fill h-full rounded-full bg-emerald-600"
+                style={{
+                  transform: `scaleX(${Math.max(0, Math.min(1, loadingProgress / 100))})`,
+                }}
               />
             </div>
           </div>
         )}
 
         {ready && items.length === 0 && (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-200 bg-gray-50 py-20">
-            <Database size={44} className="mb-3 text-gray-300" />
-            <div className="text-sm font-medium text-gray-400">
+          <div className="uma-task-card flex flex-1 flex-col items-center justify-center py-20">
+            <Database size={40} className="mb-3 text-slate-300" />
+            <div className="text-data font-medium text-slate-500">
               暂无养成记录
             </div>
           </div>
@@ -1590,19 +1784,24 @@ export default function TrainingHistory() {
         {items.map((item) => {
           const horseName = getHistoryHorseName(item.summary.cardId);
           const horseIconPath = getHistoryHorseIconPath(item.summary.cardId);
+          const checked = selectedIds.has(item.id);
           return (
             <div
               key={item.id}
-              className="group flex gap-4 rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-sm"
+              className={`uma-task-card group flex items-center gap-3 p-3.5 transition-colors sm:gap-4 sm:p-4 ${
+                checked
+                  ? 'border-emerald-400 bg-emerald-50/25'
+                  : 'hover:border-slate-300'
+              }`}
             >
               <button
                 type="button"
                 onClick={() => toggleSelected(item.id)}
-                className="mt-1 self-start rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
-                title={selectedIds.has(item.id) ? '取消选择' : '选择'}
+                className="self-start rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                title={checked ? '取消选择' : '选择'}
               >
-                {selectedIds.has(item.id) ? (
-                  <CheckSquare size={18} className="text-blue-600" />
+                {checked ? (
+                  <CheckSquare size={18} className="text-emerald-700" />
                 ) : (
                   <Square size={18} />
                 )}
@@ -1610,67 +1809,78 @@ export default function TrainingHistory() {
               <button
                 type="button"
                 onClick={() => setSelectedId(item.id)}
-                className="flex flex-1 items-center gap-4 text-left"
+                className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
               >
                 {horseIconPath && (
                   <AssetIcon
                     path={horseIconPath}
                     alt={horseName}
-                    className="h-16 w-16 object-contain"
+                    className="h-14 w-14 flex-none object-contain sm:h-16 sm:w-16"
                   />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <div className="truncate text-base font-semibold text-gray-800">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-data font-bold text-slate-900 sm:text-base">
                       {horseName}
-                    </div>
+                    </span>
                     {item.favorite && (
                       <Heart
                         size={14}
-                        className="text-red-500"
+                        className="shrink-0 text-rose-500"
                         fill="currentColor"
                       />
                     )}
+                    <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-caption font-semibold tabular-nums text-amber-800">
+                      ★{item.summary.rarity}
+                    </span>
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-caption font-medium tabular-nums text-slate-700">
+                      {item.summary.turnCount} 回合
+                    </span>
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {item.summary.supportCards.map((card) => (
                       <AssetIcon
                         key={`${item.id}-${card.position}-${card.supportCardId}`}
                         path={`support_card_s/${card.supportCardId}.png`}
                         alt={supportCardName(card.supportCardId)}
-                        className="h-9 w-9 rounded object-cover ring-1 ring-gray-100"
+                        className="h-9 w-9 rounded-md object-cover ring-1 ring-slate-200/70"
                       />
                     ))}
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-3 text-xs text-gray-500">
-                    <span className="flex items-center gap-1">
-                      <Clock size={12} />
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption tabular-nums text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock size={12} aria-hidden="true" />
                       {formatDate(item.summary.startTime ?? item.createdAt)}
                     </span>
-                    <span>★{item.summary.rarity}</span>
-                    <span>{item.summary.packetCount} 个包</span>
-                    <span>{item.summary.turnCount} 回合</span>
+                    <span className="text-slate-400">
+                      {item.summary.packetCount} 包
+                    </span>
                   </div>
                 </div>
+                <ChevronRight
+                  size={16}
+                  aria-hidden="true"
+                  className="hidden shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-emerald-700 sm:block"
+                />
               </button>
 
-              <div className="flex items-start gap-1">
+              <div className="flex shrink-0 items-center gap-1 self-start">
                 <button
                   type="button"
                   onClick={() => toggleFavorite(item)}
-                  className={raceHeaderButtonClass}
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-rose-500"
                   title="收藏"
                 >
                   <Heart
                     size={16}
                     fill={item.favorite ? 'currentColor' : 'none'}
-                    className={item.favorite ? 'text-red-500' : ''}
+                    className={item.favorite ? 'text-rose-500' : ''}
                   />
                 </button>
                 <button
                   type="button"
                   onClick={() => deleteRecord(item)}
-                  className="rounded-md p-2 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                  className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-rose-600"
                   title="删除"
                 >
                   <Trash2 size={16} />

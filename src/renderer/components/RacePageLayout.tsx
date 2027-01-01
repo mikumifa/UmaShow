@@ -8,7 +8,7 @@ type RacePageLayoutProps = {
 };
 
 export const raceHeaderButtonClass =
-  'flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-label font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-300';
+  'flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-label font-medium text-slate-700 transition-colors hover:bg-black/[0.06] hover:text-slate-950 disabled:cursor-not-allowed disabled:text-slate-400 disabled:opacity-60';
 
 export default function RacePageLayout({
   title,
@@ -17,7 +17,7 @@ export default function RacePageLayout({
 }: RacePageLayoutProps) {
   return (
     <div
-      className="uma-page flex h-full min-h-full flex-col bg-gray-50 p-4 xl:px-6"
+      className="uma-page flex h-full min-h-full flex-col p-3 sm:p-4 xl:px-6"
       aria-label={title}
     >
       {actions ? (

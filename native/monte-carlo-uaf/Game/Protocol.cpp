@@ -66,10 +66,13 @@ void Game::loadGameFromJson(const json& j, bool event)
     for (int i = 0; i < 3; ++i)
       learnedSkillCounts[i] = checked(counts.at(i), 0, 10000, "uaf_skillCounts");
   }
-  ptScoreRate = j.value("ptScoreRate", GameConstants::ScorePtRate) *
-    (j.value("isQieZhe", false) ? 1.1 : 1.0);
+  setPtScoring(j.value("ptScoreRate", GameConstants::ScorePtRate), j.value("isQieZhe", false));
+  if (j.contains("uaf_uniqueLevel"))
+    skillScore = checked(j.at("uaf_uniqueLevel"), 1, 6, "uaf_uniqueLevel") *
+                 (j.at("umaStar").get<int>() >= 3 ? 170 : 120);
   failureRateBias = j.value("failureRateBias", 0);
   isAiJiao = j.value("isAiJiao", false);
+  isCharmingToStaff = j.value("isCharmingToStaff", false);
   isPositiveThinking = j.value("isPositiveThinking", false);
   auto counts = [&](const char* key, auto& output, int maximum) {
     if (!j.contains(key)) return;

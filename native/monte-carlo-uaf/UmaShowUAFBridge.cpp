@@ -25,22 +25,22 @@ void loadDatabase(const std::filesystem::path& path)
 
 #ifndef __ANDROID__
 std::filesystem::path bundledModel;
+std::unique_ptr<Model> cachedModel;
 
 Model* loadModel(const std::filesystem::path& path)
 {
-  static std::unique_ptr<Model> model;
   static std::filesystem::path loaded;
   static std::filesystem::file_time_type modified;
   if (!std::filesystem::is_regular_file(path))
     throw std::runtime_error("未找到 UAF 模型文件");
   const auto timestamp = std::filesystem::last_write_time(path);
-  if (!model || loaded != path || modified != timestamp)
+  if (!cachedModel || loaded != path || modified != timestamp)
   {
-    model = std::make_unique<Model>(path);
+    cachedModel = std::make_unique<Model>(path);
     loaded = path;
     modified = timestamp;
   }
-  return model.get();
+  return cachedModel.get();
 }
 #endif
 
@@ -94,31 +94,41 @@ json analyze(const json& request)
   const int depth = std::clamp(options.value("maxDepth", 2), 1, TOTAL_TURN);
   const auto seed = request.value("seed", std::uint64_t(std::random_device{}()));
   game.eventStrength = std::clamp(options.value<int>("eventStrength", game.eventStrength), 0, 1000);
-  game.ptScoreRate = std::clamp(options.value<float>("scorePtRate", game.ptScoreRate), 0.f, 20.f);
+  if (options.contains("scorePtRate"))
+    game.setPtScoring(std::clamp(options.at("scorePtRate").get<double>(), 0., 20.), game.isQieZhe);
 
-  bool hasTarget = false;
-  const char* targets[] = {"targetSpeed", "targetStamina", "targetPower", "targetGuts", "targetWisdom"};
-  for (int i = 0; i < 5; ++i)
-  {
-    const int target = std::clamp(options.value(targets[i], 0), 0, 3000);
-    const int internal = target > 1200 ? 2 * target - 1200 : target;
-    if (internal > 0 && internal < game.fiveStatusLimit[i])
-    {
-      hasTarget = true;
-      game.fiveStatusTarget[i] = internal;
+  if (options.contains("uafTargets")) game.setTargets(options.at("uafTargets"));
+  else {
+    // Existing clients provide displayed units directly, including custom
+    // targets outside the trained grid. Keep their full-simulation fallback.
+    const char* keys[] = {"targetSpeed", "targetStamina", "targetPower", "targetGuts", "targetWisdom"};
+    for (int i = 0; i < 5; ++i) {
+      const int target = std::clamp(options.value(keys[i], 0), 0, 3000);
+      if (Game::internalStat(target) < game.fiveStatusLimit[i]) game.fiveStatusTarget[i] = target;
     }
   }
+  const bool hasTarget = std::any_of(std::begin(game.fiveStatusTarget), std::end(game.fiveStatusTarget),
+    [](int v) { return v > 0; });
 
+  const auto inGrid = [](int v, int low, int high) {
+    return v == 0 || (v >= low && v <= high && v % 100 == 0);
+  };
+  const auto& goal = game.fiveStatusTarget;
+  const bool supported = !goal[0] && !goal[2] && !goal[4] &&
+    inGrid(goal[1], 600, 1400) && inGrid(goal[3], 1000, 1500);
   const std::string modelPath = options.value("modelPath", "");
   std::string resolved;
   std::string fallback;
   auto search = [&](Model* model) {
 #ifndef __ANDROID__
     const std::string mode = options.value("uafSearchMode", "auto");
-    if (model && (mode == "tree" || (mode == "auto" && model->inputWidth() == NNINPUT_CHANNELS_V2)))
+    if (model && (mode == "tree" ||
+                  (mode == "auto" && model->inputWidth() >= NNINPUT_CHANNELS_V2)))
     {
       uaf_tree::Options tree;
       tree.width = model->inputWidth();
+      // Old critics cannot value a cap. Event branches still need a policy.
+      tree.rollToEnd = hasTarget && (!supported || tree.width != NNINPUT_CHANNELS_V3);
       tree.budget = std::clamp(options.value("uafTreeBudget", tree.budget), 64, 4096);
       tree.candidates = std::clamp(options.value("uafTreeCandidates", tree.candidates), 2, 16);
       tree.depth = std::clamp(options.value("uafTreeDepth", tree.depth), 1, 16);
@@ -157,6 +167,36 @@ json analyze(const json& request)
         for (size_t i = 0; i < values.size(); i += 3) scores.push_back(values[i]);
         return json{{"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
           {"turn", game.turn}, {"backend", "onnx"}, {"eventScores", std::move(scores)}};
+      }
+      if (mode == "auto" && tree.width == NNINPUT_CHANNELS_V3) {
+        const int left = int(std::count(game.isRacingTurn + game.turn, game.isRacingTurn + TOTAL_TURN, false));
+        if (left > 4) {
+          SearchParam param;
+          param.maxRadicalFactor = 3.;
+          Evaluator evaluator(model, 1);
+          evaluator.gameInput[0] = game;
+          evaluator.evaluateSelf(1, param);
+          const Action action = evaluator.actionResults[0];
+          if (!game.isLegal(action)) throw std::runtime_error("模型未返回合法动作");
+          const int id = action.toInt();
+          // The critic estimates the current board, not each alternative.
+          const auto value = Evaluator::extractValueFromNNOutputBuf(evaluator.outputBuf.data());
+          const auto mean = value.scoreMean;
+          const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+          options["uafSearchMode"] = "policy";
+          return json{
+            {"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
+            {"turn", game.turn}, {"gameStage", 1}, {"bestActionId", id},
+            {"bestAction", actionLabel(action, game)}, {"bestValue", mean}, {"predictedScore", mean},
+            {"actions", json::array({actionJson(game, id, 0, mean, std::abs(value.scoreStdev), mean, mean)})},
+            {"backend", "onnx"}, {"modelLoaded", true}, {"modelPath", modelPath},
+            {"resolvedModelPath", resolved}, {"inferenceProvider", "cpu"}, {"fallbackReason", fallback},
+            {"searchStats", {{"simulations", 0}, {"nodes", 0}, {"elapsedMs", elapsed.count()}}},
+            {"options", options},
+          };
+        }
+        tree.budget = 64;
+        tree.finish = 5;
       }
       const auto result = uaf_tree::run({root}, tree, infer).front();
       const double best = result.actions.at(result.best).mean;
@@ -241,16 +281,18 @@ json analyze(const json& request)
     };
   };
 #ifndef __ANDROID__
-  // The upstream policy has 53 actions and no inputs for status targets.
-  if (!event && (hasTarget || game.isIll))
-    fallback = hasTarget ? "按设定的目标属性模拟至终局" : "本回合使用包含治病的完整模拟";
+  if (!event && game.isIll)
+    fallback = "本回合使用包含治病的完整模拟";
   else
   {
     try
     {
       const auto path = modelPath.empty() ? bundledModel : std::filesystem::u8path(modelPath);
       resolved = path.u8string();
-      return search(loadModel(path));
+      Model* model = loadModel(path);
+      if (!event && hasTarget && (!supported || model->inputWidth() != NNINPUT_CHANNELS_V3))
+        fallback = "模型不支持该目标，按设定模拟至终局";
+      else return search(model);
     }
     catch (const std::exception& error)
     {
@@ -333,7 +375,7 @@ int main(int argc, char** argv)
   {
     if (argc < 2) throw std::runtime_error("缺少 UmaShow 数据文件路径");
     loadDatabase(argv[1]);
-    bundledModel = std::filesystem::absolute(argv[0]).parent_path() / "UAF-V1-residual-frozen128.onnx";
+    bundledModel = std::filesystem::absolute(argv[0]).parent_path() / "UAF-V3-D256-ppo.onnx";
     writeResponse({{"ok", true}, {"type", "ready"}, {"scenarioId", 7}});
   }
   catch (const std::exception& error)
@@ -344,5 +386,7 @@ int main(int argc, char** argv)
   std::string line;
   while (std::getline(std::cin, line))
     if (!line.empty()) writeResponse(handle(line));
+  // Release the ORT environment before runtime static mutexes are destroyed.
+  cachedModel.reset();
 }
 #endif

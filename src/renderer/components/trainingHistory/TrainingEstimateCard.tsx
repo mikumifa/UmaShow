@@ -66,69 +66,84 @@ function TrainingEstimateTargetCard({
     partnerMultiplier;
 
   return (
-    <div className="rounded border border-sky-100 bg-white/80 px-2 py-1.5 text-label tabular-nums text-sky-950">
+    <div className="rounded-lg border border-sky-200/75 bg-white/95 px-2.5 py-2 text-label tabular-nums text-slate-800">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-sky-800">
-          {targetTypeLabel(target.targetType)} 目标值 {observed} / 推算{' '}
+        <span className="inline-flex items-center gap-1 rounded-md bg-sky-100/80 px-2 py-0.5 text-caption font-semibold text-sky-900">
+          {targetTypeLabel(target.targetType)} 实际 {observed} / 推算{' '}
           {estimated}
         </span>
-        <span>
-          基础训练值 {approxScenarioBase}+{supportBonus}
+        <span className="text-caption text-slate-600">
+          基础 {approxScenarioBase}+{supportBonus}
         </span>
-        <span>友情 ×{formatMultiplier(friendshipMultiplier)}</span>
-        <span>训练效果 +{trainingEffectPercent}%</span>
-        <span>干劲 ×{formatMultiplier(motivationMultiplier)}</span>
-        <span>成长率 +{growthPercent}%</span>
-        <span>人数 ×{formatMultiplier(partnerMultiplier)}</span>
+        <span className="text-caption text-slate-600">
+          友情 ×{formatMultiplier(friendshipMultiplier)}
+        </span>
+        <span className="text-caption text-slate-600">
+          训练 +{trainingEffectPercent}%
+        </span>
+        <span className="text-caption text-slate-600">
+          干劲 ×{formatMultiplier(motivationMultiplier)}
+        </span>
+        <span className="text-caption text-slate-600">
+          成长 +{growthPercent}%
+        </span>
+        <span className="text-caption text-slate-600">
+          人数 ×{formatMultiplier(partnerMultiplier)}
+        </span>
       </div>
-      <div className="mt-1 rounded bg-sky-50 px-2 py-1 text-caption text-sky-800">
+      <div className="mt-1.5 rounded-md bg-slate-50 px-2 py-1 text-caption text-slate-700">
         ({approxScenarioBase} + {supportBonus}) ×{' '}
         {formatMultiplier(friendshipMultiplier)} ×{' '}
         {formatMultiplier(1 + trainingEffectPercent / 100)} ×{' '}
         {formatMultiplier(motivationMultiplier)} ×{' '}
         {formatMultiplier(growthMultiplier)} ×{' '}
         {formatMultiplier(partnerMultiplier)} = {baseBeforeFloor.toFixed(3)} →{' '}
-        {estimated}
+        <strong className="font-semibold text-sky-800">{estimated}</strong>
       </div>
-      <div className="mt-1 flex flex-wrap gap-1 text-caption text-sky-700">
-        {supportBonusSources.map((item, index) => (
-          <span
-            key={`support-${item.source}-${index}`}
-            className="rounded bg-sky-50 px-1.5 py-0.5"
-          >
-            属性加成 {item.source}+{item.value}
-          </span>
-        ))}
-        {friendshipSources.map((item, index) => (
-          <span
-            key={`friend-${item.source}-${index}`}
-            className="rounded bg-pink-50 px-1.5 py-0.5 text-pink-700"
-          >
-            友情加成 {item.source}+{item.value}%
-          </span>
-        ))}
-        {trainingEffectSources.map((item, index) => (
-          <span
-            key={`train-${item.source}-${index}`}
-            className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700"
-          >
-            训练效果 {item.source}+{item.value}%
-          </span>
-        ))}
-        {motivationSources.map((item, index) => (
-          <span
-            key={`mot-${item.source}-${index}`}
-            className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700"
-          >
-            干劲效果 {item.source}+{item.value}%
-          </span>
-        ))}
-      </div>
-      <details className="mt-1">
-        <summary className="cursor-pointer list-none text-label font-medium text-sky-700">
+      {(supportBonusSources.length > 0 ||
+        friendshipSources.length > 0 ||
+        trainingEffectSources.length > 0 ||
+        motivationSources.length > 0) && (
+        <div className="mt-1.5 flex flex-wrap gap-1 text-caption">
+          {supportBonusSources.map((item, index) => (
+            <span
+              key={`support-${item.source}-${index}`}
+              className="rounded-md bg-sky-50 px-1.5 py-0.5 text-sky-700"
+            >
+              属性 {item.source} +{item.value}
+            </span>
+          ))}
+          {friendshipSources.map((item, index) => (
+            <span
+              key={`friend-${item.source}-${index}`}
+              className="rounded-md bg-pink-50 px-1.5 py-0.5 text-pink-700"
+            >
+              友情 {item.source} +{item.value}%
+            </span>
+          ))}
+          {trainingEffectSources.map((item, index) => (
+            <span
+              key={`train-${item.source}-${index}`}
+              className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-emerald-700"
+            >
+              训练 {item.source} +{item.value}%
+            </span>
+          ))}
+          {motivationSources.map((item, index) => (
+            <span
+              key={`mot-${item.source}-${index}`}
+              className="rounded-md bg-amber-50 px-1.5 py-0.5 text-amber-700"
+            >
+              干劲 {item.source} +{item.value}%
+            </span>
+          ))}
+        </div>
+      )}
+      <details className="mt-1.5">
+        <summary className="cursor-pointer list-none text-caption font-medium text-sky-700 hover:text-sky-900">
           展开详细步骤
         </summary>
-        <div className="mt-1 space-y-1 rounded bg-white/90 p-2 text-label leading-relaxed text-sky-950">
+        <div className="mt-1 space-y-1 rounded-md border border-slate-100 bg-slate-50/70 p-2 text-caption leading-relaxed text-slate-700">
           <div>
             基础训练值 = 表内基础值 {approxScenarioBase} + 支援卡属性加成{' '}
             {supportBonus}
@@ -159,8 +174,8 @@ function TrainingEstimateTargetCard({
             到场人数加成 = 1 + 0.05 × {partnerCount} ={' '}
             {formatMultiplier(partnerMultiplier)}
           </div>
-          <div className="border-t border-sky-100 pt-1 font-medium">
-            target value = {observed}
+          <div className="border-t border-slate-200/80 pt-1 font-semibold text-slate-900">
+            实际观测 = {observed}
           </div>
         </div>
       </details>
@@ -190,25 +205,28 @@ export default function TrainingEstimateCard({
   );
 
   return (
-    <div className="rounded-md border border-sky-200 bg-sky-50/80 p-2 text-caption tabular-nums">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sky-900">
-        <span className="text-data font-semibold">普通训练推算</span>
-        <span>Lv {estimate.commandLevel}</span>
-        <span>到场 {estimate.partnerCount}</span>
-        <span>支援卡 {estimate.supportPartnerCount}</span>
+    <div className="rounded-xl border border-sky-200/80 bg-sky-50/60 p-2.5 text-caption tabular-nums">
+      <div className="flex flex-wrap items-center gap-1.5 text-sky-900">
+        <span className="text-label font-semibold">训练推算</span>
+        <span className="rounded-md bg-white/90 px-1.5 py-0.5 font-medium text-slate-700">
+          Lv.{estimate.commandLevel}
+        </span>
+        <span className="rounded-md bg-white/90 px-1.5 py-0.5 text-slate-600">
+          到场 {estimate.partnerCount} · 支援卡 {estimate.supportPartnerCount}
+        </span>
         {fiveStatTargets.length > 0 && (
-          <span className="rounded bg-white/80 px-2 py-0.5 font-medium text-sky-800">
-            5维强度 {observedFiveStatTotal} / 推算 {estimatedFiveStatTotal}
+          <span className="rounded-md bg-sky-100/80 px-2 py-0.5 font-semibold text-sky-800">
+            5维 {observedFiveStatTotal} / 推算 {estimatedFiveStatTotal}
           </span>
         )}
       </div>
       {presentSupportCardIds.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-1 text-caption text-sky-800">
-          <span className="rounded bg-white/80 px-1.5 py-0.5">在场支援卡</span>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 text-caption text-sky-800">
+          <span className="text-slate-500">在场</span>
           {presentSupportCardIds.map((supportCardId) => (
             <span
               key={`present-support-${estimate.commandId}-${supportCardId}`}
-              className="rounded bg-sky-50 px-1.5 py-0.5"
+              className="rounded-md border border-sky-200/70 bg-white/90 px-1.5 py-0.5 text-slate-700"
             >
               {supportCardName(supportCardId)}
             </span>
@@ -224,11 +242,11 @@ export default function TrainingEstimateCard({
         ))}
       </div>
       {notes.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1 text-caption text-sky-700">
+        <div className="mt-2 flex flex-wrap gap-1 text-caption text-sky-800">
           {notes.map((note, index) => (
             <span
               key={`note-${index}`}
-              className="rounded bg-white/80 px-1.5 py-0.5"
+              className="rounded-md bg-white/85 px-1.5 py-0.5"
             >
               {note}
             </span>

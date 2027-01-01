@@ -167,6 +167,7 @@ export function normalizeBlueFactorMinimums(selection?: Partial<OfflineFactorSel
 export function createDefaultOfflineFactorSelection(): OfflineFactorSelection {
   return {
     transfer_mode: 'keep',
+    factor_order_group_id: 0,
     enabled: true,
     evaluation_mode: 'parent',
     use_skill_priority: true,
@@ -270,7 +271,7 @@ export function formatAccountError(message: unknown) {
 }
 
 export const CREDENTIAL_REFRESH_GUIDANCE =
-  '账号凭证已失效。请重新登录游戏，获取新的 secret key/access_key，在 UmaShow 中更新或重新添加该账号，然后恢复任务。';
+  '账号凭证已失效，请重新登录游戏并更新该账号后恢复任务。';
 
 export function isCredentialExpiredError(message: unknown) {
   const detail = formatAccountError(message).toLowerCase();
@@ -532,7 +533,7 @@ export function skillPurchaseTurnLabel(turn: number) {
   const year = SKILL_PURCHASE_YEAR_OPTIONS.find(
     (option) => turn > option.offset && turn <= option.offset + 24,
   );
-  if (!year) return `URA 决赛阶段 · 第 ${turn} 回合`;
+  if (!year) return `决赛阶段 · 第 ${turn} 回合`;
   const yearTurn = turn - year.offset;
   const month = Math.ceil(yearTurn / 2);
   const half = yearTurn % 2 === 1 ? '上半' : '下半';
@@ -601,7 +602,7 @@ const uafActivity: Record<string, string> = {
   race_out: '正在返回育成',
   multi_race_reserve: '正在预约比赛',
   continue: '正在重新挑战比赛',
-  factor_order_load: '正在读取因子',
+  factor_order_load: '正在检查指定因子',
   factor_select: '正在选择因子',
   factor_lottery: '正在抽选因子',
   factor_reload: '正在更新因子',
@@ -829,8 +830,8 @@ export function formatReportTime(value?: string) {
 
 export function describeLogAction(value: string) {
   const labels: Record<string, string> = {
-    started: '开始养马',
-    command: '选择行动',
+    started: '开始育成',
+    command: '执行行动',
     event: '育成事件',
     event_choice: '事件选择',
     race_entry: '报名比赛',
@@ -838,32 +839,32 @@ export function describeLogAction(value: string) {
     race_out: '离开比赛',
     race_rank: '比赛结果',
     race_rank_retry: '再次比赛',
-    g123_eight_length_win: '比赛大差',
-    比赛大差: '比赛大差',
+    g123_eight_length_win: '大差获胜',
+    比赛大差: '大差获胜',
     race_clock: '使用闹钟',
-    race_clock_failed: '闹钟使用失败',
-    race_reject: '无法报名比赛',
-    race_skip: '跳过比赛流程',
-    race_end_skip: '比赛已经结束',
-    race_end_reconciled: '比赛状态已恢复',
-    race_out_reconciled: '比赛状态已恢复',
+    race_clock_failed: '闹钟失败',
+    race_reject: '无法报名',
+    race_skip: '跳过比赛',
+    race_end_skip: '比赛已结束',
+    race_end_reconciled: '恢复比赛状态',
+    race_out_reconciled: '恢复比赛状态',
     venus_spirit_use: '发动女神知识',
     venus_race_progress: '女神杯比赛',
     sport_use_item: 'UAF 咨询',
     sport_plan: '赛程推演',
     sport_competition: 'UAF 大会',
     sport_competition_live: 'UAF 决赛演出',
-    daily_jewel_limit: '达到本周期上限',
-    finish_reconciled: '结束状态已恢复',
+    daily_jewel_limit: '今日钻满',
+    finish_reconciled: '结算状态已恢复',
     skills: '学习技能',
-    skill_purchase_time: '按计划学习技能',
+    skill_purchase_time: '定时学技能',
     items_buy: '购买道具',
     items_use: '使用道具',
     update_setting: '更新设置',
     settings_updated: '详设已更新',
-    recover: '恢复养马状态',
-    finish: '完成养马',
-    stop: '停止养马',
+    recover: '恢复状态',
+    finish: '完成育成',
+    stop: '停止育成',
     error: '需要处理',
     session_recovery: '恢复登录',
     session_recovered: '登录已恢复',
@@ -894,7 +895,7 @@ export function describeLogDetail(value: string) {
     /race_id (\d+), margin_lengths ([\d.]+)/,
   );
   if (largeMarginMatch) {
-    return `大差获胜 · ${largeMarginMatch[2]} 马身`;
+    return `领先 ${largeMarginMatch[2]} 马身`;
   }
   const trainingMatch = detail.match(
     /^training (Speed|Stamina|Power|Guts|Wit)/,
@@ -932,14 +933,14 @@ export function describeLogDetail(value: string) {
     const story = UMDB.stories.find((item: any) => item.id === storyId);
     return story?.name || `事件 ${storyId}`;
   }
-  if (detail === 'short 1') return '正在快速完成比赛';
-  if (detail === 'resume') return '继续处理尚未结束的比赛';
+  if (detail === 'short 1') return '快速完成比赛';
+  if (detail === 'resume') return '继续未完比赛';
   if (/^\d+$/.test(detail)) return `${detail} 个`;
-  if (detail === 'event') return '选择育成事件选项';
+  if (detail === 'event') return '事件选项';
   if (detail === 'finished' || detail === 'ready to finish') {
-    return '本次养马已到结束阶段';
+    return '育成已结算';
   }
-  if (detail.startsWith('preset ')) return '已加载养马预设';
+  if (detail.startsWith('preset ')) return '已加载预设';
   return detail || '-';
 }
 

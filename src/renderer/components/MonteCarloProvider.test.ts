@@ -104,12 +104,32 @@ describe('recommendation settings', () => {
     });
 
     expect(settings.options).toMatchObject({
+      uafTargets: [0, 0, 0, 0, 0],
       targetSpeed: 1600,
       targetStamina: 0,
       targetPower: 1400,
       targetGuts: 3000,
       targetWisdom: 1200,
     });
+  });
+
+  it('keeps UAF soft limits independent of LArc after migration', () => {
+    expect(normalizeUmaAiSettings(null).options.uafTargets).toEqual([
+      0, 0, 0, 1300, 0,
+    ]);
+    expect(
+      normalizeUmaAiSettings({ options: { uafTargets: [0, 0, 0, 0, 0] } })
+        .options.uafTargets,
+    ).toEqual([0, 0, 0, 0, 0]);
+    expect(
+      normalizeUmaAiSettings({ options: { uafModelPath: 'v1.onnx' } }).options
+        .uafTargets,
+    ).toEqual([0, 0, 0, 0, 0]);
+    const settings = normalizeUmaAiSettings({
+      options: { targetSpeed: 1550, uafTargets: [1600, 965, 965, 1500, 1200] },
+    });
+    expect(settings.options.uafTargets).toEqual([0, 1000, 0, 1500, 0]);
+    expect(settings.options.targetSpeed).toBe(1550);
   });
 
   it('normalizes model search settings without adding training state', () => {
@@ -156,13 +176,7 @@ describe('recommendation settings', () => {
     expect(settings.options.graphRootSelection).toBe('puct');
   });
 
-  it('keeps UAF tree settings independent of other scenarios', () => {
-    expect(normalizeUmaAiSettings(null).options).toMatchObject({
-      uafSearchMode: 'auto',
-      uafTreeBudget: 192,
-      uafTreeCandidates: 8,
-      uafTreeDepth: 8,
-    });
+  it('drops retired UAF tuning overrides without losing a custom model', () => {
     const settings = normalizeUmaAiSettings({
       options: {
         uafSearchMode: 'tree',
@@ -172,11 +186,11 @@ describe('recommendation settings', () => {
         uafModelPath: '  test.onnx ',
       },
     });
+    expect(settings.options).not.toHaveProperty('uafSearchMode');
+    expect(settings.options).not.toHaveProperty('uafTreeBudget');
+    expect(settings.options).not.toHaveProperty('uafTreeCandidates');
+    expect(settings.options).not.toHaveProperty('uafTreeDepth');
     expect(settings.options).toMatchObject({
-      uafSearchMode: 'tree',
-      uafTreeBudget: 64,
-      uafTreeCandidates: 16,
-      uafTreeDepth: 4,
       uafModelPath: 'test.onnx',
       modelPath: '',
       graphSearchDepth: 5,
@@ -240,6 +254,11 @@ describe('recommendation settings', () => {
       options: { uafSearchMode: 'classic' as const },
     };
     expect(mergeRecommendationResults(first, classic)).toBe(classic);
+    const capped = {
+      ...first,
+      options: { ...first.options, uafTargets: [0, 900, 0, 1200, 0] },
+    };
+    expect(mergeRecommendationResults(first, capped)).toBe(capped);
   });
 
   it('merges additional samples into the current recommendation', () => {

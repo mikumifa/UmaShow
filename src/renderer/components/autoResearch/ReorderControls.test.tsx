@@ -22,7 +22,15 @@ jest.mock('../AppMenuPortal', () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));
 
-function OfflineForm({ ancestor = false, direct = false }: { ancestor?: boolean; direct?: boolean }) {
+function OfflineForm({
+  ancestor = false,
+  direct = false,
+  passEndTime,
+}: {
+  ancestor?: boolean;
+  direct?: boolean;
+  passEndTime?: number;
+}) {
   const [factorSelection, setFactorSelection] =
     useState<OfflineFactorSelection>(() => ({
       ...createDefaultOfflineFactorSelection(),
@@ -54,6 +62,7 @@ function OfflineForm({ ancestor = false, direct = false }: { ancestor?: boolean;
         busy=""
         prepare={async () => null}
         saveDeck={async () => true}
+        factorOrderPassEndTime={passEndTime}
         factorSelection={factorSelection}
         setFactorSelection={setFactorSelection}
         parents={[]}
@@ -78,7 +87,8 @@ const priorityGroup = (rank: number) => within(screen.getByRole('region', { name
 test('direct transfer explains the blocked factor switch only when activated', () => {
   render(<OfflineForm direct />);
   const message = '关闭「养成完成后直接转队」即可使用因子重抽。';
-  const toggle = screen.getByRole('switch', { name: '免费因子重抽与筛选' });
+  const toggle = screen.getByRole('switch', { name: '免费重抽与筛选' });
+  expect(screen.getByRole('combobox', { name: '指定因子' })).toBeDisabled();
   const original = readState();
   expect(screen.queryByText(message)).toBeNull();
   fireEvent.click(toggle);
@@ -91,6 +101,38 @@ test('direct transfer explains the blocked factor switch only when activated', (
   expect(screen.getByRole('alert')).toHaveTextContent(message);
 });
 
+test('offline pass orders one factor independently of reroll settings and can be cleared', () => {
+  const now = Math.floor(Date.now() / 1000);
+  const { rerender } = render(<OfflineForm passEndTime={now + 3600} />);
+  expect(screen.getByRole('heading', { name: '因子设置' })).toBeVisible();
+  const order = screen.getByRole('combobox', { name: '指定因子' });
+  expect(order).toHaveValue('0');
+  expect(within(order).getAllByRole('option')).toHaveLength(16);
+  expect(within(order).getByRole('option', { name: '智力' })).toHaveValue('5');
+  expect(within(order).getByRole('option', { name: '英里' })).toHaveValue('32');
+  const before = readState().factorSelection;
+  fireEvent.change(order, { target: { value: '5' } });
+  expect(readState().factorSelection).toEqual({
+    ...before,
+    factor_order_group_id: 5,
+  });
+  fireEvent.click(screen.getByRole('switch', { name: '免费重抽与筛选' }));
+  expect(order).toHaveValue('5');
+  fireEvent.change(order, { target: { value: '32' } });
+  expect(readState().factorSelection).toEqual({
+    ...before,
+    enabled: false,
+    factor_order_group_id: 32,
+  });
+  expect(order).toHaveAccessibleDescription(/需适应性 A\/S/);
+  rerender(<OfflineForm passEndTime={now - 1} />);
+  expect(order).toHaveAccessibleDescription(/无通行证/);
+  expect(within(order).getByRole('option', { name: '智力' })).toBeDisabled();
+  fireEvent.change(order, { target: { value: '0' } });
+  expect(readState().factorSelection.factor_order_group_id).toBe(0);
+  expect(order).toBeDisabled();
+});
+
 test('mode and priority explanations expand independently of mode selection', () => {
   render(<OfflineForm />);
   const parent = button('父辈模式');
@@ -98,7 +140,7 @@ test('mode and priority explanations expand independently of mode selection', ()
   for (const [label, copy] of [
     ['父辈模式说明', /可以设置另一侧完整父辈/],
     ['祖辈模式说明', /只按自身因子继承概率/],
-    ['适应性与技能优先级说明', /优先比较目标因子至少继承一次的概率/],
+    ['适应性与技能优先级说明', /优先提高目标因子继承率/],
   ] as const) {
     const help = button(label);
     expect(screen.getByText(copy)).not.toBeVisible();
@@ -113,7 +155,7 @@ test('mode and priority explanations expand independently of mode selection', ()
   const weightHelp = button('适应性与技能因子权重说明');
   expect(weightHelp).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(weightHelp);
-  expect(screen.getByText(/按两次继承的期望跳数加权累加/)).toBeVisible();
+  expect(screen.getByText(/按两次继承期望加权/)).toBeVisible();
 });
 
 test('attribute star filters only store the selected minimums', () => {
@@ -167,7 +209,7 @@ test('native keyboard-focusable buttons name their actions and guard both bounda
 
 test('disabling factor filtering collapses both editors and keeps score maximization', () => {
   render(<OfflineForm />);
-  const toggle = screen.getByRole('switch', { name: '免费因子重抽与筛选' });
+  const toggle = screen.getByRole('switch', { name: '免费重抽与筛选' });
   expect(priorityGroup(1).getByRole('button', { name: '添加技能' })).toBeVisible();
   expect(screen.queryByText('结束自动点技能')).toBeNull();
   expect(screen.queryByText('优先技能')).toBeNull();

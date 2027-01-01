@@ -306,6 +306,7 @@ export function useUafEventRecommendation(info: CharInfo): Advice | null {
   }, [info, event, settings?.enabled]);
   const [result, setResult] = useState<{
     job: typeof job;
+    options: typeof settings.options;
     advice: Advice;
   } | null>(null);
   useEffect(() => {
@@ -324,7 +325,7 @@ export function useUafEventRecommendation(info: CharInfo): Advice | null {
       )
       .then((res) => {
         const advice = res?.ok && job.resolve(res.eventScores);
-        if (active && advice) setResult({ job, advice });
+        if (active && advice) setResult({ job, options: settings.options, advice });
         return undefined;
       })
       .catch(() => undefined);
@@ -332,5 +333,7 @@ export function useUafEventRecommendation(info: CharInfo): Advice | null {
       active = false;
     };
   }, [job, settings?.options, suspended, waitForWorkerStops]);
-  return job && result?.job === job ? result.advice : null;
+  return job && result?.job === job && result.options === settings.options
+    ? result.advice
+    : null;
 }

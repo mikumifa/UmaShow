@@ -11,6 +11,10 @@ import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { motionScrollBehavior } from 'renderer/utils/motion';
 import {
+  isBlueFactorGroupId,
+  isRedFactorGroupId,
+} from 'renderer/utils/parentFactorFilters';
+import {
   OfflineDesign,
   normalizeOfflineDesign,
   createOfflineDesign,
@@ -395,9 +399,7 @@ const normalizeOfflineFactorSelection = (
   value?: Partial<OfflineFactorSelection>,
 ): OfflineFactorSelection => {
   const defaults = createDefaultOfflineFactorSelection();
-  const aptitudeFactorGroupIds = new Set([
-    11, 12, 21, 22, 23, 24, 31, 32, 33, 34,
-  ]);
+  const orderGroup = value?.factor_order_group_id ?? 0;
   const lineageRouteIds = new Set([
     'mile-middle-dirt',
     'short-mile-middle-dirt',
@@ -414,7 +416,7 @@ const normalizeOfflineFactorSelection = (
       ...defaults.lineage.tree[slot],
       ...(stored || {}),
       chara_id: Number(stored?.chara_id || legacyCharaId || 0),
-      red_factor_group_id: aptitudeFactorGroupIds.has(factorGroupId)
+      red_factor_group_id: isRedFactorGroupId(factorGroupId)
         ? factorGroupId
         : 0,
       red_factor_stars: Math.max(
@@ -436,6 +438,10 @@ const normalizeOfflineFactorSelection = (
     ...defaults,
     ...(value || {}),
     transfer_mode: value?.transfer_mode === 'direct' ? 'direct' : 'keep',
+    factor_order_group_id:
+      isBlueFactorGroupId(orderGroup) || isRedFactorGroupId(orderGroup)
+        ? orderGroup
+        : 0,
     evaluation_mode:
       value?.evaluation_mode === 'ancestor' ? 'ancestor' : 'parent',
     use_skill_priority: true,
@@ -7476,7 +7482,11 @@ export default function AutoResearch() {
                                 title={`${label}：${name}`}
                                 className="flex min-w-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-2"
                               >
-                                <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-slate-50 text-caption text-slate-400">
+                                <span
+                                  className={`flex h-10 w-10 flex-none items-center justify-center text-caption text-slate-400 ${
+                                    iconPath ? '' : 'rounded-full bg-slate-50'
+                                  }`}
+                                >
                                   {iconPath ? (
                                     <AssetIcon
                                       path={iconPath}

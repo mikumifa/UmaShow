@@ -9,6 +9,9 @@ import {
   Plus,
   X,
   BarChart3,
+  Play,
+  FolderArchive,
+  ChevronRight,
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { RaceArchive, RaceRecord } from 'types/gameTypes';
@@ -104,7 +107,7 @@ function getHorseDisplayName(horse: Record<string, unknown>) {
       horse.owner_trainer_name ??
         horse.trainer_name ??
         horse.viewer_id ??
-        'Unknown',
+        '未知',
     )
   );
 }
@@ -238,9 +241,9 @@ function HorseHoverCard({
   ];
 
   return (
-    <div className="w-[320px] rounded-md border border-gray-200 bg-white p-2 text-left shadow-xl">
-      <div className="flex gap-2">
-        <div className="h-11 w-11 flex-none">
+    <div className="w-[320px] rounded-xl border border-slate-200/90 bg-white/98 p-3 text-left shadow-xl">
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-12 w-12 flex-none items-center justify-center">
           {iconPath ? (
             <AssetIcon
               path={iconPath}
@@ -248,15 +251,20 @@ function HorseHoverCard({
               className="h-full w-full object-contain"
             />
           ) : (
-            <div className="h-full w-full rounded-full bg-gray-200" />
+            <div className="h-9 w-9 rounded-full bg-slate-200" />
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-medium text-gray-900" title={title}>
+          <div
+            className="truncate text-data font-semibold text-slate-900"
+            title={title}
+          >
             {title}
           </div>
-          <div className="truncate text-xs text-gray-500">{ownerName}</div>
-          <div className="mt-1 flex flex-wrap gap-1 text-xs">
+          <div className="truncate text-caption text-slate-500">
+            {ownerName}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-1 text-caption">
             {statusItems.map((item) => (
               <HoverStatPill
                 key={item.label}
@@ -267,10 +275,10 @@ function HorseHoverCard({
           </div>
         </div>
       </div>
-      <div className="mt-2 space-y-1 text-xs">
+      <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-caption">
         {properGroups.map((group) => (
           <div key={group.label} className="flex items-center gap-1.5">
-            <span className="w-4 text-gray-400">{group.label}</span>
+            <span className="w-4 text-slate-400">{group.label}</span>
             <div className="flex flex-wrap gap-1">
               {group.items.map((item) => (
                 <HoverStatPill
@@ -306,6 +314,7 @@ export default function RaceList() {
     iconPath?: string;
     left: number;
     top: number;
+    placeBelow: boolean;
   } | null>(null);
 
   const archiveNameById = new Map(
@@ -483,17 +492,22 @@ export default function RaceList() {
     }
   };
 
-  const enterRace = (item: RaceRecord) => {
+  const enterRace = (
+    item: RaceRecord,
+    initialView: 'detail' | 'replay' = 'detail',
+  ) => {
     if (!item.scenario) {
       alert('无可解析的 scenario 数据');
       return;
     }
+    setHoveredHorsePreview(null);
     navigate('/race', {
       state: {
         scenario: item.scenario,
-        horseInfo: JSON.stringify(item.horses ?? {}),
+        horseInfo: JSON.stringify(item.horses ?? []),
         raceMetaInfo: item.raceMetaInfo,
         archiveId: activeArchiveId,
+        initialView,
       },
     });
   };
@@ -550,67 +564,76 @@ export default function RaceList() {
         </>
       }
     >
-      <div className="mb-4 border-b border-gray-200">
-        <div className="flex flex-wrap items-end gap-2">
-          {archives.map((archive) => (
-            <div
-              key={archive.id}
-              className={`flex items-center gap-1 border-b-2 transition-colors ${
-                activeArchiveId === archive.id
-                  ? 'border-blue-600'
-                  : 'border-transparent'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  activateArchive(archive.id);
-                }}
-                className={`px-3 py-2 text-sm font-medium transition-colors ${
-                  activeArchiveId === archive.id
-                    ? 'text-blue-700'
-                    : 'text-gray-500 hover:text-gray-800'
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {archives.map((archive) => {
+            const active = activeArchiveId === archive.id;
+            return (
+              <div
+                key={archive.id}
+                className={`inline-flex items-center rounded-xl border transition-colors ${
+                  active
+                    ? 'border-emerald-300 bg-emerald-50/90 text-emerald-800'
+                    : 'border-transparent bg-white/75 text-slate-600 hover:border-slate-200 hover:bg-white hover:text-slate-900'
                 }`}
               >
-                {archive.name}
-              </button>
-              {archive.id !== 'default' && (
                 <button
                   type="button"
-                  onClick={() => deleteArchive(archive)}
-                  className="p-1 text-gray-300 hover:text-red-600"
-                  title="删除存档"
+                  onClick={() => {
+                    activateArchive(archive.id);
+                  }}
+                  className="px-3 py-1.5 text-label font-semibold"
                 >
-                  <X size={14} />
+                  {archive.name}
                 </button>
-              )}
-            </div>
-          ))}
+                {archive.id !== 'default' && (
+                  <button
+                    type="button"
+                    onClick={() => deleteArchive(archive)}
+                    className="mr-1 rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-rose-600"
+                    title="删除存档"
+                    aria-label={`删除存档 ${archive.name}`}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
 
           <button
             type="button"
             onClick={() => setShowCreateArchive((prev) => !prev)}
-            className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-500 hover:text-gray-800"
+            className="inline-flex items-center gap-1 rounded-xl border border-dashed border-slate-300 px-2.5 py-1.5 text-label font-medium text-slate-600 transition-colors hover:border-emerald-400 hover:bg-white hover:text-emerald-800"
           >
-            <Plus size={16} />
+            <Plus size={14} />
             新建
           </button>
         </div>
+
+        <span className="text-caption tabular-nums text-slate-500">
+          {items.length} 场记录
+        </span>
       </div>
 
       {showCreateArchive && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <div className="mb-3.5 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-label shadow-sm">
           <input
             value={newArchiveName}
             onChange={(e) => setNewArchiveName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && newArchiveName.trim()) {
+                createArchive();
+              }
+            }}
             placeholder="新存档名称"
-            className="w-48 border border-gray-200 rounded-md bg-white px-2 py-1 text-gray-700 placeholder:text-gray-400"
+            className="w-48 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-label text-slate-800 placeholder:text-slate-400 focus:border-emerald-400 focus:bg-white"
           />
           <button
             type="button"
             onClick={createArchive}
             disabled={!newArchiveName.trim()}
-            className="px-3 py-1.5 rounded-md border border-gray-200 bg-white text-gray-700 disabled:text-gray-300 disabled:cursor-not-allowed hover:bg-gray-50"
+            className="uma-clay-button-primary px-3 py-1.5 text-caption font-semibold disabled:cursor-not-allowed disabled:opacity-40"
           >
             创建
           </button>
@@ -620,7 +643,7 @@ export default function RaceList() {
               setShowCreateArchive(false);
               setNewArchiveName('');
             }}
-            className="px-3 py-1.5 text-gray-500 hover:text-gray-800"
+            className="rounded-lg px-2.5 py-1.5 text-caption font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
           >
             取消
           </button>
@@ -628,12 +651,13 @@ export default function RaceList() {
       )}
 
       {showArchiveTarget && selected.size > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-gray-600">
-          <span>归档到</span>
+        <div className="mb-3.5 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-3 py-2.5 text-label text-slate-700">
+          <FolderArchive size={15} className="text-indigo-600" />
+          <span>将 {selected.size} 条记录归档到</span>
           <select
             value={targetArchiveId}
             onChange={(e) => setTargetArchiveId(e.target.value)}
-            className="border border-gray-200 rounded-md bg-white px-2 py-1 text-gray-700"
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-label text-slate-800"
           >
             {archives.map((archive) => (
               <option key={archive.id} value={archive.id}>
@@ -644,14 +668,14 @@ export default function RaceList() {
           <button
             type="button"
             onClick={archiveSelected}
-            className="px-3 py-1.5 rounded-md bg-blue-600 text-white hover:bg-blue-700"
+            className="uma-clay-button-primary px-3 py-1 text-caption font-semibold"
           >
             确认归档
           </button>
           <button
             type="button"
             onClick={() => setShowArchiveTarget(false)}
-            className="px-2 py-1.5 text-gray-500 hover:text-gray-800"
+            className="rounded-lg px-2 py-1 text-caption text-slate-500 hover:bg-white hover:text-slate-800"
           >
             取消
           </button>
@@ -661,9 +685,11 @@ export default function RaceList() {
       {/* 列表 */}
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         {items.length === 0 && (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 bg-gray-50/50 py-20">
-            <Trophy size={48} className="text-gray-300 mb-4" />
-            <div className="text-gray-400 font-medium">暂无比赛记录</div>
+          <div className="uma-task-card flex flex-1 flex-col items-center justify-center py-20">
+            <Trophy size={40} className="mb-3 text-slate-300" />
+            <div className="text-data font-medium text-slate-500">
+              暂无比赛记录
+            </div>
           </div>
         )}
 
@@ -683,94 +709,140 @@ export default function RaceList() {
               ),
             }))
             .sort((left, right) => left.rank - right.rank);
+          const archiveLabel =
+            archiveNameById.get(item.archiveId ?? 'default') ?? '默认';
 
           return (
             <div
               key={item.filename}
-              className={`uma-clay-card group relative bg-white border rounded-xl p-1.5 flex flex-col sm:flex-row items-start gap-3 transition-ui duration-200 hover:shadow-md
-                  ${isSelected ? 'border-blue-400 ring-1 ring-blue-400 bg-blue-50/10' : 'border-gray-200'}
-                `}
+              className={`uma-task-card group relative flex flex-col gap-3 p-3 transition-colors sm:flex-row sm:items-stretch ${
+                isSelected
+                  ? 'border-emerald-400 bg-emerald-50/20'
+                  : 'hover:border-slate-300'
+              }`}
               onMouseLeave={() => setHoveredHorsePreview(null)}
             >
-              {/* 勾选框 (绝对定位在右上角，稍微优化点击区域) */}
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggle(item.filename);
-                }}
-                className="absolute right-3 top-3 z-10 p-1 cursor-pointer opacity-40 group-hover:opacity-100 transition-opacity"
-              >
-                {isSelected ? (
-                  <CheckSquare
-                    className="text-blue-600 drop-shadow-sm"
-                    size={20}
-                  />
-                ) : (
-                  <Square
-                    className="text-gray-400 hover:text-gray-600"
-                    size={20}
-                  />
-                )}
+              {/* 左侧：赛事元信息 */}
+              <div className="shrink-0">
+                <RaceMetaTag
+                  meta={item.raceMetaInfo}
+                  onClick={() => enterRace(item, 'detail')}
+                />
               </div>
 
-              {/* 左侧：漂亮的 MetaTag 卡片 */}
-              <div
-                className="shrink-0"
-                role="button"
-                tabIndex={0}
-                onClick={() => enterRace(item)}
-              >
-                <RaceMetaTag meta={item.raceMetaInfo} />
-              </div>
+              {/* 右侧：名次条 + 底部元信息与操作 */}
+              <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption tabular-nums text-slate-500">
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                      <Clock size={12} aria-hidden="true" />
+                      {created}
+                    </span>
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
+                      {archiveLabel}
+                    </span>
+                    <span
+                      className="hidden max-w-[14rem] truncate text-slate-400 xl:inline"
+                      title={item.filename}
+                    >
+                      {item.filename}
+                    </span>
+                  </div>
 
-              {/* 右侧：剩余信息区域 */}
-              <div className="min-w-0 w-full flex-1 self-start py-2 flex flex-col justify-between sm:pr-10">
-                {/* 这里可以放备注、ID或者文件名等辅助信息 */}
-                <div className="text-sm font-medium text-gray-400 font-mono truncate">
-                  {item.filename}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {item.scenario ? (
+                      <button
+                        type="button"
+                        onClick={() => enterRace(item, 'replay')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-caption font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+                      >
+                        <Play size={12} aria-hidden="true" />
+                        回放
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => enterRace(item, 'detail')}
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1 text-caption font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                    >
+                      详情
+                      <ChevronRight size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={isSelected ? '取消选择' : '选择记录'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggle(item.filename);
+                      }}
+                      className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      {isSelected ? (
+                        <CheckSquare className="text-emerald-700" size={18} />
+                      ) : (
+                        <Square size={18} />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 {topHorses.length > 0 && (
-                  <div className="mt-2 rounded-lg border border-amber-100 bg-amber-50/50 px-3 py-2">
-                    <div className="flex max-h-[68px] flex-wrap gap-1.5 overflow-hidden">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => enterRace(item, 'detail')}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        enterRace(item, 'detail');
+                      }
+                    }}
+                    className="cursor-pointer rounded-xl border border-slate-200/75 bg-slate-50/75 px-2.5 py-2 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                  >
+                    <div className="flex flex-wrap gap-1.5">
                       {topHorses.map(({ horse, rank }) => (
                         <div
                           key={`${item.filename}-${rank}-${String(horse.viewer_id ?? '')}-${String(horse.card_id ?? '')}`}
-                          className="group/horse relative flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-white/80 px-2 py-1"
+                          className={`group/horse relative flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border px-2 py-1 ${
+                            rank === 1
+                              ? 'border-amber-200/90 bg-amber-50/80'
+                              : 'border-slate-200/70 bg-white/90'
+                          }`}
                           onMouseEnter={(event) => {
                             const rect =
                               event.currentTarget.getBoundingClientRect();
+                            const placeBelow = rect.top < 240;
                             setHoveredHorsePreview({
                               horse,
                               iconPath: getHorseIconPath(horse),
-                              left: rect.left,
-                              top: rect.top - 8,
+                              left: Math.max(
+                                12,
+                                Math.min(rect.left, window.innerWidth - 332),
+                              ),
+                              top: placeBelow ? rect.bottom + 8 : rect.top - 8,
+                              placeBelow,
                             });
                           }}
                           onMouseLeave={() => setHoveredHorsePreview(null)}
                         >
                           <div
-                            className={`flex-none ${
-                              rank <= 3 ? 'w-10' : 'w-8'
-                            }`}
+                            className={`flex-none ${rank <= 3 ? 'w-9' : 'w-7'}`}
                           >
                             {getOrderIconPath(rank) ? (
                               <AssetIcon
                                 path={getOrderIconPath(rank)!}
                                 alt={`第${rank}名`}
                                 className={`object-contain ${
-                                  rank <= 3 ? 'h-5 w-10' : 'h-4 w-8'
+                                  rank <= 3 ? 'h-4 w-9' : 'h-3.5 w-7'
                                 }`}
                               />
                             ) : (
-                              <div className="rounded bg-amber-100 px-1.5 py-0.5 text-center text-caption font-bold text-amber-700">
+                              <div className="rounded bg-amber-100 px-1 py-0.5 text-center text-caption font-bold text-amber-800">
                                 #{rank}
                               </div>
                             )}
                           </div>
-                          <div className="h-6 w-6 flex-none">
+                          <div className="flex h-7 w-7 flex-none items-center justify-center">
                             {getHorseIconPath(horse) ? (
                               <AssetIcon
                                 path={getHorseIconPath(horse)!}
@@ -782,11 +854,11 @@ export default function RaceList() {
                                 className="h-full w-full object-contain"
                               />
                             ) : (
-                              <div className="h-full w-full rounded-full bg-gray-200" />
+                              <div className="h-5 w-5 rounded-full bg-slate-200" />
                             )}
                           </div>
                           <div className="min-w-0">
-                            <div className="truncate text-caption font-medium text-gray-800">
+                            <div className="max-w-[7.5rem] truncate text-caption font-medium text-slate-800">
                               {getHorseOwnerName(horse)}
                             </div>
                           </div>
@@ -795,18 +867,6 @@ export default function RaceList() {
                     </div>
                   </div>
                 )}
-
-                {/* 底部信息：时间 */}
-                <div className="flex items-center gap-4 text-xs text-gray-500">
-                  <div className="flex items-center gap-1.5 bg-gray-100 px-2 py-1 rounded">
-                    <Clock size={12} />
-                    <span>创建时间：{created}</span>
-                  </div>
-                  <div className="bg-blue-50 text-blue-700 px-2 py-1 rounded">
-                    存档：
-                    {archiveNameById.get(item.archiveId ?? 'default') ?? '默认'}
-                  </div>
-                </div>
               </div>
             </div>
           );
@@ -818,7 +878,9 @@ export default function RaceList() {
           style={{
             left: hoveredHorsePreview.left,
             top: hoveredHorsePreview.top,
-            transform: 'translateY(-100%)',
+            transform: hoveredHorsePreview.placeBelow
+              ? undefined
+              : 'translateY(-100%)',
           }}
         >
           <HorseHoverCard

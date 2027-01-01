@@ -34,12 +34,12 @@ export default function UafParentButton({
 
   const selectParents = () => {
     if (!ready) {
-      setError('相性数据未就绪，请稍后重试。');
+      setError('相性数据未就绪');
       return;
     }
     const pair = bestOwnUafParents(target, parents, g1Ids);
     if (!pair) {
-      setError('没有两位符合条件的自有种马，已保留当前选择。');
+      setError('可用自有种马不足两位，已保留当前选择');
       return;
     }
     setError('');
@@ -51,7 +51,7 @@ export default function UafParentButton({
       {total !== undefined && (
         <span
           role="status"
-          className="text-label font-medium tabular-nums text-indigo-700"
+          className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-indigo-700 ring-1 ring-inset ring-indigo-200/70"
         >
           总相性 {total}
         </span>
@@ -60,7 +60,7 @@ export default function UafParentButton({
         size="small"
         className="ml-auto"
         disabled={!target || busy}
-        title="选择总相性最高的两位自有种马，之后仍可手动更换"
+        title="匹配总相性最高的两位自有种马"
         onClick={selectParents}
       >
         <WandSparkles size={15} />

@@ -4,10 +4,10 @@ The simulator, support card effects, policy features, and search come from
 [hzyhhzy/UmaAi, branch UAF](https://github.com/hzyhhzy/UmaAi/tree/5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d/UmaSimulator)
 at commit `5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d`. Its MIT license is
 reproduced in [LICENSE.txt](LICENSE.txt). The Windows and Linux builds use
-`assets/native/UAF-V1-residual-frozen128.onnx` by default. Its SHA-256 is
-`1d6e3ace3b4e09620873faed60852002f51b507852a3e7eb8f26045ddf273fe4`.
-This residual model has 2,249 inputs and 56 outputs. Automatic mode
-selects tree search based on the input width, independent of the filename.
+`assets/native/UAF-V3-D256-ppo.onnx` by default. Its SHA-256 is
+`f638344ef863cfe8baea16596439a441d153e6c536734ff3f3233c7174a57666`.
+This model has 2,289 inputs and 56 outputs. See the [training notes](../../training/README.md)
+for the V3 feature layout. The older 2,249-input residual model remains compatible.
 
 The original 1,121-input model used as a training baseline is
 [db/model.onnx](https://github.com/hzyhhzy/UmaAi/blob/5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d/db/model.onnx)
@@ -59,18 +59,23 @@ the packet omits this field and for offline careers without purchase data.
 The desktop executable loads the adjacent ONNX model by default.
 `options.modelPath` can select a compatible replacement. The model uses
 float tensors named `input` and `output` with dynamic batch size. Input width
-selects the original UmaAi features (1,121) or the extended UAF features
-(2,249). Output width is 56. The first 53 outputs are action logits. The last three are
+selects original UmaAi features (1,121), extended UAF features (2,249),
+or target-conditioned features (2,289). Output width is 56. The first 53 outputs are action logits. The last three are
 value predictions. The clinic action has ID 53 and is scored by full
-simulation. Android, illness, explicit lower stat targets and unavailable
+simulation. Android, illness, unsupported stat targets and unavailable
 models use full simulations with the adapted handwritten policy.
 
 ### Multi-turn tree search
 
-`uafSearchMode` accepts `auto` (classic for a 1,121-input model and tree for
-2,249), `classic` or `tree`. Both ONNX formats support explicit tree search.
-The [C++ implementation](Search/UafTree.cpp) is shared with the training
-environment. Its design draws on the public-state search described in
+The desktop UAF tab sends `auto` and the displayed targets in `uafTargets`.
+The default is `[0,0,0,1300,0]`. Stamina accepts 600–1,400 and guts 1,000–1,500
+in steps of 100. Zero disables the corresponding discount. The other entries stay zero.
+With V3, `auto` selects the highest legal policy logit and returns `policy` with zero
+simulations. For the final four playable decisions it uses 64 simulations through
+settlement. Event options have their own tree search. Without targets, older models
+use classic search for 1,121 inputs and tree search for 2,249. Native clients can
+also request `classic` or `tree` explicitly through `uafSearchMode`.
+The [C++ implementation](Search/UafTree.cpp) draws on the public-state search described in
 [AlphaDefect](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/25_live_fool_search_and_engine.md).
 
 The root probes every legal action on a shared chance draw. With enough
@@ -135,7 +140,7 @@ worker and the batch environment use `Game::getNNInputV2`.
 | 18 | Number of 50-rank heat thresholds crossed | 1 |
 | 19 | Consultations spent | 0.5 |
 
-The final 128 inputs describe the six supports and the remaining career.
+The final 128 V2 inputs describe the six supports and the remaining career.
 All offsets below are zero-based.
 
 | Input offsets | Contents |
@@ -145,6 +150,12 @@ All offsets below are zero-based.
 | 2,227–2,232 | Remaining playable turns, decisions before the meet and consultation reset, remaining fixed races, today's race grade and camp flag. |
 | 2,233–2,247 | Five locations each for the director, reporter and guest Ryoka. |
 | 2,248 | Fraction of sports currently qualified for the next meet. |
+
+V3 retains the full V2 prefix. Inputs 2,249–2,278 are five groups of
+six features (enabled, target, displayed stat, remaining margin, retained
+gain and accumulated score discount). Inputs 2,279–2,288 describe PT,
+skill scoring and event progress. See [training](../../training/README.md)
+for the supported stamina and guts settings.
 
 ### Classic search budgets
 

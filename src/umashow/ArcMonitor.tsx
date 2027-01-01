@@ -205,7 +205,7 @@ function Score({ item }: { item: RankedRecommendation }) {
       <b>#{item.rank}</b>
       {item.isBest && (
         <strong>
-          <Star size={13} fill="currentColor" />
+          <Star size={12} fill="currentColor" />
           推荐
         </strong>
       )}
@@ -238,6 +238,7 @@ function OtherActions({
     <section
       aria-label="其他行动"
       className={`us-card us-alternatives${activities.some((r) => r.isBest) ? ' is-best' : ''}`}
+      style={{ '--alt-count': activities.length } as CSSProperties}
     >
       <h3>
         其他行动
@@ -248,8 +249,8 @@ function OtherActions({
         return (
           <div key={item.action.id} className={item.isBest ? 'is-best' : ''}>
             <b>
-              <Icon size={15} />
-              {item.action.label}
+              <Icon size={14} />
+              <span>{item.action.label}</span>
             </b>
             <Score item={item} />
           </div>
@@ -298,6 +299,7 @@ function TrainingCard({
   }).length;
   const disabled = cmd.isEnable === 0;
   const best = !disabled && recommendation?.isBest;
+  const failureRate = cmd.failureRate ?? 0;
   return (
     <section
       className={`us-card us-training${best ? ' is-best' : ''}`}
@@ -319,22 +321,41 @@ function TrainingCard({
                 alt=""
               />
             ) : (
-              <stat.icon size={23} />
+              <stat.icon size={21} />
             )}
             <span className="us-card-label">{stat.label}</span>
             <span className="us-row-label">{labels[target(cmd) - 1]}</span>
             <small>Lv{cmd.level}</small>
           </b>
           {recommendation && !disabled && (
-            <b className="us-row-label us-rank">
-              {best ? '★ 推荐' : `#${recommendation.rank}`}
-            </b>
+            <span
+              className={`us-row-label us-rank${best ? ' is-best' : ''}`}
+            >
+              {best ? (
+                <>
+                  ★ 推荐 <em>{Math.round(recommendation.action.scoreMean)}</em>
+                </>
+              ) : (
+                <>
+                  #{recommendation.rank}{' '}
+                  <em>{recommendationDeltaLabel(recommendation.action)}</em>
+                </>
+              )}
+            </span>
           )}
           {disabled ? (
-            <span>暂不可用</span>
+            <span className="us-disabled-tag">不可用</span>
           ) : (
-            <span className={cmd.failureRate >= 20 ? 'us-cost' : ''}>
-              失败 {cmd.failureRate ?? 0}%
+            <span
+              className={
+                failureRate >= 20
+                  ? 'us-fail us-cost'
+                  : failureRate > 0
+                    ? 'us-fail'
+                    : 'us-fail is-zero'
+              }
+            >
+              失败 {failureRate}%
             </span>
           )}
         </div>
@@ -489,6 +510,24 @@ export default function TrainingMonitor({
   const rows = info.commands
     .filter((c) => target(c) >= 1 && target(c) <= 5)
     .sort((a, b) => target(a) - target(b));
+
+  // Only show the top advice banner when calculating, on error, or when the
+  // winning action isn't highlighted among the visible training/other cards
+  // (e.g. L'Arc SS/SSS match or no training rows yet).
+  const bestVisibleInGrid = Boolean(
+    best &&
+      (best.action.train < 5
+        ? rows.some((cmd) => target(cmd) - 1 === best.action.train && cmd.isEnable !== 0)
+        : uaf
+          ? best.action.train >= 5 && best.action.train < 9
+          : best.action.train >= 6 && best.action.train < 10),
+  );
+  const showAdviceBanner = Boolean(
+    settings.enabled &&
+      current &&
+      (calculating || error || (result?.ok && !bestVisibleInGrid)),
+  );
+
   return (
     <div
       className={`us-monitor us-arc-monitor${tab === 0 ? ' us-training-page' : ''}`}
@@ -501,7 +540,7 @@ export default function TrainingMonitor({
             aria-pressed={tab === index}
             onClick={() => setTab(index)}
           >
-            {uaf && index === 1 ? <Trophy size={16} /> : <Icon size={16} />}
+            {uaf && index === 1 ? <Trophy size={15} /> : <Icon size={15} />}
             {uaf && index === 1 ? '竞技' : name}
           </button>
         ))}
@@ -510,13 +549,11 @@ export default function TrainingMonitor({
           aria-label={fullscreen ? '退出全屏' : '全屏监控'}
           onClick={toggle}
         >
-          {fullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
+          {fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
           <span>{fullscreen ? '退出全屏' : '全屏监控'}</span>
         </button>
       </div>
-      {!connected && (
-        <p className="us-notice">游戏连接已断开，当前显示上次数据</p>
-      )}
+      {!connected && <p className="us-notice">连接已断开 · 显示上次数据</p>}
       {tab === 0 && (
         <>
           {events.length > 0 && (
@@ -531,19 +568,12 @@ export default function TrainingMonitor({
           ) : (
             <TeamCharge info={info} rows={rows} />
           )}
-          {settings.enabled && current && (busy || error || result?.ok) && (
-            <p
-              className={
-                best && !uaf && best.action.train !== 5
-                  ? 'us-advice us-row-label'
-                  : 'us-advice'
-              }
-              role="status"
-            >
+          {showAdviceBanner && (
+            <p className="us-advice" role="status">
               {calculating
                 ? '正在计算推荐…'
                 : error ||
-                  `推荐 · ${result?.bestAction ?? best?.action.label}  预计评分 ${Math.round(result?.predictedScore ?? best?.action.scoreMean ?? 0)}`}
+                  `推荐 · ${result?.bestAction ?? best?.action.label}  ${Math.round(result?.predictedScore ?? best?.action.scoreMean ?? 0)} 分`}
               {searches && (
                 <small className="us-search-count">{searches}</small>
               )}

@@ -2,46 +2,61 @@
 /* eslint-disable jsx-a11y/click-events-have-key-events */
 import { useEffect, useState } from 'react';
 import {
-  Calendar,
-  MapPin,
-  Users,
-  Hash,
-  Trophy,
-  Loader2,
-  Sprout, // 草地
-  Footprints, // 泥地
+  CloudSun,
+  Footprints,
   HelpCircle,
+  Loader2,
+  Sprout,
+  Trophy,
+  Users,
 } from 'lucide-react';
 import log from 'electron-log';
 import { RaceInstance_GroundType } from 'umdb/data_pb';
 import { loadUMDB, UMDB } from '../utils/umdb';
 
-// =====================================================================================
-// [PREVIEW MODE] MOCK DATA & IMPORTS
-// 在您的实际项目中，请删除此区域的代码，并取消注释下方的真实 import 语句
-// =====================================================================================
-
-// 2. Mock UMDatabaseUtils
 const seasonLabels: Record<number, string> = {
   1: '春',
   2: '夏',
   3: '秋',
   4: '冬',
 };
+
 const weatherLabels: Record<number, string> = {
   1: '晴',
   2: '阴',
   3: '雨',
   4: '雪',
 };
-const groundConditionLabels: Record<number, string> = {
-  1: '良',
-  2: '稍重',
-  3: '重',
-  4: '不良',
+
+const groundConditionMeta: Record<
+  number,
+  { label: string; badgeClass: string }
+> = {
+  1: {
+    label: '良',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+  },
+  2: {
+    label: '稍重',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+  },
+  3: {
+    label: '重',
+    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200/80',
+  },
+  4: {
+    label: '不良',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
+  },
 };
 
-// 3. Mock Types
+const seasonColors: Record<number, string> = {
+  1: 'bg-pink-50 text-pink-700 border-pink-200/75',
+  2: 'bg-emerald-50 text-emerald-700 border-emerald-200/75',
+  3: 'bg-amber-50 text-amber-800 border-amber-200/75',
+  4: 'bg-sky-50 text-sky-700 border-sky-200/75',
+};
+
 export interface RaceMetaInfo {
   race_instance_id: number;
   season: number;
@@ -60,14 +75,14 @@ export default function RaceMetaTag({
   meta: RaceMetaInfo;
   onClick?: () => void;
 }) {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(Boolean(UMDB.data));
 
   const defaultMeta: RaceMetaInfo = {
     race_instance_id: 1001,
     season: 1,
     weather: 1,
     ground_condition: 1,
-    random_seed: 123456789,
+    random_seed: 0,
     entry_num: 18,
     current_entry_num: 18,
   };
@@ -75,6 +90,10 @@ export default function RaceMetaTag({
   const meta = propsMeta || defaultMeta;
 
   useEffect(() => {
+    if (UMDB.data) {
+      setReady(true);
+      return;
+    }
     loadUMDB()
       .then(() => setReady(true))
       .catch((err) => {
@@ -82,17 +101,12 @@ export default function RaceMetaTag({
       });
   }, []);
 
-  // --- 数据处理逻辑 ---
-
   const instance = ready ? UMDB.raceInstances[meta.race_instance_id] : null;
-
-  // 1. 比赛名称 & 距离
   const raceName =
     instance?.name ??
     (meta.race_instance_id === undefined
-      ? `自定义赛事`
+      ? '自定义赛事'
       : `未知赛事 (${meta.race_instance_id})`);
-
   const distance = instance?.distance ?? 0;
 
   const isTurf = instance?.groundType === RaceInstance_GroundType.TURF;
@@ -100,61 +114,61 @@ export default function RaceMetaTag({
 
   let SurfaceIcon = HelpCircle;
   let surfaceText = '未知';
-  let surfaceStyle = 'text-gray-500 bg-gray-50 border-gray-200';
+  let surfaceStyle = 'text-slate-600 bg-slate-100 border-slate-200';
 
   if (isTurf) {
     SurfaceIcon = Sprout;
     surfaceText = '草地';
-    surfaceStyle = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+    surfaceStyle = 'text-emerald-800 bg-emerald-50 border-emerald-200/80';
   } else if (isDirt) {
     SurfaceIcon = Footprints;
     surfaceText = '泥地';
-    surfaceStyle = 'text-amber-700 bg-amber-50 border-amber-200';
+    surfaceStyle = 'text-amber-800 bg-amber-50 border-amber-200/80';
   }
 
   const season = seasonLabels[meta.season] ?? '-';
   const weather = weatherLabels[meta.weather] ?? '-';
-  const groundCondition =
-    groundConditionLabels[meta.ground_condition ?? -1] ?? '-';
+  const groundCondition = groundConditionMeta[meta.ground_condition ?? -1] ?? {
+    label: '-',
+    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+  };
   const current = meta.current_entry_num;
   const max = meta.entry_num;
   let entryText = '未知';
 
   if (current !== undefined && current !== null && current !== -1) {
-    if (max !== undefined && max !== null && max > 0) {
-      entryText = `${current} / ${max}`;
-    } else {
-      entryText = `${current}`;
-    }
+    entryText =
+      max !== undefined && max !== null && max > 0
+        ? `${current}/${max}`
+        : `${current}`;
   } else if (max) {
-    entryText = '?';
+    entryText = `${max}`;
   }
 
-  // 5. 季节颜色
-  const seasonColors: Record<number, string> = {
-    1: 'bg-pink-100 text-pink-600',
-    2: 'bg-green-100 text-green-600',
-    3: 'bg-orange-100 text-orange-600',
-    4: 'bg-blue-100 text-blue-600',
-  };
-  const seasonClass = seasonColors[meta.season] || 'bg-gray-100 text-gray-600';
+  const seasonClass =
+    seasonColors[meta.season] || 'bg-slate-100 text-slate-600 border-slate-200';
 
   if (!ready) {
     return (
-      <div className="w-64 h-36 flex flex-col items-center justify-center bg-gray-50 rounded-lg border border-gray-200 animate-pulse">
-        <Loader2 className="animate-spin text-gray-400 mb-2" />
-        <span className="text-caption text-gray-400">Loading DB...</span>
+      <div className="flex h-32 w-full flex-col items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/80 sm:w-60">
+        <Loader2 size={18} className="mb-1.5 animate-spin text-slate-400" />
+        <span className="text-caption text-slate-500">读取赛事…</span>
       </div>
     );
   }
 
   return (
     <div
-      className={`
-        w-64 h-36 flex flex-col bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden
-        transition-ui duration-200 select-none group
-        ${onClick ? 'cursor-pointer hover:border-blue-400 hover:shadow-md' : ''}
-      `}
+      className={`flex w-full select-none flex-col justify-between rounded-xl border border-slate-200/85 bg-slate-50/65 p-3 transition-colors sm:w-60 ${
+        onClick
+          ? 'cursor-pointer hover:border-emerald-300 hover:bg-emerald-50/30'
+          : ''
+      }`}
+      title={
+        meta.random_seed != null
+          ? `${raceName} · Seed ${meta.random_seed}`
+          : raceName
+      }
       onClick={(e) => {
         if (onClick) {
           e.stopPropagation();
@@ -162,71 +176,46 @@ export default function RaceMetaTag({
         }
       }}
     >
-      {/* 顶部：比赛标题 */}
-      <div className="flex-1 p-3 flex items-start gap-2 bg-gradient-to-b from-gray-50 to-white">
-        <div className={`mt-1 p-1.5 rounded-md shrink-0 ${seasonClass}`}>
-          <Trophy size={16} />
+      <div className="flex items-start gap-2">
+        <div
+          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${seasonClass}`}
+        >
+          <Trophy size={14} aria-hidden="true" />
         </div>
-        <div className="flex-1 min-w-0">
-          <div
-            className="font-bold text-gray-800 leading-tight line-clamp-2"
-            title={raceName}
-          >
+        <div className="min-w-0 flex-1">
+          <div className="line-clamp-2 text-data font-bold leading-snug text-slate-900">
             {raceName}
           </div>
         </div>
       </div>
 
-      <div className="px-3 py-2 bg-white grid grid-cols-2 gap-y-2 gap-x-2 text-caption text-gray-600 border-t border-gray-100">
-        <div className="col-span-2 flex items-center justify-between">
-          <div
-            className={`flex items-center gap-1.5 px-2 py-0.5 rounded border ${surfaceStyle}`}
-          >
-            <SurfaceIcon size={12} />
-            <span className="font-bold">{surfaceText}</span>
-            <span className="w-[1px] h-3 bg-current opacity-30" />
-            <span className="font-mono tabular-nums font-bold">{distance}m</span>
-          </div>
-
-          {/* 右上：参赛人数 */}
-          <div
-            className="flex items-center gap-1 text-gray-400"
-            title="参赛人数"
-          >
-            <Users size={12} />
-            <span className="font-mono tabular-nums">{entryText}</span>
-          </div>
-        </div>
-
-        {/* 左下：场地状态 */}
-        <div className="flex items-center gap-1.5" title="场地状况">
-          <MapPin
-            size={12}
-            className={`text-ground-${meta.ground_condition}`}
-          />
-          <span>{groundCondition}</span>
-        </div>
-
-        {/* 右下：季节与天气 */}
-        <div
-          className="flex items-center gap-1.5 justify-end"
-          title="季节与天气"
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-caption tabular-nums">
+        <span
+          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold ${surfaceStyle}`}
         >
-          <Calendar size={12} className={`${seasonClass}`} />
-          <span>
-            {season} · {weather}
-          </span>
-        </div>
+          <SurfaceIcon size={12} aria-hidden="true" />
+          <span>{surfaceText}</span>
+          {distance > 0 ? <span>{distance}m</span> : null}
+        </span>
+        <span
+          className={`inline-flex items-center rounded-md border px-1.5 py-0.5 font-semibold ${groundCondition.badgeClass}`}
+          title="场地状况"
+        >
+          {groundCondition.label}
+        </span>
       </div>
 
-      {/* 底部：Technical Info (Seed) */}
-      <div className="bg-gray-50 px-3 py-1.5 flex items-center gap-1.5 border-t border-gray-100">
-        <Hash size={10} className="text-gray-400" />
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-200/65 pt-2 text-caption tabular-nums text-slate-600">
+        <span className="inline-flex items-center gap-1">
+          <CloudSun size={12} aria-hidden="true" className="text-slate-400" />
+          {season} · {weather}
+        </span>
         <span
-          className="text-caption text-gray-400 font-mono tabular-nums truncate w-full"
-          title={`Seed: ${meta.random_seed}`}
+          className="inline-flex items-center gap-1 text-slate-500"
+          title="参赛人数"
         >
-          Seed: {meta.random_seed}
+          <Users size={12} aria-hidden="true" />
+          {entryText}
         </span>
       </div>
     </div>

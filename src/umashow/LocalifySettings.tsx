@@ -240,7 +240,7 @@ export default function LocalifySettings({ game }: { game: boolean }) {
         {toggle(
           'autoFitWindow',
           '分屏自动适配宽度',
-          '分屏时按游戏窗口重算画面，窄窗口优先竖向布局。系统兼容模式可能保留黑边。',
+          '按分屏窗口重算画面，窄窗口优先竖向布局',
         )}
         {toggle('uiUseSystemResolution', '使用系统分辨率')}
         {toggle(
@@ -306,7 +306,7 @@ export default function LocalifySettings({ game }: { game: boolean }) {
         {toggle(
           'blockGacha',
           '禁止抽卡',
-          '拦截本机抽卡入口，包含免费及抽卡券。游戏更新可能影响拦截。',
+          '拦截本机抽卡入口（含免费与抽卡券）',
         )}
         <label className="us-option">
           字体
@@ -433,7 +433,7 @@ export default function LocalifySettings({ game }: { game: boolean }) {
         {toggle(
           'dumpMsgPack',
           '保存展示数据',
-          '本机保留最近 20 条过滤后的数据，最多 32 MB。电脑转发在「连接」中配对，不记录请求。',
+          '保留最近 20 条（上限 32 MB）',
         )}
         <div className="us-option">
           <strong>历史记录</strong>
@@ -468,7 +468,7 @@ export default function LocalifySettings({ game }: { game: boolean }) {
           配置管理
         </h2>
         <small>
-          自动保存，完整退出并重开游戏后生效。导出只包含设置和资源引用，不包含资源文件。
+          自动保存，重启游戏生效。导出仅含配置，不含资源文件。
         </small>
         <div className="us-row">
           <button type="button" onClick={() => pick('config')}>
