@@ -157,6 +157,15 @@ def evaluate(env, net, count, seed):
     ])
 
 
+def compare_scores(score, baseline, label):
+    delta = score.astype(np.float64) - baseline
+    mean = delta.mean()
+    ci = 1.96 * delta.std(ddof=1) / np.sqrt(len(delta))
+    return {label: baseline.mean(), f"vs_{label}": mean,
+            f"vs_{label}_low95": mean - ci, f"vs_{label}_high95": mean + ci,
+            f"vs_{label}_half95": ci}
+
+
 def paired(env, before, model, count, seed, path):
     after = evaluate(env, model, count, seed)
     delta = after[:, 0] - before[:, 0]

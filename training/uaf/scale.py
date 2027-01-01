@@ -7,13 +7,15 @@ import os
 import time
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.utils.tensorboard import SummaryWriter
 
 from env import Careers, ROOT
+from lineups import Matched
 from model import UafModel
-from train import evaluate, legal_logits, paired, play
+from train import compare_scores, evaluate, legal_logits, paired, play
 from transformer import UafTransformer, histogram_loss
 
 
@@ -112,6 +114,9 @@ def options():
     parser.add_argument("--swap-rate", type=float, default=0.35)
     parser.add_argument("--eval-games", type=int, default=3072)
     parser.add_argument("--eval-seed", type=int, default=2200000000)
+    parser.add_argument("--matched-catalog", type=Path, help="Match trainee and support aptitudes")
+    parser.add_argument("--fresh-seed", type=int, help="Also measure learning on disjoint panels")
+    parser.add_argument("--mean-reference", type=Path, help="Frozen Transformer for fresh evaluation only")
     parser.add_argument("--test-games", type=int, default=12288)
     parser.add_argument("--test-seed", type=int, default=3300000000)
     parser.add_argument("--validate-every", type=int, default=256)
@@ -126,6 +131,8 @@ def options():
     if not (0 <= args.seed < args.eval_seed and args.eval_seed + args.eval_games <= args.test_seed
             and args.test_seed + args.test_games < 2**64):
         parser.error("Invalid train/validation/test ranges")
+    if args.mean_reference and args.fresh_seed is None:
+        parser.error("--mean-reference requires --fresh-seed")
     return args
 
 
@@ -143,6 +150,50 @@ def link_checkpoint(source, dest):
     temp.replace(dest)
 
 
+def fresh_seed(args, update):
+    seed = args.fresh_seed + update * args.eval_games
+    if args.eval_seed + args.eval_games > args.fresh_seed or seed + args.eval_games > args.test_seed:
+        raise ValueError("Fresh evaluations overlap fixed validation or final test")
+    return seed
+
+
+def milestone(update):
+    return update >= 16 and update & (update - 1) == 0
+
+
+def frozen_policy(path, device):
+    saved = torch.load(path, map_location="cpu", weights_only=True)
+    # Evaluations must not change the PPO initialization or sampling stream.
+    with torch.random.fork_rng(devices=[]):
+        model = UafTransformer(saved["data"]["width"], saved["data"]["layers"])
+    model.load_state_dict(saved["model"])
+    return model.to(device).requires_grad_(False).eval()
+
+
+def fresh_panel(env, net, controls, writer, args, update, total_steps):
+    seed = fresh_seed(args, update)
+    candidate = evaluate(env, net, args.eval_games, seed)[:, 0]
+    arrays = dict(candidate=candidate, seeds=np.arange(args.eval_games, dtype=np.uint64) + np.uint64(seed))
+    stats = dict(score=candidate.mean())
+    # Re-evaluate the half-budget checkpoint on today's games. Comparing
+    # independently selected best scores would inflate the apparent gain.
+    controls = controls.copy()
+    half = args.out / f"update-{update // 2}.pt"
+    if milestone(update) and half.exists():
+        controls["half"] = frozen_policy(half, next(net.parameters()).device)
+    for label, model in controls.items():
+        scores = evaluate(env, model, args.eval_games, seed)[:, 0]
+        arrays[label] = scores
+        stats.update(compare_scores(candidate, scores, label))
+    np.savez_compressed(args.out / f"fresh-{update}.npz", **arrays)
+    append(args.out / "fresh.jsonl", dict(update=update, total_steps=total_steps,
+           games=args.eval_games, first_seed=seed, **stats))
+    for key, value in stats.items():
+        writer.add_scalar("fresh/" + key, value, update)
+    writer.add_scalar("scaling/score_by_decisions", stats["score"], total_steps)
+    writer.flush()
+
+
 def main():
     args = options()
     torch.set_num_threads(2)
@@ -154,6 +205,9 @@ def main():
              args.inputs / "race_planner_data.json", source]
     hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     data = dict(hashes=hashes, width=args.width, layers=args.layers, swap_rate=args.swap_rate)
+    if args.matched_catalog:
+        env.pool = Matched(env.pool, args.inputs / "race_planner_data.json", args.matched_catalog)
+        data["matched_catalog"] = hashlib.sha256(args.matched_catalog.read_bytes()).hexdigest()
     # Only the evaluation code has access to UmaAi weights.
     net = UafTransformer(args.width, args.layers).cuda()
     optimizer = torch.optim.Adam(net.parameters(), lr=args.lr, eps=1e-5, fused=True)
@@ -171,11 +225,21 @@ def main():
         del saved
     if first + args.games * args.updates > args.eval_seed:
         raise ValueError("Training seeds overlap evaluation")
+    fresh = args.fresh_seed is not None
+    controls = {"v1": reference}
+    if fresh:
+        fresh_seed(args, offset + args.updates)
+    if args.mean_reference:
+        controls["mean"] = frozen_policy(args.mean_reference, "cuda")
     out = args.out
     out.mkdir(parents=True, exist_ok=False)
     parameters = sum(p.numel() for p in net.parameters())
     config = dict(vars(args), first_seed=first, parameters=parameters, hashes=hashes,
                   env_hash=hashlib.sha256(args.library.read_bytes()).hexdigest(), offset=offset)
+    if args.matched_catalog:
+        config["catalog_hash"] = data["matched_catalog"]
+    if args.mean_reference:
+        config["mean_hash"] = hashlib.sha256(args.mean_reference.read_bytes()).hexdigest()
     (out / "config.json").write_text(json.dumps(config, default=str, indent=2), encoding="utf-8")
     (out / "decks.json").write_bytes(args.decks.read_bytes())
     print(f"UAF d={args.width} layers={args.layers} parameters={parameters:,} first_seed={first}", flush=True)
@@ -185,8 +249,24 @@ def main():
     reference.verify(source.read_bytes(), probe[:, :1121])
     before = evaluate(env, reference, args.eval_games, args.eval_seed)
     best_score = -math.inf
+
+    def checkpoint(update, snapshot):
+        torch.save(dict(data=data, model=net.state_dict(), optimizer=optimizer.state_dict(),
+                   cuda_rng=torch.cuda.get_rng_state(), cpu_rng=torch.get_rng_state(), next_seed=first,
+                   update=update, total_steps=total_steps), out / "latest.tmp")
+        (out / "latest.tmp").replace(out / "latest.pt")
+        if snapshot:
+            link_checkpoint(out / "latest.pt", out / f"update-{update}.pt")
+
+    if fresh and not offset:
+        checkpoint(0, True)
+        net.eval()
+        initial = paired(env, before, net, args.eval_games, args.eval_seed, out / "fixed-0.npz")
+        writer.add_scalar("fixed/score", initial["candidate"], 0)
+        fresh_panel(env, net, controls, writer, args, 0, 0)
     start = time.monotonic()
     for i in range(1, args.updates + 1):
+        started = time.monotonic()
         update = offset + i
         net.train()
         metrics, batch = play(env, net, args.games, first, temperature=1., center=30000,
@@ -205,30 +285,31 @@ def main():
         stats.update(score=metrics[:, 0].mean(), score_std=metrics[:, 0].std(),
                      simulated_skill_pt=metrics[:, 2].mean(), perfect=(metrics[:, 1] == 75).mean(),
                      memory_mib=torch.cuda.max_memory_reserved() / (1024**2))
+        stats["seconds"] = time.monotonic() - started
         elapsed = time.monotonic() - start
         append(out / "progress.jsonl", dict(update=i, total_update=update, steps=steps,
                total_steps=total_steps, elapsed_seconds=elapsed, **stats))
+        axis = update if fresh else total_steps
         for key, value in stats.items():
-            writer.add_scalar("train/" + key, value, total_steps)
+            writer.add_scalar("train/" + key, value, axis)
         validate = i in (1, args.updates) or update == 64 or update % args.validate_every == 0
         snapshot = update % args.snapshot_every == 0 or update in (1, 64, 256, 512)
+        if fresh:
+            writer.add_scalar("train/decisions", total_steps, update)
+            validate = i == args.updates or milestone(update) or update % args.validate_every == 0
+            snapshot = snapshot or milestone(update)
         if validate or snapshot or update % 32 == 0:
-            torch.save(dict(data=data, model=net.state_dict(), optimizer=optimizer.state_dict(),
-                       cuda_rng=torch.cuda.get_rng_state(), cpu_rng=torch.get_rng_state(), next_seed=first,
-                       update=update, total_steps=total_steps), out / "latest.tmp")
-            (out / "latest.tmp").replace(out / "latest.pt")
-            if snapshot:
-                link_checkpoint(out / "latest.pt", out / f"update-{update}.pt")
+            checkpoint(update, snapshot)
         if validate:
             net.eval()
             report = paired(env, before, net, args.eval_games, args.eval_seed, out / "validation-new.npz")
             (out / "validation-new.npz").replace(out / "validation.npz")
             append(out / "validation.jsonl", dict(update=update, total_steps=total_steps, **report))
             for key in ("candidate", "baseline", "delta", "ci95_half_width", "rmse_after", "perfect_after"):
-                writer.add_scalar("validation/" + key, report[key], total_steps)
+                writer.add_scalar("validation/" + key, report[key], axis)
             for k, delta in enumerate(report["delta_by_deck"]):
                 if delta is not None:
-                    writer.add_scalar(f"deck_{k+1}/delta", delta, total_steps)
+                    writer.add_scalar(f"deck_{k+1}/delta", delta, axis)
             if report["candidate"] > best_score:
                 best_score = report["candidate"]
                 link_checkpoint(out / "latest.pt", out / "best.pt")
@@ -240,6 +321,9 @@ def main():
                 except (AssertionError, RuntimeError, ValueError) as exc:
                     # A failed compatibility check must not cost days of PPO.
                     append(out / "export-errors.jsonl", dict(update=update, error=str(exc)))
+            if fresh:
+                writer.add_scalar("fixed/score", report["candidate"], update)
+                fresh_panel(env, net, controls, writer, args, update, total_steps)
             writer.flush()
     # The test set is read only once, after selection on the validation set.
     best = torch.load(out / "best.pt", map_location="cpu", weights_only=True)
@@ -247,7 +331,7 @@ def main():
     before = evaluate(env, reference, args.test_games, args.test_seed)
     report = paired(env, before, net, args.test_games, args.test_seed, out / "test.npz")
     append(out / "test.jsonl", dict(update=best["update"], **report))
-    writer.add_scalar("test/delta", report["delta"], best["total_steps"])
+    writer.add_scalar("test/delta", report["delta"], best["update"] if fresh else best["total_steps"])
     writer.close()
 
 

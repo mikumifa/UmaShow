@@ -5,17 +5,8 @@ import time
 import numpy as np
 
 from scale import append
-from train import evaluate
+from train import compare_scores, evaluate
 from tree import Tree
-
-
-def compare_scores(score, baseline, label):
-    delta = score.astype(np.float64) - baseline
-    mean = delta.mean()
-    ci = 1.96 * delta.std(ddof=1) / np.sqrt(len(delta))
-    return {label: baseline.mean(), f"vs_{label}": mean,
-            f"vs_{label}_low95": mean - ci, f"vs_{label}_high95": mean + ci,
-            f"vs_{label}_half95": ci}
 
 
 def record(env, writer, out: Path, label, step, seed, candidate, controls, **details):

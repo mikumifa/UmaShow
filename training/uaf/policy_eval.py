@@ -7,9 +7,8 @@ import numpy as np
 import torch
 
 from env import Careers
-from train import legal_logits, play
+from train import compare_scores, legal_logits, play
 from transformer import UafTransformer
-from tree_eval import compare_scores
 from tree_scale import digest, load
 
 

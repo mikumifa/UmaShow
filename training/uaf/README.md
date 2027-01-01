@@ -302,6 +302,52 @@ bash training/uaf/run_tree.sh "$run-resume-1" --resume "$run/latest.pt" \
 
 `--tensorboard` 用于向原曲线追加数据。只有在原进程结束且续训接着最后一个已记录的更新时才使用此选项。若从更早的快照重新试验，省略该参数以分开显示曲线。
 
+## 从随机权重检验 PPO 的训练量和模型规模
+
+本实验只训练均分。每张卡独立运行一条训练轨迹，使用新建的 Transformer 和 Adam。所有更新仅依赖自己的完整育成轨迹，关闭搜索、蒸馏和教师 KL。训练和评测都用 `Matched` 过滤适性。旧均分模型和原版 V1 只提供评测基准。
+
+每个宽度跑四个独立训练种子。同组 D256 与 D512 使用相同的马娘、支援卡、破数、因子和初始环境种子。每步各采样 384 局，完整跑 40,960 步需 15,728,640 局。评测采用贪心决策，固定集用于选检查点，新开局集仅用于报告。每次评测各用 3,072 局。最后单独用 12,288 局测固定集选出的最佳检查点。
+
+在训练机项目根目录运行下列命令。需提前备好原版输入、五档训练使用的模拟器库与旧均分模型。每个输出目录只能新建一次。
+
+```bash
+export MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_WAIT_POLICY=PASSIVE
+root=training/uaf/runs/tree-v1
+for i in 0 1 2 3; do
+    suffix=
+    if (( i > 0 )); then suffix="-s$((i+1))"; fi
+    for width in 256 512; do
+        gpu=$((2*i))
+        if (( width == 256 )); then gpu=$(((gpu+7)%8)); fi
+        bash training/uaf/run_scale.sh "$gpu" "$width" "$root/ppo-scratch-d$width$suffix" \
+            --library tmp/uaf-goals-build/libuaf_env.so \
+            --matched-catalog assets/data/auto_research_catalog.json \
+            --mean-reference "$root/ppo-search-distill-128-d256-fast8/update-1071.pt" \
+            --micro-batch 1024 --seed "$((7100000000 + i*21000000))" \
+            --eval-seed 7200000000 --fresh-seed 7300000000 --test-seed 7500000000 &
+    done
+done
+wait
+```
+
+八组都写出 `config.json` 后，在另一个终端汇总结果。去掉 `--watch` 可以只处理当前的完整记录。
+
+```bash
+root=training/uaf/runs/tree-v1
+CUDA_VISIBLE_DEVICES=-1 .venv/bin/python training/uaf/scaling_report.py \
+    --out "$root/ppo-scaling" "$root"/ppo-scratch-d*/ --watch
+```
+
+开启 `--fresh-seed` 后，TensorBoard 横轴为 PPO 更新次数。`scaling/score_by_decisions` 单独以实际累计决策数为横轴。第 0、16、32、64、128 步、每 256 步和最后一步记录评测。新开局从 `fresh_seed + update * eval_games` 开始，各模型在相同步数上共享评测开局。每次训练量翻倍时额外保留断点，从第 32 步起在同一批新开局上重跑训练量减半的检查点。续跑到新目录时，缺少对应检查点会跳过这项比较。
+
+| 位置 | 指标 | 读法 |
+| --- | --- | --- |
+| 单条训练 | `fresh/vs_half` 和 `_low95`、`_high95` | 相同开局下训练量翻倍带来的终分变化和配对区间。区间只反映评测开局的波动。 |
+| 单条训练 | `fresh/vs_mean`、`fresh/vs_v1` | 比旧均分模型、原版 V1 直接决策高多少分。 |
+| 汇总 | `score/d256`、`score/d512` | 每个宽度四个训练种子的新开局均分。各组到齐后更新。 |
+| 汇总 | `vs_half/d256`、`vs_half/d512`、`improved_seeds/*` | 训练量翻倍的平均收益和改善的训练种子数。 |
+| 汇总 | `width/d512_minus_d256`、`width/d512_wins` | 同样训练局数下扩大模型的平均分差和领先组数。大模型每步耗时更长，也要结合实际训练时间。 |
+
 ## 原始 Transformer PPO 实验
 
 [transformer.py](transformer.py) 参考 [AlphaDefect 的实体编码与动作打分](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/04_observation_and_model.md#L68-L104)。每回合编码 6 张支援卡、5 个训练位、3 种竞技颜色和 1 个育成全局状态。把支援卡与所在位置关联，变换卡槽顺序不影响结果。训练增量、相谈后的颜色和连携效果由 C++ 直接计算。每个合法动作使用共享网络打分。价值网络估计终分均值、波动和第 84 百分位，另用 128 桶 HL-Gauss 辅助预测同一个终分。没有手写策略标签、原模型权重或额外胜数奖励。原版只用于评测。
