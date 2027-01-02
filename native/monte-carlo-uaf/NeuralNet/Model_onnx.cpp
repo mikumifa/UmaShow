@@ -12,7 +12,7 @@ struct Model::Runtime
 
 Model::Model(const std::filesystem::path& path) : runtime(std::make_unique<Runtime>())
 {
-  // Search already runs multiple concurrent batches. Each Run owns its buffers.
+  // Turn and event inference use small batches on CPU.
   Ort::SessionOptions options;
   options.SetIntraOpNumThreads(1);
   options.SetInterOpNumThreads(1);

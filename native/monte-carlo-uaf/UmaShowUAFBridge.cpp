@@ -8,9 +8,7 @@
 #include "GameDatabase/Load.h"
 #include "Search/Search.h"
 #ifndef __ANDROID__
-#include <future>
-#include "Search/UafTree.h"
-#include "Search/EventSearch.h"
+#include "NeuralNet/EventValue.h"
 #endif
 
 namespace {
@@ -124,43 +122,20 @@ json analyze(const json& request)
     {
       const auto path = modelPath.empty() ? bundledModel : std::filesystem::u8path(modelPath);
       Model* model = loadModel(path);
+      SearchParam param;
+      param.maxRadicalFactor = 3.;
       if (event)
       {
-        // Event options have no action logits. Compare their resulting boards.
-        uaf_tree::Options tree;
-        tree.rollToEnd = !supported;
-        tree.budget = 64;
-        auto infer = [&](float* x, float* y, int rows) {
-          const int size = (rows + threads - 1) / threads;
-          std::vector<std::future<void>> tasks;
-          for (int i = size; i < rows; i += size) {
-            tasks.emplace_back(std::async(std::launch::async, [&, i] {
-              model->evaluate(x + i * tree.width, y + i * NNOUTPUT_CHANNELS_V1, std::min(size, rows - i));
-            }));
-          }
-          model->evaluate(x, y, size);
-          for (auto& task : tasks) task.get();
-        };
-        const auto& branch = state.at("uafEventSearch");
-        const auto values = uaf_tree::evaluateEvents(
-          branch, game, 0, tree, [](int) { return 0; },
-          [&](Game& board, int) {
-            if (board.turn != game.turn) board.canRace = board.raceGrades[board.turn] > 0;
-          },
-          [](Game& board, int&, Action action, std::mt19937_64& rng) {
-            board.applyTrainingAndNextTurn(rng, action);
-            if (!board.isEnd()) board.canRace = board.raceGrades[board.turn] > 0;
-          }, infer);
-        json scores = json::array();
-        for (size_t i = 0; i < values.size(); i += 3) scores.push_back(values[i]);
+        const auto values = uaf_event::evaluate(state.at("uafEventSearch"), game, *model, param);
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
         return json{{"ok", true}, {"id", request.value("id", "")}, {"scenarioId", 7},
-          {"turn", game.turn}, {"backend", "onnx"}, {"eventScores", std::move(scores)}};
+          {"turn", game.turn}, {"backend", "onnx"}, {"eventScores", values.scores},
+          {"eventBatchSize", values.batchSize},
+          {"searchStats", {{"simulations", 0}, {"nodes", 0}, {"elapsedMs", elapsed.count()}}}};
       }
 
       // Every playable turn, including the last, uses exactly one V3 forward pass.
       const auto resolved = path.u8string();
-      SearchParam param;
-      param.maxRadicalFactor = 3.;
       Evaluator evaluator(model, 1);
       evaluator.gameInput[0] = game;
       evaluator.evaluateSelf(1, param);

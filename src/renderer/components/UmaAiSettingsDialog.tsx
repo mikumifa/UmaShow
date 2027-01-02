@@ -242,7 +242,7 @@ function RecommendationSettings({ onClose }: { onClose: () => void }) {
                       </div>
                       {id === 7 && (
                         <p className="mt-2 text-label text-slate-500">
-                          仅支持 V3 ONNX 模型（2289 维输入，56 维输出）。训练回合直接推荐，事件选项单独推演。
+                          仅支持 V3 ONNX 模型（2289 维输入，56 维输出）。训练回合直接推荐，事件按选项生效后的预期终分推荐。
                         </p>
                       )}
                       {modelError && (

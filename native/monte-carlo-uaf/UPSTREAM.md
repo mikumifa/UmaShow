@@ -70,10 +70,18 @@ The UAF tab sends `uafTargets`, by default `[0,0,0,1300,0]`. Stamina accepts
 600–1,400 and guts 1,000–1,500 in steps of 100. Zero disables the corresponding
 discount. The other entries stay zero.
 
-Event choices have no action logits. Requests with `state.uafEventSearch` use
-the [event search](Search/EventSearch.h) with a budget of 64 and return
-`eventScores`. Unsupported custom targets require simulation through settlement.
-The [tree implementation](Search/UafTree.cpp) draws on the public-state search
+Event choices have no action logits. The [event evaluator](NeuralNet/EventValue.h)
+applies each outcome to a copy of the live board and keeps the observed training
+values plus the simulated change. After a completed command or mandatory race,
+all outcomes use the same seed to reach the next decision. One V3 batch gives
+the mean terminal score for each live board. Finished careers use exact scores.
+The existing `state.uafEventSearch` request returns `eventScores` in outcome
+order and `eventBatchSize` counts the boards evaluated by V3. The client averages
+random variants and weights known probabilities. With unknown probabilities it
+uses the lowest branch mean. Future chain rewards are represented by remaining
+event counts, without any rollout.
+
+The offline [tree implementation](Search/UafTree.cpp) draws on the public-state search
 described in [AlphaDefect](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/25_live_fool_search_and_engine.md).
 
 Clinic visits (action 53) are outside the policy output. Illness, unsupported

@@ -1003,6 +1003,7 @@ describe('MonteCarloState', () => {
     ['UmaShowMonteCarloUAF.exe', 'policy', healthyUafPacket],
     ['UmaShowMonteCarloUAF.exe', 'last', healthyUafPacket],
     ['UmaShowMonteCarloUAF.exe', 'event', healthyUafPacket],
+    ['UmaShowMonteCarloUAF.exe', 'terminalEvent', healthyUafPacket],
     ['UmaShowMonteCarloUAF.exe', 'unsupported', healthyUafPacket],
     ['UmaShowMonteCarloUAF.exe', 'UmaShowMonteCarloUAF.onnx', healthyUafPacket],
     [
@@ -1026,10 +1027,12 @@ describe('MonteCarloState', () => {
       const state = buildMonteCarloState(makeStatePacket());
       expect(state).not.toBeNull();
       const late = mode === 'last' || mode === 'event';
-      const event = mode === 'event' && {
+      const terminal = mode === 'terminalEvent';
+      const event = (mode === 'event' || terminal) && {
         seed: 71,
         slot: -1,
-        future: [],
+        consumed: terminal,
+        remaining: 0,
         outcomes: [0, 40].map((pt) => ({
           stats: [0, 0, 0, 0, 0, pt],
           bonds: Array(9).fill(0),
@@ -1052,6 +1055,7 @@ describe('MonteCarloState', () => {
         'data',
         'monte_carlo.json',
       );
+      let unchangedScore: unknown;
       const response = await new Promise<Record<string, unknown>>(
         (resolve, reject) => {
           const child = spawn(executable, [database], { windowsHide: true });
@@ -1072,12 +1076,21 @@ describe('MonteCarloState', () => {
                 line.slice(marker + 'UMASHOW_JSON:'.length),
               ) as Record<string, unknown>;
               if (message.type === 'ready') {
+                if (mode === 'event') {
+                  const baseline = {
+                    id: 'unchanged',
+                    state: { ...state, turn: 76 },
+                    options: { uafTargets: targets },
+                  };
+                  child.stdin.write(`${JSON.stringify(baseline)}\n`);
+                }
                 child.stdin.write(
                   `${JSON.stringify({
                     id: 'state-smoke',
                     state: {
                       ...state,
                       ...(late && { turn: 76 }),
+                      ...(terminal && { turn: 77 }),
                       ...(event && { uafEventSearch: event }),
                     },
                     options: {
@@ -1100,6 +1113,8 @@ describe('MonteCarloState', () => {
                     },
                   })}\n`,
                 );
+              } else if (message.id === 'unchanged') {
+                unchangedScore = message.predictedScore;
               } else if (message.id === 'state-smoke') {
                 clearTimeout(timer);
                 child.kill();
@@ -1121,11 +1136,16 @@ describe('MonteCarloState', () => {
       );
 
       expect(response).toMatchObject({ ok: true, id: 'state-smoke' });
-      if (mode === 'event') {
+      if (event) {
         expect(response).toMatchObject({
           backend: 'onnx',
           eventScores: [expect.any(Number), expect.any(Number)],
+          eventBatchSize: terminal ? 0 : 2,
+          searchStats: { simulations: 0, nodes: 0 },
         });
+        const [before, after] = response.eventScores as number[];
+        if (terminal) expect(after).toBeGreaterThan(before);
+        else expect(before).toBeCloseTo(unchangedScore as number, 1);
         return;
       }
       if (mode === 'unsupported' || legacyModel) {

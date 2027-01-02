@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CharInfo, GameEvent } from '../types/gameTypes';
 import {
-  applyUafEventBonus,
   uafBondCharacter,
   uafFollowingStories,
-  uafStoryChoices,
-  uafSupportEventBonus,
   type UafEventBranch,
 } from '../constant/uafEventData';
 import { uafMenuOutcomes } from '../constant/uafRaceEvents';
@@ -137,7 +134,6 @@ export function buildEventSearch(info: CharInfo, event: GameEvent) {
   const slot = cards.indexOf(event.uafSupportCardId ?? 0);
   const chars = cards.map(uafBondCharacter);
   const friend = slot >= 0 && [30188, 10104].includes(cards[slot]);
-  const [statusBonus, recoveryBonus] = uafSupportEventBonus(event);
   const mapEffect = (row: UafEventBranch) => {
     const bonds = Array(9).fill(0);
     const who = row.bond_chara_id;
@@ -198,72 +194,21 @@ export function buildEventSearch(info: CharInfo, event: GameEvent) {
     }),
   }));
   if (!outcomes.length || outcomes.length > 48) return null;
-  const future = [];
+  // V3 encodes the remaining chain length. Do not grant future rewards up front.
+  let remaining = 0;
   if (!friend && outcomes.some((o) => o.stop)) {
-    const later = uafFollowingStories(storyId);
-    if (!later.length || slot < 0) return null;
-    for (let stage = 0; stage < later.length; stage += 1) {
-      const sid = later[stage];
-      const rows = Object.values(uafStoryChoices(sid)).find((bs) =>
-        bs.every((b) => !b.breaks_chain),
-      );
-      if (
-        !rows?.length ||
-        rows.some(
-          (b) => b.unknown?.length || b.random_stats?.length || b.last_training,
-        )
-      )
-        return null;
-      // Later stories are local base values even if the current outcome
-      // came from the game's already-adjusted information panel.
-      const effects = rows.map((row) =>
-        mapEffect(applyUafEventBonus(row, statusBonus, recoveryBonus)),
-      );
-      if (rows.some((b) => b.probability == null)) {
-        // A lower bound, never an invented success probability.
-        const min = (
-          key: 'vital' | 'cap' | 'mood' | 'hint' | 'skill' | 'fans' | 'rank',
-        ) => Math.min(...effects.map((b) => b[key]));
-        const vector = (key: 'stats' | 'bonds') =>
-          effects[0][key].map((_, i) =>
-            Math.min(...effects.map((b) => b[key][i])),
-          );
-        future.push([
-          {
-            ...effects[0],
-            stats: vector('stats'),
-            bonds: vector('bonds'),
-            vital: min('vital'),
-            cap: min('cap'),
-            mood: min('mood'),
-            hint: min('hint'),
-            skill: min('skill'),
-            fans: min('fans'),
-            rank: min('rank'),
-            add: [],
-            remove: [],
-            probability: 1,
-          },
-        ]);
-      } else
-        future.push(
-          effects.map((effect, i) => ({
-            ...effect,
-            probability: rows[i].probability,
-          })),
-        );
-    }
+    remaining = uafFollowingStories(storyId).length;
+    if (!remaining || slot < 0) return null;
   }
-  const search = {
+  const request = {
     slot,
     outcomes,
-    future,
+    remaining,
     seed: storyId * 100 + board.turn + 1,
     consumed: board.playing_state === 5,
-    invitation: outcomes.some((o) => o.outing),
   };
   return {
-    state: { ...event.uafBoard, uafEventSearch: search },
+    state: { ...event.uafBoard, uafEventSearch: request },
     resolve(values?: number[]): Advice | null {
       if (values?.length !== outcomes.length || !values.every(Number.isFinite))
         return null;
@@ -312,7 +257,7 @@ export function useUafEventRecommendation(info: CharInfo): Advice | null {
   useEffect(() => {
     if (!job || !window.electron?.monteCarlo?.analyze) return undefined;
     let active = true;
-    // Opening a choice panel also suspends the previous training search.
+    // Opening a choice panel also suspends the previous turn recommendation.
     // Wait for its worker shutdown, and abandon jobs for menus already closed.
     waitForWorkerStops()
       .then(() =>

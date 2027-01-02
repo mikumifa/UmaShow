@@ -38,7 +38,7 @@ find_path(UMASHOW_ONNXRUNTIME_INCLUDE_DIR onnxruntime_cxx_api.h
 find_library(UMASHOW_ONNXRUNTIME_LIBRARY NAMES onnxruntime
   PATHS "${UMASHOW_ONNXRUNTIME_ROOT}/lib" NO_DEFAULT_PATH REQUIRED)
 find_package(Threads REQUIRED)
-add_executable(UmaShowMonteCarloUAF ${UAF_SOURCES} NeuralNet/Model_onnx.cpp Search/UafTree.cpp)
+add_executable(UmaShowMonteCarloUAF ${UAF_SOURCES} NeuralNet/Model_onnx.cpp)
 add_executable(UAFGameTest EXCLUDE_FROM_ALL
   tests/GameTest.cpp NeuralNet/HandwrittenLogic.cpp NeuralNet/NNInput.cpp
   Search/SearchParam.cpp ${UAF_GAME_SOURCES})

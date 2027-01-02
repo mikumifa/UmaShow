@@ -59,6 +59,7 @@ export type MonteCarloActionResult = {
 export type MonteCarloResult = {
   ok: boolean;
   eventScores?: number[];
+  eventBatchSize?: number;
   id?: string;
   error?: string;
   turn?: number;

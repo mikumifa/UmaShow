@@ -79,7 +79,7 @@ test('ordinary support cards use their own slot and never modify the offline tab
   expect(uafMenuOutcomes(ambiguous)).toEqual(base);
 });
 
-test('the current panel keeps settled gains while future local stories still use the active bonuses', () => {
+test('the panel keeps settled gains and sends chain length without future rewards', () => {
   const active = supportEvent(30017, 830017001, 4, 25, 60);
   active.uafRewards = {
     1: [{ stats: [0, 0, 0, 0, 12, 0], breaks_chain: true, probability: 1 }],
@@ -91,8 +91,9 @@ test('the current panel keeps settled gains while future local stories still use
   const search = buildEventSearch(info, active)?.state.uafEventSearch;
   expect(search?.outcomes[0].stats[4]).toBe(12);
   expect(search?.outcomes[1].vital).toBe(40);
-  expect(search?.future[0][0].stats).toEqual([12, 0, 12, 0, 0, 0]);
-  expect(search?.future[1][0].stats).toEqual([0, 6, 6, 0, 6, 0]);
+  expect(search?.remaining).toBe(2);
+  expect(search?.outcomes.map((o) => o.stop)).toEqual([true, false]);
+  expect(search).not.toHaveProperty('future');
 });
 
 test('status bonuses round down gains including PT, random stats and the previous training stat', () => {
