@@ -10,6 +10,7 @@
 | [ppo.py](ppo.py) | 完整轨迹采样、合法动作掩码、GAE、策略蒸馏与 PPO 更新 |
 | [uaf/](uaf/) | UAF C++ 批量模拟器、Transformer 网络与默认适配器（`uaf.adapter`） |
 | [benchmark_uaf.py](benchmark_uaf.py) | 多模型同种子配对评测（支持直接策略与树搜索） |
+| [teachers/](teachers/) | 仅供离线训练和评测使用的原版 UmaAi 与 V1 冻结主干权重 |
 | [uaf_legacy/](uaf_legacy/)、[larc_graph/](larc_graph/) | 早期实验归档，与当前主训练流程独立 |
 
 ## 1. 环境准备
@@ -65,7 +66,7 @@ OMP_NUM_THREADS=4 torchrun --standalone --nproc-per-node=8 training/train.py \
 
 ```bash
 OMP_NUM_THREADS=4 torchrun --standalone --nproc-per-node=8 training/train.py \
-  --teacher path/to/teacher.onnx --pretrain 512 --updates 4096 \
+  --teacher training/teachers/UmaShowMonteCarloUAF.onnx --pretrain 512 --updates 4096 \
   --width 256 --layers 6 --games 128 --eval-games 256 \
   --interval 32 --patience 5 --min-gain 25 --seed 23010000000 \
   --targets 800/1200,800/1400,1300/1200,1300/1400,0/0 --grid-share 0.25 \

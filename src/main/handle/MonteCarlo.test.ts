@@ -16,14 +16,12 @@ test('desktop UAF uses native tuning and its own targets for actions and events'
   expect(desktopEngineOptions(7, settings)).toEqual({
     modelPath: 'uaf.onnx',
     uafTargets,
-    uafSearchMode: 'auto',
   });
   expect(
-    desktopEngineOptions(7, { ...settings, uafSearchMode: 'tree' }),
+    desktopEngineOptions(7, { ...settings, uafSearchMode: 'classic' }),
   ).toEqual({
     modelPath: 'uaf.onnx',
     uafTargets,
-    uafSearchMode: 'tree',
   });
   expect(desktopEngineOptions(6, settings)).toEqual(larc);
 });

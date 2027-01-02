@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include "../config.h"
 const int LATEST_NNINPUT_VERSION = 3;
 
@@ -18,6 +19,14 @@ const int NNINPUT_EFFECT_OFFSET = NNINPUT_CHANNELS_V1 + 50 * NNINPUT_PREVIEW_CHA
 const int NNINPUT_CAREER_OFFSET = NNINPUT_EFFECT_OFFSET + 6 * 16;
 const int NNINPUT_CHANNELS_V2 = NNINPUT_CAREER_OFFSET + 32;
 const int NNINPUT_CHANNELS_V3 = NNINPUT_CHANNELS_V2 + 5 * 6 + 10;
+
+inline bool supportedWidth(int64_t width)
+{
+#ifdef UAF_TRAINING_LEGACY_INPUTS
+  if (width == NNINPUT_CHANNELS_V1 || width == NNINPUT_CHANNELS_V2) return true;
+#endif
+  return width == NNINPUT_CHANNELS_V3;
+}
 
 const int NNOUTPUT_CHANNELS_POLICY_V1 = 53;
 const int NNOUTPUT_CHANNELS_VALUE_V1 = 3;

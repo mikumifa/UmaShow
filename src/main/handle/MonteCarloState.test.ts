@@ -1001,20 +1001,49 @@ describe('MonteCarloState', () => {
     ['UmaShowMonteCarlo.exe', 'Mecha', () => makePacket({ runId: 91004 })],
     ['UmaShowMonteCarloUAF.exe', 'builtin', () => makeUafPacket(93005)],
     ['UmaShowMonteCarloUAF.exe', 'policy', healthyUafPacket],
-    ['UmaShowMonteCarloUAF.exe', 'tree', healthyUafPacket],
-    ['UmaShowMonteCarloUAF.exe', 'legacy', healthyUafPacket],
+    ['UmaShowMonteCarloUAF.exe', 'last', healthyUafPacket],
+    ['UmaShowMonteCarloUAF.exe', 'event', healthyUafPacket],
+    ['UmaShowMonteCarloUAF.exe', 'unsupported', healthyUafPacket],
+    ['UmaShowMonteCarloUAF.exe', 'UmaShowMonteCarloUAF.onnx', healthyUafPacket],
+    [
+      'UmaShowMonteCarloUAF.exe',
+      'UAF-V1-residual-frozen128.onnx',
+      healthyUafPacket,
+    ],
   ] as const)(
     'produces state accepted by %s (%s)',
     async (exe, mode, makeStatePacket) => {
       if (process.platform !== 'win32') return;
       const backend = mode === 'Mecha' || mode === 'builtin' ? mode : 'onnx';
-      const targets = mode === 'legacy' ? [0, 0, 0, 0, 0] : [0, 800, 0, 1300, 0];
+      const targets = [0, 800, 0, 1300, 0];
+      const legacyModel = mode.endsWith('.onnx');
       const model = path.join(
-        process.cwd(), 'assets', 'native',
-        mode === 'legacy' ? 'UAF-V1-residual-frozen128.onnx' : 'UAF-V3-D256-ppo.onnx',
+        process.cwd(),
+        'assets',
+        'native',
+        'UAF-V3-D256-ppo.onnx',
       );
       const state = buildMonteCarloState(makeStatePacket());
       expect(state).not.toBeNull();
+      const late = mode === 'last' || mode === 'event';
+      const event = mode === 'event' && {
+        seed: 71,
+        slot: -1,
+        future: [],
+        outcomes: [0, 40].map((pt) => ({
+          stats: [0, 0, 0, 0, 0, pt],
+          bonds: Array(9).fill(0),
+          vital: 0,
+          cap: 0,
+          mood: 0,
+          rank: 0,
+          hint: 0,
+          skill: 0,
+          fans: 0,
+          add: [],
+          remove: [],
+        })),
+      };
 
       const executable = path.join(process.cwd(), 'assets', 'native', exe);
       const database = path.join(
@@ -1046,11 +1075,24 @@ describe('MonteCarloState', () => {
                 child.stdin.write(
                   `${JSON.stringify({
                     id: 'state-smoke',
-                    state,
+                    state: {
+                      ...state,
+                      ...(late && { turn: 76 }),
+                      ...(event && { uafEventSearch: event }),
+                    },
                     options: {
-                      ...(backend === 'onnx' && { uafTargets: targets }),
-                      ...(mode === 'tree' && { uafSearchMode: 'tree' }),
-                      ...(mode === 'legacy' && { modelPath: model }),
+                      ...(mode === 'unsupported'
+                        ? { targetStamina: 850 }
+                        : backend === 'onnx' && { uafTargets: targets }),
+                      ...(mode === 'last' && { uafSearchMode: 'tree' }),
+                      ...(legacyModel && {
+                        modelPath: path.join(
+                          process.cwd(),
+                          'training',
+                          'teachers',
+                          mode,
+                        ),
+                      }),
                       searchSingleMax: 16,
                       searchGroupSize: 16,
                       threadNum: 2,
@@ -1078,28 +1120,42 @@ describe('MonteCarloState', () => {
         },
       );
 
-      expect(response).toMatchObject({
-        ok: true,
-        id: 'state-smoke',
-        ...(backend === 'onnx' && {
+      expect(response).toMatchObject({ ok: true, id: 'state-smoke' });
+      if (mode === 'event') {
+        expect(response).toMatchObject({
+          backend: 'onnx',
+          eventScores: [expect.any(Number), expect.any(Number)],
+        });
+        return;
+      }
+      if (mode === 'unsupported' || legacyModel) {
+        expect(response).toMatchObject({
+          backend: 'builtin',
+          modelLoaded: false,
+        });
+        expect(response.fallbackReason).toBeTruthy();
+        if (legacyModel) expect(response.fallbackReason).toContain('V3');
+        return;
+      }
+      if (backend === 'onnx') {
+        expect(response).toMatchObject({
           resolvedModelPath: model,
           fallbackReason: '',
           options: {
-            uafSearchMode: mode === 'policy' ? 'policy' : 'tree',
+            uafSearchMode: 'policy',
             uafTargets: targets,
           },
-        }),
-        ...(mode === 'policy' && {
           backend: 'onnx',
           searchStats: { simulations: 0 },
           actions: [{ id: response.bestActionId, searches: 0 }],
-        }),
-      });
-      if (backend === 'Mecha' || mode === 'policy') return;
+        });
+        return;
+      }
+      if (backend === 'Mecha') return;
       expect(response).toMatchObject({
         scenarioId: 7,
         backend,
-        modelLoaded: backend === 'onnx',
+        modelLoaded: false,
         actions: expect.arrayContaining([
           expect.objectContaining({ id: 0, train: 0, failRate: 2 }),
           expect.objectContaining({ xiangtanType: 1 }),

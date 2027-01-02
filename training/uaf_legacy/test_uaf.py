@@ -16,7 +16,7 @@ class TestTraining(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         inputs = Path(os.environ["UAF_INPUTS"]) if "UAF_INPUTS" in os.environ else None
-        cls.source = (inputs or ROOT / "assets/native") / "UmaShowMonteCarloUAF.onnx"
+        cls.source = (inputs or ROOT / "training/teachers") / "UmaShowMonteCarloUAF.onnx"
         library = Path(os.environ.get("UAF_LIBRARY", ROOT / "tmp/uaf-build/libuaf_env.so"))
         cls.env = Careers(library, Path(__file__).with_name("decks.json"), inputs)
 

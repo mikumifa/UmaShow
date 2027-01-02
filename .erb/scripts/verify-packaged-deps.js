@@ -59,8 +59,13 @@ resourceTargets.forEach(({ label, resourcesDir }) => {
     const native = path.join(resourcesDir, 'assets', 'native');
     const model = path.join(native, 'UAF-V3-D256-ppo.onnx');
     const digest = createHash('sha256').update(fs.readFileSync(model)).digest('hex');
-    if (digest !== 'f638344ef863cfe8baea16596439a441d153e6c536734ff3f3233c7174a57666') {
+    if (digest !== '206a7d209b1dee57b4038048ef4bdf42bee9de7a7b61490f43b116fb6e25ec43') {
       throw new Error(`UAF 内置模型校验失败：${model}`);
+    }
+    for (const teacher of ['UmaShowMonteCarloUAF.onnx', 'UAF-V1-residual-frozen128.onnx']) {
+      if (fs.existsSync(path.join(native, teacher))) {
+        throw new Error(`安装包中不应包含训练教师模型：${teacher}`);
+      }
     }
     const worker = path.basename(label).startsWith('win')
       ? 'UmaShowMonteCarloUAF.exe'

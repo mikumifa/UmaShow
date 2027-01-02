@@ -43,12 +43,11 @@ export function desktopEngineOptions(
 ): MonteCarloOptions {
   const { uafModelPath, uafTargets, uafSearchMode, ...other } = options;
   if (scenarioId !== 7) return other;
-  // Older callers sent shared targets. The UAF tab sends its own five slots
-  // and leaves computation settings to the worker. Events request a tree.
+  // The worker recognizes events from state.uafEventSearch. Discard old
+  // mode overrides so normal turns cannot accidentally request a search.
   return {
     ...(uafTargets ? { uafTargets } : other),
     modelPath: uafModelPath || '',
-    uafSearchMode: uafSearchMode ?? 'auto',
   };
 }
 

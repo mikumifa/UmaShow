@@ -12,7 +12,7 @@ struct Options {
   int candidates = 8;
   int depth = 8;
   int finish = 4;
-  int width = NNINPUT_CHANNELS_V2;
+  int width = NNINPUT_CHANNELS_V3;
   double cpuct = 1.;
   Objective objective;
   bool rollToEnd = false;

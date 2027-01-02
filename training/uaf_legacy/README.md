@@ -12,7 +12,7 @@
 
 ```bash
 mkdir -p tmp/uaf-input
-cp -n assets/native/UmaShowMonteCarloUAF.onnx assets/data/monte_carlo.json \
+cp -n training/teachers/UmaShowMonteCarloUAF.onnx assets/data/monte_carlo.json \
   src/constant/raceGradeCalendar.json src/renderer/data/race_planner_data.json tmp/uaf-input/
 cmake -S training/uaf_legacy -B tmp/uaf-build -DCMAKE_BUILD_TYPE=Release
 cmake --build tmp/uaf-build --target uaf_env -j 4

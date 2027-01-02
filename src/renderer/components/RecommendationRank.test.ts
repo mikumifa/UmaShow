@@ -22,17 +22,17 @@ const action = (
 });
 
 describe('recommendation ranking', () => {
-  it('prefers a finalist over a higher one-sample estimate for the same training', () => {
+  it('ranks the best scoring variant for each training', () => {
     const options = [
-      action({ id: 5, train: 0, label: '速度', treeFinalist: true, value: 10 }),
+      action({ id: 5, train: 0, label: '速度', value: 10 }),
       action({
         id: 1,
         train: 1,
         label: '耐力',
-        treeFinalist: false,
-        value: 15,
+        value: 5,
+        deltaFromBest: 5,
       }),
-      action({ id: 6, train: 1, label: '换色', treeFinalist: true, value: 8 }),
+      action({ id: 6, train: 1, label: '换色', value: 8 }),
     ];
     const ranked = rankRecommendationActions({
       ok: true,
@@ -40,7 +40,7 @@ describe('recommendation ranking', () => {
       actions: options,
     });
     expect(ranked.map(({ action: item }) => item.id)).toEqual([5, 6]);
-    expect(recommendationDeltaLabel(options[1])).toBe('已淘汰');
+    expect(recommendationDeltaLabel(options[1])).toBe('-5');
   });
 
   it('keeps the model-selected action first even when another value is higher', () => {

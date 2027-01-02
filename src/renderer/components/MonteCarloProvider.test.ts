@@ -177,15 +177,14 @@ describe('recommendation settings', () => {
   });
 
   it('drops retired UAF tuning overrides without losing a custom model', () => {
-    const settings = normalizeUmaAiSettings({
-      options: {
-        uafSearchMode: 'tree',
-        uafTreeBudget: 20,
-        uafTreeCandidates: 33,
-        uafTreeDepth: 3.6,
-        uafModelPath: '  test.onnx ',
-      },
-    });
+    const options: Record<string, unknown> = {
+      uafSearchMode: 'tree',
+      uafTreeBudget: 20,
+      uafTreeCandidates: 33,
+      uafTreeDepth: 3.6,
+      uafModelPath: '  test.onnx ',
+    };
+    const settings = normalizeUmaAiSettings({ options });
     expect(settings.options).not.toHaveProperty('uafSearchMode');
     expect(settings.options).not.toHaveProperty('uafTreeBudget');
     expect(settings.options).not.toHaveProperty('uafTreeCandidates');
@@ -197,58 +196,17 @@ describe('recommendation settings', () => {
     });
   });
 
-  it('keeps eliminated actions out of the lead and separates tree and classic samples', () => {
-    const action = (id: number, value: number, treeFinalist: boolean) => ({
-      id,
-      label: String(id),
-      train: id,
-      type: 0,
-      overdrive: false,
-      searches: treeFinalist ? 20 : 1,
-      scoreMean: value,
-      scoreStdev: 20,
-      value,
-      deltaFromBest: 0,
-      treeFinalist,
-    });
+  it('separates policy results from fallback simulations and different targets', () => {
     const first = {
       ok: true,
       backend: 'onnx' as const,
       scenarioId: 7,
-      options: { uafSearchMode: 'tree' as const },
-      searchStats: {
-        simulations: 42,
-        nodes: 28,
-        elapsedMs: 5,
-        maxDepth: 4,
-        terminal: 8,
-      },
-      actions: [
-        action(1, 36000, true),
-        action(2, 35000, true),
-        action(3, 38000, false),
-        action(4, 30000, false),
-      ],
+      options: { uafSearchMode: 'policy' as const },
+      actions: [{
+        id: 1, label: '耐力', train: 1, type: 0, overdrive: false,
+        searches: 0, scoreMean: 36000, scoreStdev: 20, value: 36000, deltaFromBest: 0,
+      }],
     };
-    const next = {
-      ...first,
-      searchStats: { ...first.searchStats, maxDepth: 3 },
-      actions: [
-        action(2, 35000, true),
-        action(4, 34000, true),
-        action(1, 32000, false),
-        action(3, 39000, false),
-      ],
-    };
-    const merged = mergeRecommendationResults(first, next);
-    expect(merged.bestActionId).toBe(1);
-    expect(merged.actions?.map((a) => a.id)).toEqual([1, 2, 4, 3]);
-    expect(merged.searchStats).toMatchObject({
-      simulations: 84,
-      nodes: 56,
-      terminal: 16,
-      maxDepth: 4,
-    });
     const classic = {
       ...first,
       options: { uafSearchMode: 'classic' as const },

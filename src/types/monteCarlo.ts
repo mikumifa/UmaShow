@@ -1,10 +1,7 @@
 export type MonteCarloOptions = {
   modelPath?: string;
   uafModelPath?: string;
-  uafSearchMode?: 'auto' | 'tree' | 'classic' | 'policy';
-  uafTreeBudget?: number;
-  uafTreeCandidates?: number;
-  uafTreeDepth?: number;
+  uafSearchMode?: 'classic' | 'policy';
   uafTargets?: number[];
   seed?: number;
   searchSingleMax?: number;
@@ -57,8 +54,6 @@ export type MonteCarloActionResult = {
   trainVitalChange?: number;
   failRate?: number;
   uafTrainLevelGain?: number[];
-  prior?: number;
-  treeFinalist?: boolean;
 };
 
 export type MonteCarloResult = {

@@ -317,10 +317,7 @@ export function useUafEventRecommendation(info: CharInfo): Advice | null {
     waitForWorkerStops()
       .then(() =>
         active
-          ? window.electron.monteCarlo.analyze(job.state, {
-              ...settings.options,
-              uafSearchMode: 'tree',
-            })
+          ? window.electron.monteCarlo.analyze(job.state, settings.options)
           : undefined,
       )
       .then((res) => {

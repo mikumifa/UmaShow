@@ -202,9 +202,6 @@ const mergeActionResults = (
 
   return {
     ...next,
-    ...(next.treeFinalist != null && {
-      treeFinalist: next.treeFinalist || Boolean(current.treeFinalist),
-    }),
     searches: current.searches + next.searches,
     scoreMean,
     scoreStdev: Math.sqrt(Math.max(0, scoreVariance)),
@@ -243,9 +240,6 @@ export const mergeRecommendationResults = (
   });
   currentActions.forEach((action) => mergedActions.push(action));
   mergedActions.sort((left, right) => {
-    if (Boolean(left.treeFinalist) !== Boolean(right.treeFinalist)) {
-      return left.treeFinalist ? -1 : 1;
-    }
     if (next.backend === 'graph') {
       if (left.searches !== right.searches) {
         return right.searches - left.searches;
@@ -328,8 +322,7 @@ export const normalizeUmaAiSettings = (
 ): UmaAiSettings => {
   const raw = value?.options ?? {};
   const defaults = DEFAULT_UMA_AI_SETTINGS.options;
-  // Legacy defaults used zero for both stats. Keep custom models uncapped
-  // unless the user already supplied a target, since old critics cannot use it.
+  // Preserve explicitly uncapped settings when migrating saved preferences.
   const legacyTargets =
     raw.targetStamina || raw.targetGuts || raw.uafModelPath
       ? [0, raw.targetStamina, 0, raw.targetGuts, 0]

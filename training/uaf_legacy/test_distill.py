@@ -45,7 +45,7 @@ class TestDistillation(unittest.TestCase):
         inputs = Path(os.environ["UAF_INPUTS"]) if "UAF_INPUTS" in os.environ else None
         lib = Path(os.environ.get("UAF_LIBRARY", ROOT / "tmp/uaf-tree-build/libuaf_env.so"))
         env = Careers(lib, Path(__file__).with_name("decks.json"), inputs)
-        ref = UafModel((inputs or ROOT / "assets/native") / "UmaShowMonteCarloUAF.onnx").eval()
+        ref = UafModel((inputs or ROOT / "training/teachers") / "UmaShowMonteCarloUAF.onnx").eval()
         student = UafTransformer(64, 1).eval()
         for rate, actor in [(0., student), (1., ref)]:
             env.reset(6, 1201)

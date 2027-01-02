@@ -335,6 +335,7 @@ extern "C" const char* uaf_search_tree(int count, const uint64_t* seeds, int bud
     if (count < 1 || count != int(batch.size()) || !seeds || !predict || !stats || !estimates)
       throw std::invalid_argument("Invalid tree search buffers");
     uaf_tree::Options options;
+    options.width = NNINPUT_CHANNELS_V2;
     options.budget = budget;
     options.candidates = candidates;
     options.depth = depth;

@@ -240,13 +240,11 @@ function RecommendationSettings({ onClose }: { onClose: () => void }) {
                           </button>
                         )}
                       </div>
-                      {id === 7 &&
-                        path &&
-                        draft.options.uafTargets.some(Boolean) && (
-                          <p className="mt-2 text-label text-slate-500">
-                            如果模型不支持软上限，将使用完整模拟。
-                          </p>
-                        )}
+                      {id === 7 && (
+                        <p className="mt-2 text-label text-slate-500">
+                          仅支持 V3 ONNX 模型（2289 维输入，56 维输出）。训练回合直接推荐，事件选项单独推演。
+                        </p>
+                      )}
                       {modelError && (
                         <p
                           role="alert"

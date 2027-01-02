@@ -27,7 +27,7 @@ def main():
     torch.set_num_threads(2)
     torch.cuda.set_per_process_memory_fraction(0.1)
     env = Careers(args.library, args.decks, args.inputs, args.swap_rate)
-    source = (args.inputs or ROOT / "assets/native") / "UmaShowMonteCarloUAF.onnx"
+    source = (args.inputs or ROOT / "training/teachers") / "UmaShowMonteCarloUAF.onnx"
     fingerprint = hashlib.sha256(source.read_bytes() + env.database.read_bytes()).hexdigest()
     baseline = UafModel(source).cuda().eval()
     model = UafBoard(source).cuda().eval()

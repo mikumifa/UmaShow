@@ -235,9 +235,11 @@ void evaluate(std::vector<Node*>& pending, const Options& options, const Infer& 
   std::vector<float> inputs(pending.size() * width), out(pending.size() * outputs);
   for (size_t i = 0; i < pending.size(); ++i) {
     const Game& game = pending[i]->game;
-    if (width == NNINPUT_CHANNELS_V3) game.getNNInputV3(inputs.data() + i * width, params);
-    else if (width == NNINPUT_CHANNELS_V2) game.getNNInputV2(inputs.data() + i * width, params);
-    else game.getNNInputV1(inputs.data() + i * width, params);
+#ifdef UAF_TRAINING_LEGACY_INPUTS
+    if (width == NNINPUT_CHANNELS_V1) { game.getNNInputV1(inputs.data() + i * width, params); continue; }
+    if (width == NNINPUT_CHANNELS_V2) { game.getNNInputV2(inputs.data() + i * width, params); continue; }
+#endif
+    game.getNNInputV3(inputs.data() + i * width, params);
   }
   infer(inputs.data(), out.data(), int(pending.size()));
   for (size_t i = 0; i < pending.size(); ++i) pending[i]->expand(out.data() + i * outputs);
@@ -249,8 +251,7 @@ std::vector<Result> run(const std::vector<Root>& roots, const Options& options, 
   if (options.budget < 64 || options.budget > 4096 || options.candidates < 2 ||
       options.candidates > 16 || options.depth < 1 || options.depth > 16 ||
       options.finish < 0 || options.finish > 8 ||
-      (options.width != NNINPUT_CHANNELS_V1 && options.width != NNINPUT_CHANNELS_V2 &&
-       options.width != NNINPUT_CHANNELS_V3))
+      !supportedWidth(options.width))
     throw std::invalid_argument("Invalid UAF tree settings");
   std::deque<Tree> trees;
   std::vector<Node*> pending;

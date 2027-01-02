@@ -4,10 +4,12 @@ The simulator, support card effects, policy features, and search come from
 [hzyhhzy/UmaAi, branch UAF](https://github.com/hzyhhzy/UmaAi/tree/5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d/UmaSimulator)
 at commit `5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d`. Its MIT license is
 reproduced in [LICENSE.txt](LICENSE.txt). The Windows and Linux builds use
-`assets/native/UAF-V3-D256-ppo.onnx` by default. Its SHA-256 is
-`f638344ef863cfe8baea16596439a441d153e6c536734ff3f3233c7174a57666`.
+`assets/native/UAF-V3-D256-ppo.onnx` from the active branch exploration run,
+step 3,200, selected on the fixed evaluation set. Its SHA-256 is
+`206a7d209b1dee57b4038048ef4bdf42bee9de7a7b61490f43b116fb6e25ec43`.
 This model has 2,289 inputs and 56 outputs. See the [training notes](../../training/README.md)
-for the V3 feature layout. The older 2,249-input residual model remains compatible.
+for the V3 feature layout. The original model and the 2,249-input residual
+model are available in `training/teachers/` for offline training only.
 
 The original 1,121-input model used as a training baseline is
 [db/model.onnx](https://github.com/hzyhhzy/UmaAi/blob/5c310ddc3d4acccfdfbc6b94c2e53aa64907b33d/db/model.onnx)
@@ -54,70 +56,30 @@ Conditional support bonuses use those counts throughout the projection,
 including zero. The simulator estimates counts from the turn number when
 the packet omits this field and for offline careers without purchase data.
 
-## Search settings
+## Desktop inference
 
-The desktop executable loads the adjacent ONNX model by default.
-`options.modelPath` can select a compatible replacement. The model uses
-float tensors named `input` and `output` with dynamic batch size. Input width
-selects original UmaAi features (1,121), extended UAF features (2,249),
-or target-conditioned features (2,289). Output width is 56. The first 53 outputs are action logits. The last three are
-value predictions. The clinic action has ID 53 and is scored by full
-simulation. Android, illness, unsupported stat targets and unavailable
-models use full simulations with the adapted handwritten policy.
+The worker loads the adjacent V3 model or a V3 replacement supplied through
+`options.modelPath`. The float tensors `input` and `output` have dynamic batch
+size and widths 2,289 and 56. Every normal turn, including the last playable
+decision, uses one D256 forward pass. The worker filters illegal actions and
+returns the highest of the remaining 53 action logits as a single recommendation
+with `uafSearchMode: policy` and zero simulations. The final three outputs
+describe the current board. They do not rank alternative actions.
 
-### Multi-turn tree search
+The UAF tab sends `uafTargets`, by default `[0,0,0,1300,0]`. Stamina accepts
+600–1,400 and guts 1,000–1,500 in steps of 100. Zero disables the corresponding
+discount. The other entries stay zero.
 
-The desktop UAF tab sends `auto` and the displayed targets in `uafTargets`.
-The default is `[0,0,0,1300,0]`. Stamina accepts 600–1,400 and guts 1,000–1,500
-in steps of 100. Zero disables the corresponding discount. The other entries stay zero.
-With V3, `auto` selects the highest legal policy logit and returns `policy` with zero
-simulations. For the final four playable decisions it uses 64 simulations through
-settlement. Event options have their own tree search. Without targets, older models
-use classic search for 1,121 inputs and tree search for 2,249. Native clients can
-also request `classic` or `tree` explicitly through `uafSearchMode`.
-The [C++ implementation](Search/UafTree.cpp) draws on the public-state search described in
-[AlphaDefect](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/25_live_fool_search_and_engine.md).
+Event choices have no action logits. Requests with `state.uafEventSearch` use
+the [event search](Search/EventSearch.h) with a budget of 64 and return
+`eventScores`. Unsupported custom targets require simulation through settlement.
+The [tree implementation](Search/UafTree.cpp) draws on the public-state search
+described in [AlphaDefect](https://github.com/hmty-CHEN/AlphaDefect-Public/blob/e7b9e721301563f6058285f637e0052b7708c17e/docs/25_live_fool_search_and_engine.md).
 
-The root probes every legal action on a shared chance draw. With enough
-legal choices and budget, eight candidates retain the top four neural
-priors, three additional high probe scores and one random remaining action.
-Sequential halving pairs the draws within each round. Only surviving
-finalists can win. The ranking uses mean terminal score, with no meet-win
-bonus or optimism factor. The network supplies both the action prior and
-the leaf distribution's mean and standard deviation. A terminal state
-supplies its exact simulated score with zero conditional variance.
-
-For internal decisions PUCT mixes 95% masked policy probability with 5%
-uniform exploration. Chance branches sample training outcomes, support
-locations and events using independent streams. The tree revisits sampled
-boards and gradually increases the number of outcomes. Nodes are local to
-each action history. There is no global merging of equivalent boards.
-Rollouts follow the model for two or three decisions, extending around
-meet or camp boundaries. Repeated visits can grow deeper. A path entering
-the final four decisions continues through settlement. Fixed races are skipped.
-
-| Option | Range | Default |
-| --- | --- | --- |
-| `uafTreeBudget` | 64–4,096 | 192 simulations per root |
-| `uafTreeCandidates` | 2–16 | 8 after screening |
-| `uafTreeDepth` | 1–16 | 8 decisions before terminal rollouts |
-
-The response includes each action's `prior` and `treeFinalist` flag.
-`searchStats.maxDepth` includes rollout decisions. `searchStats.terminal`
-counts simulations that reached the actual end. The desktop worker uses
-the supplied race calendar for future race availability. The offline
-environment also tracks fan requirements.
-
-### Classic search
-
-The handwritten policy prices consultations by playable decisions left before reset,
-tracks qualification for this meet and progress toward the next one, and
-discounts heat, vitality and bond once the remaining schedule cannot use
-them. Stat headroom accounts for the deck, inheritance and fixed rewards.
-These estimates guide rollouts and adjust the exploration multiplier
-between 0.85 and 1.25 at the root. The first batch starts from the same
-random stream for every legal choice. Only simulated or model-predicted
-scores enter the final ranking.
+Clinic visits (action 53) are outside the policy output. Illness, unsupported
+legacy targets, missing or incompatible models and Android use the handwritten
+full-simulation fallback for turn recommendations. Event recommendations
+require a working V3 model.
 
 ### Extended model inputs
 
@@ -156,20 +118,3 @@ six features (enabled, target, displayed stat, remaining margin, retained
 gain and accumulated score discount). Inputs 2,279–2,288 describe PT,
 skill scoring and event progress. See [training](../../training/README.md)
 for the supported stamina and guts settings.
-
-### Classic search budgets
-
-Each legal action gets an initial batch. UmaAi then directs additional
-batches to promising actions. With ONNX, `searchSingleMax` defaults to
-4,096 simulations shared across the board. The default group size is 64 at
-that budget, and `maxDepth` defaults to two subsequent policy decisions
-before value prediction. Budgets round up to whole batches and always cover
-all legal actions. Full simulations use `searchSingleMax` as the leading
-action's cap, with a default group of 128. An explicit `searchTotalMax`
-overrides the total budget for either backend. A value of 0 removes that
-cap. Setting a root-level `seed` makes repeat runs comparable.
-
-On a local Windows x64 test with 8 threads and 43 legal actions at turn 40,
-the 4,096-sample ONNX search took roughly 1–2 seconds. Timing depends on
-hardware and board state. Each response reports actual counts and elapsed
-time in `searchStats`.

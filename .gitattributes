@@ -11,5 +11,6 @@
 *.woff  binary
 *.woff2 binary
 *.mdb binary
+*.onnx binary
 *.binarypb.gz binary
 /assets/native/* binary

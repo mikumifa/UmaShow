@@ -80,7 +80,7 @@ def main():
     if args.seed < 0 or args.seed + args.boards > 2**64:
         parser.error("Board seeds must fit in uint64")
     database = (args.inputs or ROOT / "assets/data") / "monte_carlo.json"
-    baseline = args.baseline or (args.inputs or ROOT / "assets/native") / "UmaShowMonteCarloUAF.onnx"
+    baseline = args.baseline or (args.inputs or ROOT / "training/teachers") / "UmaShowMonteCarloUAF.onnx"
     for path in (args.binary, database, baseline, args.candidate):
         if not path.is_file():
             parser.error(f"Missing file {path}")
